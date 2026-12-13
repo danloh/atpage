@@ -1,0 +1,40 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "dryRun": true,
+    "forkOf": {
+      "cid": "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm",
+      "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.atpage.automation/3l2autoaaaaa2"
+    },
+    "forkRoot": {
+      "cid": "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm",
+      "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.atpage.automation/3l2autoaaaaa2"
+    },
+    "name": "Daily digest",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#searchRecords",
+        "collection": "app.atpage.pageItem",
+        "id": "find",
+        "limit": 25,
+        "name": "items",
+        "repo": "{{self}}",
+        "source": "repo"
+      },
+      {
+        "$type": "app.atpage.automation#post",
+        "id": "digest",
+        "langs": [
+          "en"
+        ],
+        "text": "Collected today: {{steps.items.items.length}} links"
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#scheduleTrigger",
+      "everyMinutes": 1440
+    }
+  },
+  "rkey": "3l2autofaaaa2"
+}

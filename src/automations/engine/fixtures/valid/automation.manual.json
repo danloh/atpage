@@ -1,0 +1,40 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "discoverable": false,
+    "name": "Clean up",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#getRecord",
+        "id": "r",
+        "name": "r",
+        "uri": "at://{{self}}/app.bsky.feed.post/3l2postaaaaa2"
+      },
+      {
+        "$type": "app.atpage.automation#updateRecord",
+        "id": "u",
+        "patch": {
+          "note": "{{steps.r.value.text}}"
+        },
+        "uri": "at://{{self}}/app.atpage.pageItem/3l2itemaaaaa2"
+      },
+      {
+        "$type": "app.atpage.automation#deleteRecord",
+        "id": "d",
+        "uri": "at://{{self}}/app.bsky.feed.post/3l2postaaaaa2"
+      },
+      {
+        "$type": "app.atpage.automation#fetchUrl",
+        "id": "f",
+        "name": "f",
+        "responseFormat": "json",
+        "url": "https://example.com/feed.json"
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#manualTrigger"
+    }
+  },
+  "rkey": "3l2automaaaa2"
+}

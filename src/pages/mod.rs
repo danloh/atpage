@@ -11,3 +11,7 @@ pub mod topic_edit;
 pub mod topic_list;
 pub mod topic_page;
 pub mod tpage;
+pub mod automation;
+pub mod automation_edit;
+pub mod automation_ui;
+pub mod automations;

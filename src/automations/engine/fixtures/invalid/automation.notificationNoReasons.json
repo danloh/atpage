@@ -1,0 +1,21 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-12-07T00:00:00.000Z",
+    "name": "Notify me",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#notify",
+        "id": "n",
+        "title": "{{event.uri}}"
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#notificationTrigger",
+      "reasons": []
+    }
+  },
+  "rejectedBy": ["lexicon"],
+  "rkey": "3l2autonotif3",
+  "why": "a notification trigger lists at least one reason"
+}

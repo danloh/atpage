@@ -1,0 +1,48 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "description": "When someone I follow replies to one of my posts, like the reply.",
+    "dryRun": false,
+    "enabled": true,
+    "name": "Like replies from people I follow",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#condition",
+        "assertions": [
+          {
+            "field": "event.record.reply.parent.uri",
+            "operator": "startsWith",
+            "value": "at://{{self}}/"
+          }
+        ],
+        "id": "isReplyToMe"
+      },
+      {
+        "$type": "app.atpage.automation#createRecord",
+        "collection": "app.bsky.feed.like",
+        "id": "like",
+        "record": {
+          "subject": {
+            "cid": "{{event.cid}}",
+            "uri": "{{event.uri}}"
+          }
+        }
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#recordTrigger",
+      "actors": "follows",
+      "collection": "app.bsky.feed.post",
+      "operations": [
+        "create",
+        "delete"
+      ]
+    }
+  },
+  "rejectedBy": [
+    "engine"
+  ],
+  "rkey": "3l2autoaaaaa2",
+  "why": "'delete' cannot be combined with 'create' or 'update'"
+}

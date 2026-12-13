@@ -1,0 +1,21 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-12-07T00:00:00.000Z",
+    "name": "Morning note",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#notify",
+        "id": "n",
+        "title": "Good morning, it is {{today}}"
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#scheduleTrigger",
+      "everyMinutes": 1440,
+      "timeOfDay": "08:30",
+      "timeZone": "Asia/Shanghai"
+    }
+  },
+  "rkey": "3l2autoschdl2"
+}

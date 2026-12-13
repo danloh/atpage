@@ -1,0 +1,21 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-12-07T00:00:00.000Z",
+    "name": "Notify me",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#notify",
+        "id": "n",
+        "title": "{{event.uri}}"
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#notificationTrigger",
+      "reasons": ["Reply!"]
+    }
+  },
+  "rejectedBy": ["engine"],
+  "rkey": "3l2autonotif4",
+  "why": "a notification reason is lowercase letters, digits and dashes, like Bluesky's ('reply', 'like-via-repost')"
+}

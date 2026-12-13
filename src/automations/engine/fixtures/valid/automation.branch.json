@@ -1,0 +1,114 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "dedupeBySource": true,
+    "name": "Collect tagged links",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#setVariable",
+        "id": "tag",
+        "name": "tag",
+        "value": "til"
+      },
+      {
+        "$type": "app.atpage.automation#condition",
+        "assertions": [
+          {
+            "field": "event.record.text",
+            "operator": "contains",
+            "value": "#{{vars.tag}}"
+          },
+          {
+            "field": "event.record.facets",
+            "operator": "exists"
+          }
+        ],
+        "else": [
+          {
+            "$type": "app.atpage.automation#stop",
+            "id": "done",
+            "reason": "not tagged"
+          }
+        ],
+        "id": "tagged",
+        "match": "any",
+        "then": [
+          {
+            "$type": "app.atpage.automation#getProfile",
+            "actor": "{{event.did}}",
+            "id": "author",
+            "name": "author"
+          },
+          {
+            "$type": "app.atpage.automation#forEach",
+            "as": "facet",
+            "id": "links",
+            "maxItems": 5,
+            "path": "event.record.facets",
+            "steps": [
+              {
+                "$type": "app.atpage.automation#hook",
+                "endpoint": "https://hooks.example.com",
+                "hook": "linkMeta",
+                "id": "meta",
+                "input": {
+                  "url": "{{facet.features.0.uri}}"
+                },
+                "name": "meta"
+              },
+              {
+                "$type": "app.atpage.automation#createRecord",
+                "collection": "app.atpage.pageItem",
+                "id": "collect",
+                "record": {
+                  "page": "at://{{self}}/app.atpage.page/3l2pageaaaaa2",
+                  "subject": {
+                    "$type": "app.atpage.pageItem#linkSubject",
+                    "title": "{{steps.meta.title}}",
+                    "uri": "{{facet.features.0.uri}}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "$type": "app.atpage.automation#notify",
+        "id": "tell",
+        "link": "{{event.uri}}",
+        "title": "Collected from @{{steps.author.handle}}"
+      },
+      {
+        "$type": "app.atpage.automation#webhook",
+        "bodyFormat": "json",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer {{secret:API}}"
+          }
+        ],
+        "id": "ping",
+        "url": "https://example.com/hook/{{secret:TOKEN}}"
+      }
+    ],
+    "tags": [
+      "links",
+      "pages"
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#recordTrigger",
+      "actors": "dids",
+      "collection": "app.bsky.feed.post",
+      "dids": [
+        "did:plc:z72i7hdynmk6r22z27h6tvur"
+      ],
+      "operations": [
+        "create"
+      ]
+    },
+    "updatedAt": "2026-11-30T01:00:00.000Z"
+  },
+  "rkey": "3l2autobaaaa2"
+}

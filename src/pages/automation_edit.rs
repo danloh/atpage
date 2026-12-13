@@ -1,0 +1,1124 @@
+//! `/automation-edit` (`?uri=` to edit, `?template=` to start from a
+//! template): the trigger form, the steps editor (add, reorder, nest), Edit as
+//! JSON, live validation, secrets on this device, and Test in dry run.
+//!
+//! The draft is the record JSON itself; the form edits it in place. Inputs
+//! read the draft once when drawn and are redrawn only when its shape changes
+//! (steps added, moved or removed, the trigger type changed, JSON applied).
+
+use std::collections::BTreeSet;
+
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use leptos_meta::Title;
+use leptos_router::NavigateOptions;
+use leptos_router::hooks::{use_navigate, use_query_map};
+use serde_json::{Map, Value, json};
+
+use crate::automations::describe::{secret_hosts, summary};
+use crate::automations::engine::conditions::OPERATORS;
+use crate::automations::engine::run::RunResult;
+use crate::automations::engine::time::device_time_zone;
+use crate::automations::engine::types::{KNOWN_NOTIFICATION_REASONS, short, t};
+use crate::automations::engine::validate::{ValidateOptions, validate_automation};
+use crate::automations::records::{create_automation, get_automation, prepare, update_automation};
+use crate::automations::state::store;
+use crate::automations::templates::template;
+use crate::automations::{automation_path, runner, test_run};
+use crate::pages::automation_ui::{StepLogs, status_badge};
+use crate::pages::nav::Nav;
+use crate::resources::auth::{current_session, use_auth};
+use crate::xrpc::{identity, repo, split_at_uri};
+
+#[derive(Clone, Copy)]
+struct Ed {
+	draft: RwSignal<Value>,
+	/// Bumped when the draft's shape changes (inputs are redrawn).
+	shape: RwSignal<u64>,
+}
+
+impl Ed {
+	fn reshape(&self) {
+		self.shape.update(|v| *v += 1);
+	}
+
+	fn read(&self, ptr: &str) -> Value {
+		self.draft.with_untracked(|d| d.pointer(ptr).cloned().unwrap_or(Value::Null))
+	}
+
+	fn read_str(&self, ptr: &str) -> String {
+		match self.read(ptr) {
+			Value::String(s) => s,
+			Value::Null => String::new(),
+			other => other.to_string(),
+		}
+	}
+
+	/// Sets (or with `None` removes) `key` of the object at `obj`.
+	fn set(&self, obj: &str, key: &str, v: Option<Value>) {
+		self.draft.update(|d| {
+			if let Some(o) = d.pointer_mut(obj).and_then(Value::as_object_mut) {
+				match v {
+					Some(v) => {
+						o.insert(key.to_string(), v);
+					}
+					None => {
+						o.remove(key);
+					}
+				}
+			}
+		});
+	}
+
+	fn array_len(&self, ptr: &str) -> usize {
+		self.draft.with_untracked(|d| d.pointer(ptr).and_then(Value::as_array).map(Vec::len).unwrap_or(0))
+	}
+
+	/// Changes the array at `obj/key` (created if missing) and redraws.
+	fn edit_array(&self, obj: &str, key: &str, f: impl FnOnce(&mut Vec<Value>)) {
+		self.draft.update(|d| {
+			if let Some(o) = d.pointer_mut(obj).and_then(Value::as_object_mut) {
+				let a = o.entry(key.to_string()).or_insert_with(|| json!([]));
+				if !a.is_array() {
+					*a = json!([]);
+				}
+				if let Some(a) = a.as_array_mut() {
+					f(a);
+				}
+				if o.get(key).and_then(Value::as_array).is_some_and(Vec::is_empty) && key != "steps" {
+					o.remove(key);
+				}
+			}
+		});
+		self.reshape();
+	}
+}
+
+// ---- Steps: fields per type ----
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+	Text,
+	Area,
+	Num,
+	Bool,
+	Select(&'static [&'static str]),
+	Json,
+	Langs,
+	Headers,
+	Assertions,
+	Steps,
+}
+
+#[derive(Clone, Copy)]
+struct F {
+	key: &'static str,
+	label: &'static str,
+	kind: Kind,
+	required: bool,
+}
+
+const fn f(key: &'static str, label: &'static str, kind: Kind, required: bool) -> F {
+	F { key, label, kind, required }
+}
+
+const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+fn fields(type_name: &str) -> Vec<F> {
+	use Kind::*;
+	match type_name {
+		t::CONDITION => vec![
+			f("match", "Match", Select(&["all", "any"]), false),
+			f("assertions", "Checks", Assertions, true),
+			f("then", "Then", Steps, false),
+			f("else", "Otherwise", Steps, false),
+		],
+		t::GET_RECORD => vec![f("name", "Name", Text, true), f("uri", "Record AT-URI", Text, true)],
+		t::GET_PROFILE => vec![f("name", "Name", Text, true), f("actor", "Account (handle or DID)", Text, true)],
+		t::SEARCH_RECORDS => vec![
+			f("name", "Name", Text, true),
+			f("source", "Source", Select(&["repo", "posts", "backlinks"]), true),
+			f("repo", "Repo (DID)", Text, false),
+			f("collection", "Collection", Text, false),
+			f("subject", "Subject (backlinks)", Text, false),
+			f("query", "Query (posts)", Text, false),
+			f("where", "Where", Assertions, false),
+			f("limit", "Limit", Num, false),
+		],
+		t::FETCH_URL => vec![
+			f("name", "Name", Text, true),
+			f("url", "URL (https)", Text, true),
+			f("method", "Method", Select(METHODS), false),
+			f("headers", "Headers", Headers, false),
+			f("body", "Body", Area, false),
+			f("responseFormat", "Response", Select(&["json", "text", "linkMeta"]), false),
+		],
+		t::SET_VARIABLE => vec![
+			f("name", "Name", Text, true),
+			f("value", "Value", Area, true),
+			f("preserveOnDuplicate", "Keep when copied", Bool, false),
+		],
+		t::FOR_EACH => vec![
+			f("path", "List (e.g. {{steps.found.records}})", Text, true),
+			f("as", "Item name", Text, false),
+			f("maxItems", "At most", Num, false),
+			f("steps", "Steps", Steps, true),
+		],
+		t::CREATE_RECORD => vec![
+			f("name", "Name", Text, false),
+			f("collection", "Collection", Text, true),
+			f("record", "Record (JSON)", Json, true),
+		],
+		t::UPDATE_RECORD => vec![
+			f("name", "Name", Text, false),
+			f("uri", "Record AT-URI", Text, true),
+			f("patch", "Patch (JSON)", Json, true),
+			f("swap", "Only if unchanged", Bool, false),
+		],
+		t::DELETE_RECORD => vec![f("uri", "Record AT-URI", Text, true)],
+		t::POST => vec![
+			f("name", "Name", Text, false),
+			f("text", "Text", Area, true),
+			f("langs", "Languages (comma separated)", Langs, false),
+			f("replyTo", "Reply to (post AT-URI)", Text, false),
+			f("quote", "Quote (post AT-URI)", Text, false),
+			f("embedLink", "Link card (URL)", Text, false),
+		],
+		t::WEBHOOK => vec![
+			f("name", "Name", Text, false),
+			f("url", "URL (https)", Text, true),
+			f("method", "Method", Select(METHODS), false),
+			f("headers", "Headers", Headers, false),
+			f("body", "Body", Area, false),
+			f("bodyFormat", "Body format", Select(&["json", "text"]), false),
+		],
+		t::NOTIFY => vec![
+			f("title", "Title", Text, true),
+			f("body", "Body", Area, false),
+			f("link", "Link (post, page or https URL)", Text, false),
+		],
+		t::STOP => vec![f("reason", "Reason", Text, false)],
+		_ => vec![],
+	}
+}
+
+/// The step types the editor adds (no `#hook`).
+const ADDABLE: [&str; 14] = [
+	t::CONDITION,
+	t::GET_RECORD,
+	t::GET_PROFILE,
+	t::SEARCH_RECORDS,
+	t::FETCH_URL,
+	t::SET_VARIABLE,
+	t::FOR_EACH,
+	t::CREATE_RECORD,
+	t::UPDATE_RECORD,
+	t::DELETE_RECORD,
+	t::POST,
+	t::WEBHOOK,
+	t::NOTIFY,
+	t::STOP,
+];
+
+fn used_ids(v: &Value, out: &mut BTreeSet<String>) {
+	match v {
+		Value::Object(o) => {
+			if o.get("$type").and_then(Value::as_str).is_some_and(|t| t.contains("#"))
+				&& let Some(id) = o.get("id").and_then(Value::as_str)
+			{
+				out.insert(id.to_string());
+			}
+			o.values().for_each(|x| used_ids(x, out));
+		}
+		Value::Array(a) => a.iter().for_each(|x| used_ids(x, out)),
+		_ => {}
+	}
+}
+
+fn new_step(type_name: &str, draft: &Value) -> Value {
+	let mut ids = BTreeSet::new();
+	used_ids(draft, &mut ids);
+	let base = short(type_name);
+	let id = (1..).map(|n| format!("{base}{n}")).find(|c| !ids.contains(c)).unwrap_or_default();
+	let mut o = Map::new();
+	o.insert("$type".into(), json!(type_name));
+	o.insert("id".into(), json!(id));
+	for fl in fields(type_name).into_iter().filter(|x| x.required) {
+		let v = match fl.kind {
+			Kind::Assertions => json!([{ "field": "event.record.text", "operator": "contains", "value": "" }]),
+			Kind::Steps => json!([]),
+			Kind::Json => json!({}),
+			Kind::Select(opts) => json!(opts[0]),
+			_ if fl.key == "name" => json!(id),
+			_ => json!(""),
+		};
+		o.insert(fl.key.into(), v);
+	}
+	Value::Object(o)
+}
+
+const INPUT: &str = "input input-sm input-bordered w-full";
+const AREA: &str = "textarea textarea-bordered textarea-sm w-full font-mono";
+
+fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
+	let ptr = format!("{obj}/{}", fl.key);
+	let label = view! { <span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span> };
+	let required = fl.required;
+	match fl.kind {
+		Kind::Text | Kind::Area => {
+			let init = ed.read_str(&ptr);
+			let (o, key) = (obj.clone(), fl.key);
+			let on_input = move |ev: leptos::ev::Event| {
+				let v = event_target_value(&ev);
+				ed.set(&o, key, if v.is_empty() && !required { None } else { Some(json!(v)) });
+			};
+			let input = if fl.kind == Kind::Text {
+				view! { <input class=INPUT prop:value=init on:input=on_input /> }.into_any()
+			} else {
+				view! { <textarea class=AREA rows="3" prop:value=init on:input=on_input></textarea> }.into_any()
+			};
+			view! { <label class="block">{label}{input}</label> }.into_any()
+		}
+		Kind::Num => {
+			let init = ed.read_str(&ptr);
+			let (o, key) = (obj.clone(), fl.key);
+			view! {
+				<label class="block">
+					{label}
+					<input
+						type="number"
+						class=INPUT
+						prop:value=init
+						on:input=move |ev| {
+							let v = event_target_value(&ev);
+							ed.set(&o, key, v.trim().parse::<i64>().ok().map(|n| json!(n)));
+						}
+					/>
+				</label>
+			}
+			.into_any()
+		}
+		Kind::Bool => {
+			let init = ed.read(&ptr) == json!(true);
+			let (o, key) = (obj.clone(), fl.key);
+			view! {
+				<label class="flex items-center gap-2 text-sm">
+					<input
+						type="checkbox"
+						class="checkbox checkbox-sm"
+						prop:checked=init
+						on:change=move |ev| ed.set(&o, key, event_target_checked(&ev).then_some(json!(true)))
+					/>
+					{fl.label}
+				</label>
+			}
+			.into_any()
+		}
+		Kind::Select(opts) => {
+			let init = ed.read_str(&ptr);
+			let (o, key) = (obj.clone(), fl.key);
+			view! {
+				<label class="block">
+					{label}
+					<select
+						class="select select-sm select-bordered w-full"
+						on:change=move |ev| {
+							let v = event_target_value(&ev);
+							ed.set(&o, key, if v.is_empty() { None } else { Some(json!(v)) });
+						}
+					>
+						{(!required).then(|| view! { <option value="" selected=init.is_empty()>"(default)"</option> })}
+						{opts
+							.iter()
+							.map(|x| view! { <option value=*x selected=init == *x>{*x}</option> })
+							.collect_view()}
+					</select>
+				</label>
+			}
+			.into_any()
+		}
+		Kind::Json => {
+			let init = serde_json::to_string_pretty(&ed.read(&ptr)).unwrap_or_default();
+			let bad = RwSignal::new(false);
+			let (o, key) = (obj.clone(), fl.key);
+			view! {
+				<label class="block">
+					{label}
+					<textarea
+						class=AREA
+						class:textarea-error=move || bad.get()
+						rows="5"
+						prop:value=init
+						on:input=move |ev| {
+							match serde_json::from_str::<Value>(&event_target_value(&ev)) {
+								Ok(v) => {
+									bad.set(false);
+									ed.set(&o, key, Some(v));
+								}
+								Err(_) => bad.set(true),
+							}
+						}
+					></textarea>
+					<Show when=move || bad.get()>
+						<span class="text-xs text-error">"Not valid JSON (not applied)."</span>
+					</Show>
+				</label>
+			}
+			.into_any()
+		}
+		Kind::Langs => {
+			let init = ed.read(&ptr).as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+			let (o, key) = (obj.clone(), fl.key);
+			view! {
+				<label class="block">
+					{label}
+					<input
+						class=INPUT
+						prop:value=init
+						on:input=move |ev| {
+							let list: Vec<String> = event_target_value(&ev)
+								.split(',')
+								.map(|s| s.trim().to_string())
+								.filter(|s| !s.is_empty())
+								.collect();
+							ed.set(&o, key, (!list.is_empty()).then(|| json!(list)));
+						}
+					/>
+				</label>
+			}
+			.into_any()
+		}
+		Kind::Headers => rows_view(ed, obj, fl, &[("name", "Header", None), ("value", "Value", None)], None),
+		Kind::Assertions => rows_view(
+			ed,
+			obj,
+			fl,
+			&[("field", "Field", None), ("operator", "Operator", Some(&OPERATORS)), ("value", "Value", None)],
+			Some("caseSensitive"),
+		),
+		Kind::Steps => view! {
+			<div class="border-l-2 border-base-300 pl-2 space-y-2">
+				<span class="text-xs opacity-70">{fl.label}</span>
+				{step_list(ed, obj, fl.key, depth + 1)}
+			</div>
+		}
+		.into_any(),
+	}
+}
+
+/// A list of small objects (headers, checks), one row each.
+fn rows_view(
+	ed: Ed,
+	obj: String,
+	fl: F,
+	cols: &'static [(&'static str, &'static str, Option<&'static [&'static str]>)],
+	flag: Option<&'static str>,
+) -> AnyView {
+	let ptr = format!("{obj}/{}", fl.key);
+	let n = ed.array_len(&ptr);
+	let rows = (0..n)
+		.map(|i| {
+			let row = format!("{ptr}/{i}");
+			let cells = cols
+				.iter()
+				.map(|(key, label, opts)| {
+					let init = ed.read_str(&format!("{row}/{key}"));
+					let r = row.clone();
+					let key = *key;
+					match opts {
+						None => view! {
+							<input
+								class="input input-xs input-bordered flex-1 min-w-24"
+								placeholder=*label
+								prop:value=init
+								on:input=move |ev| ed.set(&r, key, Some(json!(event_target_value(&ev))))
+							/>
+						}
+						.into_any(),
+						Some(opts) => view! {
+							<select
+								class="select select-xs select-bordered"
+								on:change=move |ev| ed.set(&r, key, Some(json!(event_target_value(&ev))))
+							>
+								{opts
+									.iter()
+									.map(|x| view! { <option value=*x selected=init == *x>{*x}</option> })
+									.collect_view()}
+							</select>
+						}
+						.into_any(),
+					}
+				})
+				.collect_view();
+			let flag_view = flag.map(|fk| {
+				let init = ed.read(&format!("{row}/{fk}")) == json!(true);
+				let r = row.clone();
+				view! {
+					<label class="text-xs flex items-center gap-1" title="Case sensitive">
+						<input
+							type="checkbox"
+							class="checkbox checkbox-xs"
+							prop:checked=init
+							on:change=move |ev| ed.set(&r, fk, event_target_checked(&ev).then_some(json!(true)))
+						/>
+						"Aa"
+					</label>
+				}
+			});
+			let (o, key) = (obj.clone(), fl.key);
+			view! {
+				<div class="flex flex-wrap gap-1 items-center">
+					{cells}
+					{flag_view}
+					<button class="btn btn-xs btn-ghost" on:click=move |_| ed.edit_array(&o, key, |a| {
+						if i < a.len() {
+							a.remove(i);
+						}
+					})>"✕"</button>
+				</div>
+			}
+		})
+		.collect_view();
+	let (o, key) = (obj.clone(), fl.key);
+	let blank: Value = Value::Object(cols.iter().map(|(k, _, opts)| (k.to_string(), json!(opts.map(|o| o[0]).unwrap_or("")))).collect());
+	view! {
+		<div class="space-y-1">
+			<span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span>
+			{rows}
+			<button class="btn btn-xs" on:click=move |_| ed.edit_array(&o, key, |a| a.push(blank.clone()))>"+ Add"</button>
+		</div>
+	}
+	.into_any()
+}
+
+fn step_card(ed: Ed, list_obj: String, list_key: &'static str, i: usize, n: usize, depth: usize) -> AnyView {
+	let ptr = format!("{list_obj}/{list_key}/{i}");
+	let type_name = ed.read_str(&format!("{ptr}/$type"));
+	let id = ed.read_str(&format!("{ptr}/id"));
+	let fl = fields(&type_name);
+	let unsupported = type_name == t::HOOK;
+	let last = i + 1 >= n;
+	let (o1, o2, o3) = (list_obj.clone(), list_obj.clone(), list_obj.clone());
+	let id_ptr = ptr.clone();
+	let comment_init = ed.read_str(&format!("{ptr}/comment"));
+	let cptr = ptr.clone();
+	view! {
+		<div class="card bg-base-100 border border-base-300 p-2 space-y-2">
+			<div class="flex items-center gap-1">
+				<span class="badge badge-sm">{short(&type_name).to_string()}</span>
+				<input
+					class="input input-xs input-bordered w-32 font-mono"
+					title="Step id"
+					prop:value=id
+					on:input=move |ev| ed.set(&id_ptr, "id", Some(json!(event_target_value(&ev))))
+				/>
+				<span class="flex-1"></span>
+				<button class="btn btn-xs btn-ghost" disabled=i == 0 on:click=move |_| ed.edit_array(&o1, list_key, |a| a.swap(i, i - 1))>
+					"↑"
+				</button>
+				<button class="btn btn-xs btn-ghost" disabled=last on:click=move |_| ed.edit_array(&o2, list_key, |a| a.swap(i, i + 1))>
+					"↓"
+				</button>
+				<button class="btn btn-xs btn-ghost" title="Remove" on:click=move |_| ed.edit_array(&o3, list_key, |a| {
+					a.remove(i);
+				})>"✕"</button>
+			</div>
+			{unsupported.then(|| view! { <p class="text-sm text-warning">"Hook steps are not supported in this app; edit as JSON."</p> })}
+			{fl.into_iter().map(|x| field_view(ed, ptr.clone(), x, depth)).collect_view()}
+			<input
+				class="input input-xs input-bordered w-full"
+				placeholder="Comment"
+				prop:value=comment_init
+				on:input=move |ev| {
+					let v = event_target_value(&ev);
+					ed.set(&cptr, "comment", (!v.is_empty()).then(|| json!(v)));
+				}
+			/>
+		</div>
+	}
+	.into_any()
+}
+
+fn step_list(ed: Ed, obj: String, key: &'static str, depth: usize) -> AnyView {
+	let list_ptr = format!("{obj}/{key}");
+	let o = obj.clone();
+	view! {
+		<div class="space-y-2">
+			{
+				let obj = obj.clone();
+				move || {
+					ed.shape.track();
+					let n = ed.array_len(&list_ptr);
+					(0..n).map(|i| step_card(ed, obj.clone(), key, i, n, depth)).collect_view()
+				}
+			}
+			<select
+				class="select select-xs select-bordered"
+				prop:value=""
+				on:change=move |ev| {
+					let ty = event_target_value(&ev);
+					if ty.is_empty() {
+						return;
+					}
+					let step = ed.draft.with_untracked(|d| new_step(&ty, d));
+					ed.edit_array(&o, key, |a| a.push(step));
+				}
+			>
+				<option value="" selected=true>{if depth > 1 { "+ Add a step here…" } else { "+ Add a step…" }}</option>
+				{ADDABLE.iter().map(|ty| view! { <option value=*ty>{short(ty)}</option> }).collect_view()}
+			</select>
+		</div>
+	}
+	.into_any()
+}
+
+// ---- Trigger ----
+
+fn new_trigger(ty: &str) -> Value {
+	match ty {
+		t::RECORD_TRIGGER => json!({ "$type": ty, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "self" }),
+		t::SCHEDULE_TRIGGER => json!({ "$type": ty, "everyMinutes": 1440, "timeOfDay": "09:00", "timeZone": device_time_zone() }),
+		t::NOTIFICATION_TRIGGER => json!({ "$type": ty, "reasons": ["reply", "mention"] }),
+		_ => json!({ "$type": t::MANUAL_TRIGGER }),
+	}
+}
+
+fn trigger_view(ed: Ed, did_text: RwSignal<String>, error: RwSignal<Option<String>>) -> impl IntoView {
+	move || {
+		ed.shape.track();
+		let ty = ed.read_str("/trigger/$type");
+		let choose = move |ev: leptos::ev::Event| {
+			let v = event_target_value(&ev);
+			ed.draft.update(|d| d["trigger"] = new_trigger(&v));
+			ed.reshape();
+		};
+		let options = [
+			(t::RECORD_TRIGGER, "When a record is created, updated or deleted"),
+			(t::NOTIFICATION_TRIGGER, "When I get a notification"),
+			(t::SCHEDULE_TRIGGER, "On a schedule"),
+			(t::MANUAL_TRIGGER, "Only when I run it"),
+		];
+		let select = view! {
+			<select class="select select-sm select-bordered w-full" on:change=choose>
+				{options.iter().map(|(v, l)| view! { <option value=*v selected=ty == *v>{*l}</option> }).collect_view()}
+			</select>
+		};
+		let form = match ty.as_str() {
+			t::RECORD_TRIGGER => {
+				let ops = ed.read("/trigger/operations");
+				let has = |o: &str| ops.as_array().is_some_and(|a| a.iter().any(|x| x == o));
+				let op_box = move |o: &'static str| {
+					view! {
+						<label class="flex items-center gap-1 text-sm">
+							<input
+								type="checkbox"
+								class="checkbox checkbox-sm"
+								prop:checked=has(o)
+								on:change=move |ev| {
+									let on = event_target_checked(&ev);
+									ed.draft.update(|d| {
+										let mut list: Vec<String> = d["trigger"]["operations"]
+											.as_array()
+											.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+											.unwrap_or_default();
+										list.retain(|x| x != o);
+										if on {
+											list.push(o.to_string());
+										}
+										list.sort_by_key(|x| ["create", "update", "delete"].iter().position(|y| y == x));
+										d["trigger"]["operations"] = json!(list);
+									});
+								}
+							/>
+							{o}
+						</label>
+					}
+				};
+				let actors = ed.read_str("/trigger/actors");
+				let dids = ed.read("/trigger/dids").as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+				did_text.set(dids);
+				let resolve = move |_| {
+					let text = did_text.get_untracked();
+					spawn_local(async move {
+						let mut out = Vec::new();
+						for line in text.lines().map(|l| l.trim().trim_start_matches('@')).filter(|l| !l.is_empty()) {
+							match identity::resolve_actor(line).await {
+								Ok(did) => out.push(did),
+								Err(e) => {
+									let _ = error.try_set(Some(format!("{line}: {e}")));
+									return;
+								}
+							}
+						}
+						out.dedup();
+						let _ = ed.draft.try_update(|d| d["trigger"]["dids"] = json!(out));
+						let _ = error.try_set(None);
+						ed.reshape();
+					});
+				};
+				view! {
+					<label class="block">
+						<span class="text-xs opacity-70">"Collection *"</span>
+						<input
+							class=INPUT
+							list="collections"
+							prop:value=ed.read_str("/trigger/collection")
+							on:input=move |ev| ed.set("/trigger", "collection", Some(json!(event_target_value(&ev))))
+						/>
+						<datalist id="collections">
+							<option value="app.bsky.feed.post"></option>
+							<option value="app.bsky.feed.like"></option>
+							<option value="app.bsky.feed.repost"></option>
+							<option value="app.bsky.graph.follow"></option>
+							<option value="app.atpage.pageItem"></option>
+						</datalist>
+					</label>
+					<div class="flex gap-3">{op_box("create")}{op_box("update")}{op_box("delete")}</div>
+					<label class="block">
+						<span class="text-xs opacity-70">"By"</span>
+						<select
+							class="select select-sm select-bordered w-full"
+							on:change=move |ev| {
+								let v = event_target_value(&ev);
+								ed.set("/trigger", "actors", Some(json!(v)));
+								if v != "dids" {
+									ed.set("/trigger", "dids", None);
+								}
+								ed.reshape();
+							}
+						>
+							<option value="self" selected=actors != "dids">"Me"</option>
+							<option value="dids" selected=actors == "dids">"These accounts"</option>
+						</select>
+					</label>
+					{(actors == "dids")
+						.then(|| {
+							view! {
+								<label class="block">
+									<span class="text-xs opacity-70">"Accounts (one handle or DID per line)"</span>
+									<textarea
+										class=AREA
+										rows="3"
+										prop:value=move || did_text.get()
+										on:input=move |ev| did_text.set(event_target_value(&ev))
+										on:change=resolve
+									></textarea>
+								</label>
+							}
+						})}
+				}
+				.into_any()
+			}
+			t::SCHEDULE_TRIGGER => view! {
+				<div class="grid grid-cols-3 gap-2">
+					<label class="block">
+						<span class="text-xs opacity-70">"Every (minutes) *"</span>
+						<input
+							type="number"
+							class=INPUT
+							prop:value=ed.read_str("/trigger/everyMinutes")
+							on:input=move |ev| ed.set("/trigger", "everyMinutes", event_target_value(&ev).trim().parse::<i64>().ok().map(|n| json!(n)))
+						/>
+					</label>
+					<label class="block">
+						<span class="text-xs opacity-70">"At (HH:MM, daily)"</span>
+						<input
+							class=INPUT
+							prop:value=ed.read_str("/trigger/timeOfDay")
+							on:input=move |ev| {
+								let v = event_target_value(&ev);
+								ed.set("/trigger", "timeOfDay", (!v.is_empty()).then(|| json!(v)));
+							}
+						/>
+					</label>
+					<label class="block">
+						<span class="text-xs opacity-70">"Time zone"</span>
+						<input
+							class=INPUT
+							prop:value=ed.read_str("/trigger/timeZone")
+							on:input=move |ev| {
+								let v = event_target_value(&ev);
+								ed.set("/trigger", "timeZone", (!v.is_empty()).then(|| json!(v)));
+							}
+						/>
+					</label>
+				</div>
+			}
+			.into_any(),
+			t::NOTIFICATION_TRIGGER => {
+				let reasons = ed.read("/trigger/reasons");
+				view! {
+					<div class="flex flex-wrap gap-3">
+						{KNOWN_NOTIFICATION_REASONS
+							.iter()
+							.map(|r| {
+								let r: &'static str = r;
+								let on = reasons.as_array().is_some_and(|a| a.iter().any(|x| x == r));
+								view! {
+									<label class="flex items-center gap-1 text-sm">
+										<input
+											type="checkbox"
+											class="checkbox checkbox-sm"
+											prop:checked=on
+											on:change=move |ev| {
+												let on = event_target_checked(&ev);
+												ed.draft.update(|d| {
+													let mut list: Vec<String> = d["trigger"]["reasons"]
+														.as_array()
+														.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+														.unwrap_or_default();
+													list.retain(|x| x != r);
+													if on {
+														list.push(r.to_string());
+													}
+													d["trigger"]["reasons"] = json!(list);
+												});
+											}
+										/>
+										{r}
+									</label>
+								}
+							})
+							.collect_view()}
+					</div>
+					<p class="text-xs opacity-60">"Checked every minute while atpage is open; your own posts are skipped."</p>
+				}
+				.into_any()
+			}
+			_ => view! { <p class="text-sm opacity-70">"Run it from the Automations screen with Run now."</p> }.into_any(),
+		};
+		view! { {select}{form} }
+	}
+}
+
+// ---- The screen ----
+
+fn blank() -> Value {
+	json!({
+		"$type": "app.atpage.automation",
+		"name": "",
+		"trigger": new_trigger(t::RECORD_TRIGGER),
+		"steps": [],
+		"dryRun": true,
+	})
+}
+
+#[component]
+pub fn AutomationEditPage() -> impl IntoView {
+	let auth = use_auth("/automation-edit");
+	let query = use_query_map();
+	let uri = query.with_untracked(|q| q.get("uri"));
+	let template_id = query.with_untracked(|q| q.get("template"));
+	let editing = uri.is_some();
+	let navigate = StoredValue::new_local(use_navigate());
+	let go = move |path: String| {
+		navigate.try_with_value(|n| n(&path, NavigateOptions::default()));
+	};
+
+	let ed = Ed { draft: RwSignal::new(blank()), shape: RwSignal::new(0) };
+	let current = RwSignal::new(None::<repo::Record>);
+	let loaded = RwSignal::new(!editing);
+	let error = RwSignal::new(None::<String>);
+	let busy = RwSignal::new(false);
+	let json_mode = RwSignal::new(false);
+	let json_text = RwSignal::new(String::new());
+	let did_text = RwSignal::new(String::new());
+	let fill = RwSignal::new(None::<&'static str>);
+	let tested = RwSignal::new(None::<Result<(String, RunResult), String>>);
+	let secret_inputs = RwSignal::new(std::collections::BTreeMap::<String, String>::new());
+	let secrets_rev = RwSignal::new(0u32);
+
+	if let Some(id) = template_id.as_deref().and_then(template) {
+		let mut v = id.automation.clone();
+		v["dryRun"] = json!(true);
+		ed.draft.set(v);
+		fill.set(id.fill);
+	}
+	if let Some(uri) = uri.clone() {
+		spawn_local(async move {
+			let owner = split_at_uri(&uri).map(|(d, _, _)| d.to_string()).unwrap_or_default();
+			if owner != current_session().did {
+				let _ = error.try_set(Some("Only the owner can edit this automation.".into()));
+				return;
+			}
+			match get_automation(&uri).await {
+				Ok(r) => {
+					let _ = ed.draft.try_set(r.value.clone());
+					let _ = current.try_set(Some(r));
+					let _ = loaded.try_set(true);
+					let _ = ed.shape.try_update(|v| *v += 1);
+				}
+				Err(e) => {
+					let _ = error.try_set(Some(e.to_string()));
+				}
+			}
+		});
+	}
+
+	// Live validation of the record as it would be written.
+	let checked = Memo::new(move |_| {
+		let v = ed.draft.with(|d| prepare(d, None, editing));
+		validate_automation(&v, &ValidateOptions::default()).map_err(|issues| issues.iter().map(|i| i.to_string()).collect::<Vec<_>>())
+	});
+
+	let open_json = move |_| {
+		json_text.set(ed.draft.with_untracked(|d| serde_json::to_string_pretty(d).unwrap_or_default()));
+		json_mode.set(true);
+	};
+	let apply_json = move |_| match serde_json::from_str::<Value>(&json_text.get_untracked()) {
+		Ok(v) if v.is_object() => {
+			ed.draft.set(v);
+			ed.reshape();
+			json_mode.set(false);
+			error.set(None);
+		}
+		Ok(_) => error.set(Some("The JSON must be an object.".into())),
+		Err(e) => error.set(Some(format!("JSON: {e}"))),
+	};
+
+	let save = move |_| {
+		let value = ed.draft.get_untracked();
+		busy.set(true);
+		error.set(None);
+		spawn_local(async move {
+			let auth = current_session();
+			let out = match current.get_untracked() {
+				Some(cur) => update_automation(&auth, &cur, &value).await,
+				None => create_automation(&auth, &value).await,
+			};
+			match out {
+				Ok(w) => {
+					if let Some(r) = runner::current() {
+						r.reload().await;
+					}
+					go(automation_path(&w.uri));
+				}
+				Err(e) => {
+					let _ = error.try_set(Some(e.to_string()));
+					let _ = busy.try_set(false);
+				}
+			}
+		});
+	};
+
+	let test = move |_| {
+		let Ok(a) = checked.get_untracked() else { return };
+		busy.set(true);
+		tested.set(None);
+		spawn_local(async move {
+			let secrets = runner::current().map(|r| r.store().borrow().secrets.clone()).unwrap_or_default();
+			let r = test_run::dry_run(&a, &secrets).await;
+			let _ = tested.try_set(Some(r));
+			let _ = busy.try_set(false);
+		});
+	};
+
+	let secrets_view = move || {
+		secrets_rev.track();
+		let Ok(a) = checked.get() else { return None };
+		let used = secret_hosts(&a.steps);
+		if used.is_empty() {
+			return None;
+		}
+		let store = runner::current().map(|r| r.store());
+		let rows = used
+			.into_iter()
+			.map(|(name, hosts)| {
+				let hosts: Vec<String> = hosts.into_iter().collect();
+				let set = store.as_ref().is_some_and(|s| s.borrow().secrets.0.contains_key(&name));
+				let (n1, n2) = (name.clone(), name.clone());
+				let store = store.clone();
+				let save_one = move |_| {
+					let Some(s) = store.clone() else { return };
+					let value = secret_inputs.with_untracked(|m| m.get(&n2).cloned()).unwrap_or_default();
+					if value.is_empty() {
+						return;
+					}
+					s.borrow_mut().secrets.set(&n2, Some(value), &hosts);
+					store::save_secrets(&s);
+					secret_inputs.update(|m| {
+						m.remove(&n2);
+					});
+					secrets_rev.update(|v| *v += 1);
+				};
+				view! {
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="font-mono text-sm">{name.clone()}</span>
+						{if set {
+							view! { <span class="badge badge-sm badge-success">"set on this device"</span> }.into_any()
+						} else {
+							view! { <span class="badge badge-sm badge-warning">"not set"</span> }.into_any()
+						}}
+						<input
+							type="password"
+							class="input input-xs input-bordered flex-1"
+							placeholder="Value"
+							on:input=move |ev| {
+								let v = event_target_value(&ev);
+								secret_inputs.update(|m| {
+									m.insert(n1.clone(), v);
+								});
+							}
+						/>
+						<button class="btn btn-xs" on:click=save_one>"Save"</button>
+					</div>
+				}
+			})
+			.collect_view();
+		Some(view! {
+			<section class="card bg-base-200 p-3 space-y-2">
+				<h2 class="font-semibold">"Secrets on this device"</h2>
+				<p class="text-xs opacity-70">
+					"Secrets stay in this browser and are sent only to the hosts the automation names. They are never saved in the record."
+				</p>
+				{rows}
+			</section>
+		})
+	};
+
+	let top = move || {
+		ed.shape.track();
+		let bool_box = move |key: &'static str, label: &'static str, default: bool| {
+			let on = ed.draft.with_untracked(|d| d.get(key).and_then(Value::as_bool)).unwrap_or(default);
+			view! {
+				<label class="flex items-center gap-2 text-sm">
+					<input
+						type="checkbox"
+						class="checkbox checkbox-sm"
+						prop:checked=on
+						on:change=move |ev| {
+							let v = event_target_checked(&ev);
+							ed.set("", key, if v == default { None } else { Some(json!(v)) });
+						}
+					/>
+					{label}
+				</label>
+			}
+		};
+		view! {
+			<label class="block">
+				<span class="text-xs opacity-70">"Name *"</span>
+				<input class=INPUT prop:value=ed.read_str("/name") on:input=move |ev| ed.set("", "name", Some(json!(event_target_value(&ev))))
+				/>
+			</label>
+			<label class="block">
+				<span class="text-xs opacity-70">"Description"</span>
+				<textarea
+					class="textarea textarea-bordered textarea-sm w-full"
+					rows="2"
+					prop:value=ed.read_str("/description")
+					on:input=move |ev| {
+						let v = event_target_value(&ev);
+						ed.set("", "description", (!v.is_empty()).then(|| json!(v)));
+					}
+				></textarea>
+			</label>
+			<div class="flex flex-wrap gap-4">
+				{bool_box("enabled", "On", true)}
+				{bool_box("dryRun", "Dry run (write nothing, log what it would do)", false)}
+				{bool_box("dedupeBySource", "Run once per record", true)}
+			</div>
+		}
+	};
+
+	let form = move || {
+		if json_mode.get() {
+			return view! {
+				<section class="space-y-2">
+					<textarea
+						class="textarea textarea-bordered w-full font-mono text-xs"
+						rows="24"
+						prop:value=move || json_text.get()
+						on:input=move |ev| json_text.set(event_target_value(&ev))
+					></textarea>
+					<div class="flex gap-2">
+						<button class="btn btn-sm btn-primary" on:click=apply_json>"Apply"</button>
+						<button class="btn btn-sm btn-ghost" on:click=move |_| json_mode.set(false)>"Cancel"</button>
+					</div>
+				</section>
+			}
+			.into_any();
+		}
+		view! {
+			<section class="space-y-2">{top}</section>
+			<section class="card bg-base-200 p-3 space-y-2">
+				<h2 class="font-semibold">"When"</h2>
+				{trigger_view(ed, did_text, error)}
+			</section>
+			<section class="space-y-2">
+				<h2 class="font-semibold">"Steps"</h2>
+				<p class="text-xs opacity-60">
+					"Use {{event.record.text}}, {{steps.NAME.…}}, {{vars.NAME}}, {{self}}, {{now}} in fields. Fetch and webhook steps work only with https hosts that allow browser requests (CORS)."
+				</p>
+				{step_list(ed, String::new(), "steps", 1)}
+			</section>
+		}
+		.into_any()
+	};
+
+	let issues = move || match checked.get() {
+		Ok(a) => view! { <div class="alert alert-success text-sm">{summary(&a)}</div> }.into_any(),
+		Err(list) => view! {
+			<div class="alert alert-warning text-sm block">
+				<b>"To fix:"</b>
+				<ul class="list-disc ml-5">{list.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}</ul>
+			</div>
+		}
+		.into_any(),
+	};
+
+	let test_result = move || {
+		tested.get().map(|r| match r {
+			Ok((line, res)) => view! {
+				<section class="card bg-base-200 p-3 space-y-2">
+					<div class="flex items-center gap-2">
+						<h2 class="font-semibold">"Dry run"</h2>
+						{status_badge(res.status)}
+					</div>
+					<p class="text-xs opacity-70 break-all">{line}</p>
+					{res.error.map(|e| view! { <p class="text-error text-sm">{e}</p> })}
+					<StepLogs steps=res.steps />
+				</section>
+			}
+			.into_any(),
+			Err(e) => view! { <div class="alert alert-warning text-sm">{e}</div> }.into_any(),
+		})
+	};
+
+	view! {
+		<Title text=if editing { "Edit automation" } else { "New automation" } />
+		<Nav active="/automations" />
+		<main class="w-full max-w-2xl mx-auto p-3 space-y-3">
+			<div class="flex items-center gap-2">
+				<h1 class="text-xl font-bold flex-1">{if editing { "Edit automation" } else { "New automation" }}</h1>
+				<Show when=move || !json_mode.get()>
+					<button class="btn btn-sm btn-ghost" on:click=open_json>"Edit as JSON"</button>
+				</Show>
+			</div>
+			{move || fill.get().map(|f| view! { <div class="alert alert-info text-sm">{f}</div> })}
+			{move || error.get().map(|e| view! { <div class="alert alert-error text-sm break-words">{e}</div> })}
+			<Show when=move || loaded.get() fallback=|| view! { <span class="loading loading-dots"></span> }>
+				{form}
+				{issues}
+				{secrets_view}
+				<div class="flex flex-wrap gap-2">
+					<button
+						class="btn btn-sm"
+						disabled=move || busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+						on:click=test
+					>
+						"Test in dry run"
+					</button>
+					<button
+						class="btn btn-sm btn-primary"
+						disabled=move || busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+						on:click=save
+					>
+						"Save"
+					</button>
+				</div>
+				{test_result}
+			</Show>
+		</main>
+	}
+}

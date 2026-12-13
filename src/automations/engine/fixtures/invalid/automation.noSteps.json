@@ -1,0 +1,24 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-11-30T00:00:00.000Z",
+    "description": "When someone I follow replies to one of my posts, like the reply.",
+    "dryRun": false,
+    "enabled": true,
+    "name": "Like replies from people I follow",
+    "steps": [],
+    "trigger": {
+      "$type": "app.atpage.automation#recordTrigger",
+      "actors": "follows",
+      "collection": "app.bsky.feed.post",
+      "operations": [
+        "create"
+      ]
+    }
+  },
+  "rejectedBy": [
+    "lexicon"
+  ],
+  "rkey": "3l2autoaaaaa2",
+  "why": "an automation needs at least one step"
+}

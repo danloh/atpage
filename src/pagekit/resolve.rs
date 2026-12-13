@@ -73,6 +73,15 @@ struct CardOut {
 	image: String,
 }
 
+/// A link preview from the card service: `(title, description, image)`.
+pub async fn link_meta(url: &str) -> Result<(String, String, String), XrpcError> {
+	let c = crate::xrpc::send::<CardOut>(client().get(CARDYB).query(&[("url", url)])).await?;
+	if !c.error.is_empty() {
+		return Err(XrpcError::local("LinkPreview", c.error));
+	}
+	Ok((c.title, c.description, c.image))
+}
+
 fn opt(s: String) -> Option<String> {
 	let t = s.trim();
 	(!t.is_empty()).then(|| t.to_string())

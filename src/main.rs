@@ -5,6 +5,7 @@ mod core;
 mod xrpc;
 mod feed;
 mod pagekit;
+mod automations;
 
 use leptos::prelude::*;
 use leptos_meta::provide_meta_context;
@@ -15,6 +16,13 @@ use pages::{atpage::AtPage, auth::LogIn, home::{Home, SetupPage}};
 fn App() -> impl IntoView {
 	provide_meta_context();
 	resources::auth::provide_session();
+	// Automations follow the signed-in account (they run only when this
+	// device's switch is on).
+	let auth = resources::auth::session();
+	Effect::new(move |_| {
+		let did = auth.with(|a| a.did.clone());
+		automations::runner::sync_session((!did.is_empty()).then_some(did));
+	});
 
 	view! {
 		<Router>
@@ -28,6 +36,9 @@ fn App() -> impl IntoView {
 				<Route path=path!("/page-edit") view=move || view! { <pages::topic_edit::TopicEditPage /> } />
 				<Route path=path!("/page/:name/:rkey") view=move || view! { <pages::topic_page::TopicPage /> } />
 				<Route path=path!("/apps/edit") view=move || view! { <pages::app_edit::AppEditPage /> } />
+				<Route path=path!("/automations") view=move || view! { <pages::automations::AutomationsPage /> } />
+				<Route path=path!("/automation") view=move || view! { <pages::automation::AutomationPage /> } />
+				<Route path=path!("/automation-edit") view=move || view! { <pages::automation_edit::AutomationEditPage /> } />
 				<Route path=path!("/:handle") view=move || view! { <AtPage /> } />
 			  // <Route path=path!("/t/:did") view=move || view! { <pages::tpage::TestAtPage /> } />
 			</Routes>

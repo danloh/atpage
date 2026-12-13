@@ -1,0 +1,29 @@
+{
+  "collection": "app.atpage.automation",
+  "record": {
+    "createdAt": "2026-12-07T00:00:00.000Z",
+    "description": "A notification on this device when someone replies to or mentions me.",
+    "dryRun": true,
+    "name": "Notify me of replies and mentions",
+    "steps": [
+      {
+        "$type": "app.atpage.automation#getProfile",
+        "actor": "{{event.did}}",
+        "id": "author",
+        "name": "author"
+      },
+      {
+        "$type": "app.atpage.automation#notify",
+        "body": "{{event.record.text}}",
+        "id": "notify",
+        "link": "{{event.uri}}",
+        "title": "@{{steps.author.handle}} ({{event.reason}})"
+      }
+    ],
+    "trigger": {
+      "$type": "app.atpage.automation#notificationTrigger",
+      "reasons": ["reply", "mention", "some-future-reason"]
+    }
+  },
+  "rkey": "3l2autonotif2"
+}
