@@ -4,6 +4,7 @@ mod helper;
 mod core;
 mod xrpc;
 mod feed;
+mod pagekit;
 
 use leptos::prelude::*;
 use leptos_meta::provide_meta_context;
@@ -23,6 +24,9 @@ fn App() -> impl IntoView {
 				<Route path=path!("/setup") view=move || view! { <SetupPage /> } />
 				<Route path=path!("/feed") view=move || view! { <pages::feed::FeedPage /> } />
 				<Route path=path!("/apps") view=move || view! { <pages::apps::AppsPage /> } />
+				<Route path=path!("/pages") view=move || view! { <pages::topic_list::PagesPage /> } />
+				<Route path=path!("/page-edit") view=move || view! { <pages::topic_edit::TopicEditPage /> } />
+				<Route path=path!("/page/:name/:rkey") view=move || view! { <pages::topic_page::TopicPage /> } />
 				<Route path=path!("/apps/edit") view=move || view! { <pages::app_edit::AppEditPage /> } />
 				<Route path=path!("/:handle") view=move || view! { <AtPage /> } />
 			  // <Route path=path!("/t/:did") view=move || view! { <pages::tpage::TestAtPage /> } />

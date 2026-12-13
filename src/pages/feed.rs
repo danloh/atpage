@@ -32,6 +32,8 @@ pub fn FeedPage() -> impl IntoView {
 	let generation = StoredValue::new(0u64);
 	let live = StoredValue::new_local(None::<LiveCount>);
 	let live_count = RwSignal::new(None::<ReadSignal<usize>>);
+	let add_target = RwSignal::new(None::<CardView>);
+	let add = Callback::new(move |c: CardView| add_target.set(Some(c)));
 
 	// Apps shown: the enabled ones, narrowed by the chips.
 	let shown = Memo::new(move |_| {
@@ -227,7 +229,7 @@ pub fn FeedPage() -> impl IntoView {
 			</Show>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			<For each=move || cards.get() key=|c| c.uri.clone() let:c>
-				<Card c=c profiles=profiles filter=filter />
+				<Card c=c profiles=profiles filter=filter add=add />
 			</For>
 			<div class="flex flex-col items-center gap-1 py-4 text-sm opacity-70">
 				<Show when=move || !ready.get() || loading.get()>
@@ -241,6 +243,7 @@ pub fn FeedPage() -> impl IntoView {
 				</Show>
 				<span>{move || info.get()}</span>
 			</div>
+			<crate::pages::add_to_page::AddToPage target=add_target />
 		</div>
 	}
 }
@@ -251,6 +254,8 @@ pub fn Card(
 	c: CardView,
 	profiles: RwSignal<HashMap<String, ProfileRes>>,
 	#[prop(optional)] filter: Option<RwSignal<BTreeSet<String>>>,
+	/// "Add to page…" (signed-in Feed).
+	#[prop(optional)] add: Option<Callback<CardView>>,
 ) -> impl IntoView {
 	let did = c.did.clone();
 	let did2 = did.clone();
@@ -270,13 +275,6 @@ pub fn Card(
 		.into_any(),
 		None => view! { <span class="badge badge-ghost badge-sm">{app_name}</span> }.into_any(),
 	});
-	let image = c.image.clone().map(|src| {
-		view! { <img class="rounded max-h-64 object-cover w-full" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
-	});
-	let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70">{c.meta.join(" · ")}</div> });
-	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
-		view! { <a class="link link-primary text-sm" href=href target="_blank" rel="noopener noreferrer">{label}</a> }
-	});
 	view! {
 		<article class="card card-border bg-base-100 p-3 flex flex-col gap-2 break-words">
 			<header class="flex items-center gap-2 text-sm">
@@ -288,11 +286,34 @@ pub fn Card(
 				<span class="flex-1"></span>
 				{app_chip}
 			</header>
-			{c.title.clone().map(|t| view! { <h3 class="font-bold">{t}</h3> })}
-			{meta}
-			{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line">{t}</p> })}
-			{image}
-			{link}
+			<CardBody c=c.clone() />
+			{add.map(|f| {
+				let c = c.clone();
+				view! {
+					<div class="flex justify-end">
+						<button class="btn btn-xs btn-ghost" on:click=move |_| f.run(c.clone())>"Add to page…"</button>
+					</div>
+				}
+			})}
 		</article>
+	}
+}
+
+/// What a card shows below its header (also used for record entries on pages).
+#[component]
+pub fn CardBody(c: CardView) -> impl IntoView {
+	let image = c.image.clone().map(|src| {
+		view! { <img class="rounded max-h-64 object-cover w-full" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
+	});
+	let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70">{c.meta.join(" · ")}</div> });
+	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
+		view! { <a class="link link-primary text-sm" href=href target="_blank" rel="noopener noreferrer">{label}</a> }
+	});
+	view! {
+		{c.title.clone().map(|t| view! { <h3 class="font-bold">{t}</h3> })}
+		{meta}
+		{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line">{t}</p> })}
+		{image}
+		{link}
 	}
 }

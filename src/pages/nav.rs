@@ -18,6 +18,7 @@ pub fn Nav(#[prop(into)] active: String) -> impl IntoView {
 		<nav class="flex flex-wrap items-center gap-1 w-full max-w-2xl mx-auto p-2 border-b border-base-300">
 			<a href="/" class="font-bold mr-2">"atpage"</a>
 			{link("/feed", "Feed")}
+			{link("/pages", "Pages")}
 			{link("/apps", "Apps")}
 			{link("/setup", "Setup")}
 			<span class="flex-1"></span>

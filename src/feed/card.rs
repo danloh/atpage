@@ -21,6 +21,7 @@ const TEXT_MAX: usize = 300;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CardView {
 	pub uri: String,
+	pub cid: String,
 	pub did: String,
 	pub collection: String,
 	/// Sort time (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
@@ -84,6 +85,7 @@ pub fn card_view(
 	let did = &item.did;
 	let mut c = CardView {
 		uri: item.uri.clone(),
+		cid: item.cid.clone(),
 		did: did.clone(),
 		collection: item.collection.clone(),
 		time: item.sort_at.clone(),

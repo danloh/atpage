@@ -1,0 +1,156 @@
+//! "Add to page…" from a Feed card: picks one of the pages the account may
+//! add to (its own, or ones it edits) and writes an entry for the record.
+
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use serde_json::Value;
+
+use crate::feed::card::CardView;
+use crate::pagekit::label_color;
+use crate::pagekit::mine::{MyPage, Role, my_pages};
+use crate::pagekit::writes::{ItemInput, StrongRef, add_item, record_subject};
+use crate::resources::auth::current_session;
+
+#[component]
+pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
+	let pages = RwSignal::new(None::<Vec<MyPage>>);
+	let chosen = RwSignal::new(None::<usize>);
+	let selected = RwSignal::new(Vec::<String>::new());
+	let note = RwSignal::new(String::new());
+	let error = RwSignal::new(None::<String>);
+	let done = RwSignal::new(None::<String>);
+	let busy = RwSignal::new(false);
+
+	Effect::new(move |_| {
+		if target.with(Option::is_some) && pages.with_untracked(Option::is_none) {
+			let did = current_session().did;
+			spawn_local(async move {
+				match my_pages(&did).await {
+					Ok(list) => pages.set(Some(
+						list.into_iter().filter(|p| matches!(p.role, Role::Owner | Role::Editor)).collect(),
+					)),
+					Err(e) => error.set(Some(e.to_string())),
+				}
+			});
+		}
+	});
+
+	let close = move || {
+		target.set(None);
+		chosen.set(None);
+		selected.set(Vec::new());
+		note.set(String::new());
+		error.set(None);
+		done.set(None);
+	};
+
+	let add = move |_| {
+		let (Some(c), Some(i)) = (target.get_untracked(), chosen.get_untracked()) else { return };
+		let Some(p) = pages.with_untracked(|l| l.as_ref().and_then(|l| l.get(i).cloned())) else { return };
+		let input = ItemInput {
+			page: p.record.uri.clone(),
+			subject: record_subject(&StrongRef { uri: c.uri.clone(), cid: c.cid.clone() }),
+			labels: selected.get_untracked(),
+			title: String::new(),
+			note: note.get_untracked(),
+		};
+		busy.set(true);
+		spawn_local(async move {
+			match add_item(&current_session(), &input).await {
+				Ok(_) => done.set(Some(format!("Added to \u{201c}{}\u{201d}.", p.title()))),
+				Err(e) => error.set(Some(e.to_string())),
+			}
+			busy.set(false);
+		});
+	};
+
+	let labels_of = move |i: usize| -> Vec<(String, String, Option<String>)> {
+		pages.with(|l| {
+			l.as_ref()
+				.and_then(|l| l.get(i))
+				.and_then(|p| p.record.value.get("labels").and_then(Value::as_array).cloned())
+				.unwrap_or_default()
+				.iter()
+				.filter_map(|x| {
+					Some((
+						x.get("id")?.as_str()?.to_string(),
+						x.get("name")?.as_str()?.to_string(),
+						x.get("color").and_then(Value::as_str).map(str::to_string),
+					))
+				})
+				.collect()
+		})
+	};
+
+	view! {
+		<Show when=move || target.with(Option::is_some)>
+			<div class="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-2" on:click=move |_| close()>
+				<div class="bg-base-100 rounded-box p-4 w-full max-w-md flex flex-col gap-3" on:click=|ev| ev.stop_propagation()>
+					<h2 class="font-bold">"Add to page"</h2>
+					<p class="text-sm opacity-80 truncate">{move || target.with(|t| t.as_ref().and_then(|c| c.title.clone()).unwrap_or_default())}</p>
+					{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
+					{move || match done.get() {
+						Some(msg) => view! {
+							<div class="alert alert-success text-sm">{msg}</div>
+							<button class="btn btn-sm" on:click=move |_| close()>"Close"</button>
+						}.into_any(),
+						None => view! {
+							{move || match pages.get() {
+								None => view! { <span class="loading loading-dots"></span> }.into_any(),
+								Some(l) if l.is_empty() => view! {
+									<p class="text-sm">"You have no pages yet. "<a class="link" href="/page-edit">"Create one"</a></p>
+								}.into_any(),
+								Some(l) => view! {
+									<select
+										class="select select-sm select-bordered w-full"
+										on:change=move |ev| {
+											chosen.set(event_target_value(&ev).parse().ok());
+											selected.set(Vec::new());
+										}
+									>
+										<option value="" selected=true disabled=true>"Choose a page"</option>
+										{l.into_iter().enumerate().map(|(i, p)| view! { <option value=i.to_string()>{p.title()}</option> }).collect_view()}
+									</select>
+								}.into_any(),
+							}}
+							{move || chosen.get().map(|i| {
+								labels_of(i)
+									.into_iter()
+									.map(|(id, name, color)| {
+										let id2 = id.clone();
+										view! {
+											<label class="inline-flex items-center gap-1 text-sm mr-2">
+												<input
+													type="checkbox"
+													class="checkbox checkbox-xs"
+													prop:checked=move || selected.with(|s| s.contains(&id))
+													on:change=move |ev| {
+														let on = event_target_checked(&ev);
+														selected.update(|s| { s.retain(|x| *x != id2); if on { s.push(id2.clone()); } });
+													}
+												/>
+												<span class="w-2 h-2 rounded-full inline-block" style=format!("background:{}", label_color(color.as_deref()))></span>
+												{name}
+											</label>
+										}
+									})
+									.collect_view()
+							})}
+							<textarea
+								class="textarea textarea-bordered text-sm"
+								placeholder="Your note (optional)"
+								maxlength="1000"
+								prop:value=move || note.get()
+								on:input=move |ev| note.set(event_target_value(&ev))
+							></textarea>
+							<div class="flex gap-2 justify-end">
+								<button class="btn btn-sm btn-ghost" on:click=move |_| close()>"Cancel"</button>
+								<button class="btn btn-sm btn-primary" disabled=move || busy.get() || chosen.get().is_none() on:click=add>"Add"</button>
+							</div>
+						}.into_any(),
+					}}
+				</div>
+			</div>
+		</Show>
+	}
+}

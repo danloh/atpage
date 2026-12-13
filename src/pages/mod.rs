@@ -1,3 +1,4 @@
+pub mod add_to_page;
 pub mod app_edit;
 pub mod apps;
 pub mod atpage;
@@ -5,4 +6,8 @@ pub mod auth;
 pub mod feed;
 pub mod home;
 pub mod nav;
+pub mod subject;
+pub mod topic_edit;
+pub mod topic_list;
+pub mod topic_page;
 pub mod tpage;
