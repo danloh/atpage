@@ -1,0 +1,783 @@
+{
+  "//": "Page assembly golden cases: atpage-core (cargo test), the Tauri command and atpage-wasm (Node) must all produce `output` from `input`. Regenerate outputs with UPDATE_GOLDENS=1 cargo test -p atpage-core page::tests::golden, then review the diff.",
+  "cases": [
+    {
+      "fn": "assemble",
+      "input": {
+        "hidden": [
+          "at://did:plc:editor/app.atpage.pageItem/3l2itemaaac22"
+        ],
+        "items": [
+          {
+            "cid": "cid-3l2itemaaaa22",
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaaa22",
+            "value": {
+              "createdAt": "2026-11-15T10:00:00.000Z",
+              "labels": [
+                "intro"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa22"
+                }
+              },
+              "title": "Start here"
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaaa32",
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaaa32",
+            "value": {
+              "createdAt": "2026-11-15T11:00:00.000Z",
+              "labels": [
+                "deep",
+                "qa"
+              ],
+              "note": "Great thread",
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa32"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaaa42",
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaaa42",
+            "value": {
+              "createdAt": "2026-11-15T12:00:00.000Z",
+              "labels": [
+                "qa"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa22"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaaa52",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa52",
+            "value": {
+              "createdAt": "2026-11-15T09:00:00.000Z",
+              "labels": [],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#linkSubject",
+                "title": "A link",
+                "uri": "https://Example.com/guide?utm_source=bsky"
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaaa62",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa62",
+            "value": {
+              "createdAt": "2026-11-15T08:00:00.000Z",
+              "labels": [
+                "qa"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa62"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaaa72",
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaaa72",
+            "value": {
+              "createdAt": "2026-11-15T13:00:00.000Z",
+              "labels": [
+                "deep"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa62"
+                }
+              },
+              "via": {
+                "cid": "cid-3l2itemaaaa62",
+                "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa62"
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaac22",
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaac22",
+            "value": {
+              "createdAt": "2026-11-15T14:00:00.000Z",
+              "labels": [],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#linkSubject",
+                "title": "A link",
+                "uri": "https://example.com/other"
+              }
+            }
+          }
+        ],
+        "nowMs": 1794787200000,
+        "page": {
+          "cid": "pagecid",
+          "uri": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+          "value": {
+            "collaboration": {
+              "editors": [
+                "did:plc:editor"
+              ],
+              "mode": "editors"
+            },
+            "createdAt": "2026-11-01T00:00:00.000Z",
+            "labels": [
+              {
+                "color": "green",
+                "id": "intro",
+                "name": "Intro"
+              },
+              {
+                "id": "deep",
+                "name": "Deep dives"
+              },
+              {
+                "id": "qa",
+                "name": "Q&A"
+              }
+            ],
+            "title": "Async Rust",
+            "view": {
+              "groupBy": "label"
+            }
+          }
+        },
+        "reviews": [
+          {
+            "cid": "cid-3l2revaaaaa22",
+            "uri": "at://did:plc:owner/app.atpage.pageReview/3l2revaaaaa22",
+            "value": {
+              "createdAt": "2026-11-15T15:00:00.000Z",
+              "decision": "accept",
+              "item": {
+                "cid": "cid-3l2itemaaaa52",
+                "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa52"
+              },
+              "labels": [
+                "intro"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2"
+            }
+          },
+          {
+            "cid": "cid-3l2revaaaaa32",
+            "uri": "at://did:plc:editor/app.atpage.pageReview/3l2revaaaaa32",
+            "value": {
+              "createdAt": "2026-11-15T15:00:00.000Z",
+              "decision": "accept",
+              "item": {
+                "cid": "cid-3l2itemaaaa32",
+                "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaaa32"
+              },
+              "labels": [
+                "deep"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2"
+            }
+          },
+          {
+            "cid": "cid-3l2revaaaaa42",
+            "uri": "at://did:plc:stranger/app.atpage.pageReview/3l2revaaaaa42",
+            "value": {
+              "createdAt": "2026-11-15T15:00:00.000Z",
+              "decision": "hide",
+              "item": {
+                "cid": "cid-3l2itemaaaa22",
+                "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaaa22"
+              },
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2"
+            }
+          }
+        ]
+      },
+      "name": "editors page grouped by label: reviews, copy, duplicates, viewer-hidden",
+      "output": {
+        "editors": [
+          "did:plc:editor"
+        ],
+        "entries": [
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaaa32",
+            "collectedAt": "2026-11-15T11:00:00.000Z",
+            "collector": "did:plc:editor",
+            "labels": [
+              "deep"
+            ],
+            "note": "Great thread",
+            "originalCollector": null,
+            "position": null,
+            "reviewedBy": "did:plc:editor",
+            "sortAt": "2026-11-15T11:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#recordSubject",
+              "ref": {
+                "cid": "bafypost",
+                "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa32"
+              }
+            },
+            "subjectKey": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa32",
+            "title": null,
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaaa32",
+            "via": null
+          },
+          {
+            "alsoCollected": [
+              "at://did:plc:editor/app.atpage.pageItem/3l2itemaaaa42"
+            ],
+            "cid": "cid-3l2itemaaaa22",
+            "collectedAt": "2026-11-15T10:00:00.000Z",
+            "collector": "did:plc:owner",
+            "labels": [
+              "intro",
+              "qa"
+            ],
+            "note": null,
+            "originalCollector": null,
+            "position": null,
+            "reviewedBy": null,
+            "sortAt": "2026-11-15T10:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#recordSubject",
+              "ref": {
+                "cid": "bafypost",
+                "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa22"
+              }
+            },
+            "subjectKey": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa22",
+            "title": "Start here",
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaaa22",
+            "via": null
+          },
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaaa52",
+            "collectedAt": "2026-11-15T09:00:00.000Z",
+            "collector": "did:plc:stranger",
+            "labels": [
+              "intro"
+            ],
+            "note": null,
+            "originalCollector": null,
+            "position": null,
+            "reviewedBy": "did:plc:owner",
+            "sortAt": "2026-11-15T09:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#linkSubject",
+              "title": "A link",
+              "uri": "https://Example.com/guide?utm_source=bsky"
+            },
+            "subjectKey": "https://example.com/guide",
+            "title": null,
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa52",
+            "via": null
+          },
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaaa72",
+            "collectedAt": "2024-08-24T23:34:26.857Z",
+            "collector": "did:plc:owner",
+            "labels": [
+              "deep"
+            ],
+            "note": null,
+            "originalCollector": "did:plc:stranger",
+            "position": null,
+            "reviewedBy": null,
+            "sortAt": "2024-08-24T23:34:26.857Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#recordSubject",
+              "ref": {
+                "cid": "bafypost",
+                "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa62"
+              }
+            },
+            "subjectKey": "at://did:plc:author/app.bsky.feed.post/3l2postaaaa62",
+            "title": null,
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaaa72",
+            "via": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa62"
+          }
+        ],
+        "groups": [
+          {
+            "entries": [
+              1,
+              2
+            ],
+            "label": "intro"
+          },
+          {
+            "entries": [
+              0,
+              3
+            ],
+            "label": "deep"
+          },
+          {
+            "entries": [
+              1
+            ],
+            "label": "qa"
+          }
+        ],
+        "mode": "editors",
+        "owner": "did:plc:owner",
+        "rejected": [
+          {
+            "detail": null,
+            "reason": "viewerHidden",
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaac22"
+          },
+          {
+            "detail": null,
+            "reason": "pending",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaaa62"
+          }
+        ],
+        "view": {
+          "direction": "desc",
+          "groupBy": "label",
+          "sort": "collectedAt"
+        }
+      }
+    },
+    {
+      "fn": "assemble",
+      "input": {
+        "items": [
+          {
+            "cid": "cid-3l2itemaaab22",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab22",
+            "value": {
+              "createdAt": "2026-11-15T10:00:00.000Z",
+              "labels": [],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaab22"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaab32",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab32",
+            "value": {
+              "createdAt": "2026-11-15T11:00:00.000Z",
+              "labels": [],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaab32"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaab42",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab42",
+            "value": {
+              "createdAt": "2026-11-15T12:00:00.000Z",
+              "labels": [],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#linkSubject",
+                "title": "A link",
+                "uri": "https://example.com/c"
+              }
+            }
+          }
+        ],
+        "nowMs": 1794787200000,
+        "page": {
+          "cid": "pagecid",
+          "uri": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+          "value": {
+            "collaboration": {
+              "mode": "open",
+              "review": "post"
+            },
+            "createdAt": "2026-11-01T00:00:00.000Z",
+            "layout": "timeline",
+            "title": "Timeline",
+            "view": {
+              "direction": "asc",
+              "sort": "subjectTime"
+            }
+          }
+        },
+        "reviews": [
+          {
+            "cid": "cid-3l2revaaaab22",
+            "uri": "at://did:plc:owner/app.atpage.pageReview/3l2revaaaab22",
+            "value": {
+              "createdAt": "2026-11-15T15:00:00.000Z",
+              "decision": "hide",
+              "item": {
+                "cid": "cid-3l2itemaaab32",
+                "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab32"
+              },
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2"
+            }
+          }
+        ],
+        "subjectTimes": [
+          {
+            "subject": "at://did:plc:author/app.bsky.feed.post/3l2postaaab22",
+            "time": "2026-01-01T00:00:00Z"
+          }
+        ],
+        "view": {
+          "direction": "desc"
+        }
+      },
+      "name": "open page with post review, subject times and a viewer view",
+      "output": {
+        "editors": [],
+        "entries": [
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaab42",
+            "collectedAt": "2026-11-15T12:00:00.000Z",
+            "collector": "did:plc:stranger",
+            "labels": [],
+            "note": null,
+            "originalCollector": null,
+            "position": null,
+            "reviewedBy": null,
+            "sortAt": "2026-11-15T12:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#linkSubject",
+              "title": "A link",
+              "uri": "https://example.com/c"
+            },
+            "subjectKey": "https://example.com/c",
+            "title": null,
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab42",
+            "via": null
+          },
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaab22",
+            "collectedAt": "2026-11-15T10:00:00.000Z",
+            "collector": "did:plc:stranger",
+            "labels": [],
+            "note": null,
+            "originalCollector": null,
+            "position": null,
+            "reviewedBy": null,
+            "sortAt": "2026-01-01T00:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#recordSubject",
+              "ref": {
+                "cid": "bafypost",
+                "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaab22"
+              }
+            },
+            "subjectKey": "at://did:plc:author/app.bsky.feed.post/3l2postaaab22",
+            "title": null,
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab22",
+            "via": null
+          }
+        ],
+        "groups": [
+          {
+            "entries": [
+              0,
+              1
+            ],
+            "label": null
+          }
+        ],
+        "mode": "open",
+        "owner": "did:plc:owner",
+        "rejected": [
+          {
+            "detail": null,
+            "reason": "hidden",
+            "uri": "at://did:plc:stranger/app.atpage.pageItem/3l2itemaaab32"
+          }
+        ],
+        "view": {
+          "direction": "desc",
+          "groupBy": "none",
+          "sort": "subjectTime"
+        }
+      }
+    },
+    {
+      "fn": "assemble",
+      "input": {
+        "nowMs": 1794787200000,
+        "page": {
+          "cid": "pagecid",
+          "uri": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+          "value": {
+            "createdAt": "2026-11-01T00:00:00.000Z",
+            "labels": [
+              {
+                "id": "a",
+                "name": "A"
+              },
+              {
+                "id": "a",
+                "name": "B"
+              }
+            ],
+            "title": "x"
+          }
+        }
+      },
+      "name": "page with duplicate label ids is an error",
+      "output": {
+        "error": "page: duplicate label id \"a\""
+      }
+    },
+    {
+      "fn": "assemble",
+      "input": {
+        "items": [
+          {
+            "cid": "cid-3l2itemaaad22",
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaad22",
+            "value": {
+              "createdAt": "2026-11-15T10:00:00.000Z",
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaad22"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaad32",
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaad32",
+            "value": {
+              "createdAt": "2026-11-15T11:00:00.000Z",
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaad32"
+                }
+              }
+            }
+          },
+          {
+            "cid": "cid-3l2itemaaad42",
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaad42",
+            "value": {
+              "createdAt": "2026-11-15T12:00:00.000Z",
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "subject": {
+                "$type": "app.atpage.pageItem#recordSubject",
+                "ref": {
+                  "cid": "bafypost",
+                  "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaad42"
+                }
+              }
+            }
+          }
+        ],
+        "nowMs": 1794787200000,
+        "page": {
+          "cid": "pagecid",
+          "uri": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+          "value": {
+            "collaboration": {
+              "editors": [
+                "did:plc:editor"
+              ],
+              "mode": "editors"
+            },
+            "createdAt": "2026-11-01T00:00:00.000Z",
+            "labels": [
+              {
+                "id": "x",
+                "name": "X"
+              }
+            ],
+            "title": "Manual",
+            "view": {
+              "sort": "manual"
+            }
+          }
+        },
+        "reviews": [
+          {
+            "cid": "cid-3l2revaaaad22",
+            "uri": "at://did:plc:owner/app.atpage.pageReview/3l2revaaaad22",
+            "value": {
+              "createdAt": "2026-11-15T13:00:00.000Z",
+              "decision": "none",
+              "item": {
+                "cid": "cid-3l2itemaaad42",
+                "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaad42"
+              },
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "position": "a1"
+            }
+          },
+          {
+            "cid": "cid-3l2revaaaad32",
+            "uri": "at://did:plc:editor/app.atpage.pageReview/3l2revaaaad32",
+            "value": {
+              "createdAt": "2026-11-15T13:00:00.000Z",
+              "decision": "none",
+              "item": {
+                "cid": "cid-3l2itemaaad22",
+                "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaad22"
+              },
+              "labels": [
+                "x"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2",
+              "position": "a2"
+            }
+          },
+          {
+            "cid": "cid-3l2revaaaad42",
+            "uri": "at://did:plc:editor/app.atpage.pageReview/3l2revaaaad42",
+            "value": {
+              "createdAt": "2026-11-15T13:00:00.000Z",
+              "decision": "hide",
+              "item": {
+                "cid": "cid-3l2itemaaad32",
+                "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaad32"
+              },
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2"
+            }
+          },
+          {
+            "cid": "cid-3l2revaaaad52",
+            "uri": "at://did:plc:owner/app.atpage.pageReview/3l2revaaaad52",
+            "value": {
+              "createdAt": "2026-11-15T14:00:00.000Z",
+              "decision": "none",
+              "item": {
+                "cid": "cid-3l2itemaaad32",
+                "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaad32"
+              },
+              "labels": [
+                "x"
+              ],
+              "page": "at://did:plc:owner/app.atpage.page/3l2pageaaaaa2"
+            }
+          }
+        ]
+      },
+      "name": "manual order from position-only reviews; a relabel does not undo a hide",
+      "output": {
+        "editors": [
+          "did:plc:editor"
+        ],
+        "entries": [
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaad42",
+            "collectedAt": "2026-11-15T12:00:00.000Z",
+            "collector": "did:plc:owner",
+            "labels": [],
+            "note": null,
+            "originalCollector": null,
+            "position": "a1",
+            "reviewedBy": "did:plc:owner",
+            "sortAt": "2026-11-15T12:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#recordSubject",
+              "ref": {
+                "cid": "bafypost",
+                "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaad42"
+              }
+            },
+            "subjectKey": "at://did:plc:author/app.bsky.feed.post/3l2postaaad42",
+            "title": null,
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaad42",
+            "via": null
+          },
+          {
+            "alsoCollected": [],
+            "cid": "cid-3l2itemaaad22",
+            "collectedAt": "2026-11-15T10:00:00.000Z",
+            "collector": "did:plc:owner",
+            "labels": [
+              "x"
+            ],
+            "note": null,
+            "originalCollector": null,
+            "position": "a2",
+            "reviewedBy": "did:plc:editor",
+            "sortAt": "2026-11-15T10:00:00.000Z",
+            "subject": {
+              "$type": "app.atpage.pageItem#recordSubject",
+              "ref": {
+                "cid": "bafypost",
+                "uri": "at://did:plc:author/app.bsky.feed.post/3l2postaaad22"
+              }
+            },
+            "subjectKey": "at://did:plc:author/app.bsky.feed.post/3l2postaaad22",
+            "title": null,
+            "uri": "at://did:plc:owner/app.atpage.pageItem/3l2itemaaad22",
+            "via": null
+          }
+        ],
+        "groups": [
+          {
+            "entries": [
+              0,
+              1
+            ],
+            "label": null
+          }
+        ],
+        "mode": "editors",
+        "owner": "did:plc:owner",
+        "rejected": [
+          {
+            "detail": null,
+            "reason": "hidden",
+            "uri": "at://did:plc:editor/app.atpage.pageItem/3l2itemaaad32"
+          }
+        ],
+        "view": {
+          "direction": "desc",
+          "groupBy": "none",
+          "sort": "manual"
+        }
+      }
+    }
+  ]
+}

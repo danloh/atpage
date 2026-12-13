@@ -27,12 +27,13 @@ chrono = "0.4.46"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 futures = "0.3"
-reqwest = { version = "0.13.5", features = ["json"] }
+reqwest = { version = "0.13.5", features = ["json", "query"] }
 codee = { version = "0.3.5", features = ["prost", "json_serde"] }
 
 slug = "0.1.6"
 latex2mathml = "0.2.3"
 
+js-sys = "0.3"
 web-sys = { version = "0.3", features = ["Document", "HtmlElement", "Navigator", "Clipboard"] } 
 
 [dependencies.pulldown-cmark]
@@ -43,3 +44,7 @@ features = ["simd", "html"]
 [dependencies.gloo]
 version = "0.12.0"
 features = ["futures"]
+
+[dev-dependencies]
+# Reference for the vendored `core::encoding` module (tests only).
+data-encoding = { version = "2", default-features = false, features = ["alloc"] }

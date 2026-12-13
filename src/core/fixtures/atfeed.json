@@ -1,0 +1,847 @@
+{
+  "//": "AtFeed golden cases: atpage-core (cargo test) and atpage-wasm (Node) must both produce `output` from `input`. Regenerate outputs with UPDATE_GOLDENS=1 cargo test -p atpage-core golden, then review the diff.",
+  "cases": [
+    {
+      "fn": "merge",
+      "input": {
+        "hide": [
+          "at://did:plc:carol/app.bsky.feed.post/3m5aaaaaaaa2a"
+        ],
+        "limit": 10,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "entries": [
+              {
+                "time": "2026-11-12T20:00:00.000Z",
+                "uri": "at://did:plc:bob/app.bsky.feed.post/3m5ctmtvqzk2a"
+              },
+              {
+                "time": "2026-11-12T18:30:00.000Z",
+                "uri": "at://did:plc:alice/app.bsky.feed.post/3m5bqpost0002"
+              },
+              {
+                "time": "2026-11-12T17:00:00.000Z",
+                "uri": "at://did:plc:carol/app.bsky.feed.post/3m5aaaaaaaa2a"
+              },
+              {
+                "time": "2026-11-12T16:00:00+02:00",
+                "uri": "at://did:plc:bob/app.bsky.feed.post/3m5abc"
+              }
+            ],
+            "exhausted": false
+          },
+          {
+            "entries": [
+              {
+                "announcement": "at://did:plc:alice/app.bsky.feed.post/3m5bqpost0002",
+                "time": "2026-11-12T18:00:00.000Z",
+                "uri": "at://did:plc:alice/pub.leaflet.document/3m5bqdoc00002"
+              },
+              {
+                "time": "2026-11-12T13:00:00.000Z",
+                "uri": "at://did:plc:dave/fyi.unravel.frontpage.post/3m4zzz"
+              }
+            ],
+            "exhausted": true
+          }
+        ]
+      },
+      "name": "merge: timeline posts interleaved with app items, announcement hidden",
+      "output": {
+        "done": false,
+        "items": [
+          {
+            "index": 0,
+            "sortAt": "2026-11-12T20:00:00.000Z",
+            "source": 0
+          },
+          {
+            "index": 0,
+            "sortAt": "2026-11-12T18:00:00.000Z",
+            "source": 1
+          },
+          {
+            "index": 3,
+            "sortAt": "2026-11-12T14:00:00.000Z",
+            "source": 0
+          }
+        ],
+        "needs": [
+          0
+        ],
+        "taken": [
+          4,
+          1
+        ]
+      }
+    },
+    {
+      "fn": "merge",
+      "input": {
+        "limit": 10,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "entries": [
+              {
+                "time": "2099-01-01T00:00:00Z",
+                "uri": "at://did:plc:a/app.bsky.feed.post/3m5ctmtvqzk2a"
+              },
+              {
+                "time": "not a time",
+                "uri": "at://did:plc:a/app.bsky.feed.post/3lrqaabjjrz27"
+              },
+              {
+                "uri": "at://did:plc:a/app.bsky.actor.profile/self"
+              }
+            ],
+            "exhausted": true
+          }
+        ]
+      },
+      "name": "merge: future time capped, invalid time falls back to TID, timeless skipped",
+      "output": {
+        "done": true,
+        "items": [
+          {
+            "index": 0,
+            "sortAt": "2026-11-13T00:00:00.000Z",
+            "source": 0
+          },
+          {
+            "index": 1,
+            "sortAt": "2025-06-16T14:52:45.660Z",
+            "source": 0
+          }
+        ],
+        "needs": [],
+        "taken": [
+          3
+        ]
+      }
+    },
+    {
+      "fn": "merge",
+      "input": {
+        "limit": 0,
+        "nowMs": 0,
+        "sources": []
+      },
+      "name": "merge: limit 0 is rejected",
+      "output": {
+        "error": "limit must be 1..=100"
+      }
+    },
+    {
+      "fn": "page",
+      "input": {
+        "collections": [
+          {
+            "card": {
+              "text": "content",
+              "textFormat": "markdown",
+              "title": "title"
+            },
+            "link": "https://whtwnd.com/{did}/{rkey}",
+            "nsid": "com.whtwnd.blog.entry",
+            "source": "repos",
+            "time": {
+              "field": "createdAt"
+            },
+            "visibility": {
+              "default": "public",
+              "field": "visibility",
+              "public": [
+                "public"
+              ]
+            }
+          },
+          {
+            "announcement": "postRef",
+            "card": {
+              "text": "description",
+              "title": "title"
+            },
+            "link": "https://leaflet.pub/p/{did}/{rkey}",
+            "nsid": "pub.leaflet.document",
+            "source": "repos",
+            "time": {
+              "field": "publishedAt"
+            }
+          }
+        ],
+        "limit": 3,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "pages": [
+              {
+                "next": "3m5bqdoc00001",
+                "records": [
+                  {
+                    "cid": "c-a2",
+                    "uri": "at://did:plc:alice/pub.leaflet.document/3m5bqdoc00002",
+                    "value": {
+                      "$type": "pub.leaflet.document",
+                      "postRef": {
+                        "cid": "p",
+                        "uri": "at://did:plc:alice/app.bsky.feed.post/3m5bqpost0002"
+                      },
+                      "publishedAt": "2026-11-12T18:00:00.000Z",
+                      "title": "Two"
+                    }
+                  },
+                  {
+                    "cid": "c-a1",
+                    "uri": "at://did:plc:alice/pub.leaflet.document/3m5bqdoc00001",
+                    "value": {
+                      "$type": "pub.leaflet.document",
+                      "publishedAt": "2026-11-10T09:00:00.000Z",
+                      "title": "One"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "collection": "com.whtwnd.blog.entry",
+            "did": "did:plc:bob",
+            "pages": [
+              {
+                "next": "3m5aentry0001",
+                "records": [
+                  {
+                    "cid": "c-b3",
+                    "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0003",
+                    "value": {
+                      "content": "x",
+                      "createdAt": "2026-11-12T19:00:00.000Z",
+                      "title": "Draft",
+                      "visibility": "author"
+                    }
+                  },
+                  {
+                    "cid": "c-b2",
+                    "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0002",
+                    "value": {
+                      "content": "y",
+                      "createdAt": "2026-11-11T12:00:00.000Z",
+                      "title": "Public"
+                    }
+                  },
+                  {
+                    "cid": "c-b1",
+                    "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0001",
+                    "value": {
+                      "content": "z",
+                      "createdAt": "2026-11-09T12:00:00.000Z",
+                      "title": "Older",
+                      "visibility": "public"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "name": "page: first page of two repos, catalog specs accepted as rules",
+      "output": {
+        "cursor": "eyJ2IjoxLCJhZnRlciI6WzE3OTQzMDEyMDAwMDAsImF0Oi8vZGlkOnBsYzphbGljZS9wdWIubGVhZmxldC5kb2N1bWVudC8zbTVicWRvYzAwMDAxIl0sInNyYyI6eyJhdDovL2RpZDpwbGM6YWxpY2UvcHViLmxlYWZsZXQuZG9jdW1lbnQiOnsiZnJvbSI6IjNtNWJxZG9jMDAwMDEifX19",
+        "items": [
+          {
+            "announcement": "at://did:plc:alice/app.bsky.feed.post/3m5bqpost0002",
+            "cid": "c-a2",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "rkey": "3m5bqdoc00002",
+            "sortAt": "2026-11-12T18:00:00.000Z",
+            "uri": "at://did:plc:alice/pub.leaflet.document/3m5bqdoc00002",
+            "value": {
+              "$type": "pub.leaflet.document",
+              "postRef": {
+                "cid": "p",
+                "uri": "at://did:plc:alice/app.bsky.feed.post/3m5bqpost0002"
+              },
+              "publishedAt": "2026-11-12T18:00:00.000Z",
+              "title": "Two"
+            }
+          },
+          {
+            "cid": "c-b2",
+            "collection": "com.whtwnd.blog.entry",
+            "did": "did:plc:bob",
+            "rkey": "3m5aentry0002",
+            "sortAt": "2026-11-11T12:00:00.000Z",
+            "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0002",
+            "value": {
+              "content": "y",
+              "createdAt": "2026-11-11T12:00:00.000Z",
+              "title": "Public"
+            }
+          },
+          {
+            "cid": "c-a1",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "rkey": "3m5bqdoc00001",
+            "sortAt": "2026-11-10T09:00:00.000Z",
+            "uri": "at://did:plc:alice/pub.leaflet.document/3m5bqdoc00001",
+            "value": {
+              "$type": "pub.leaflet.document",
+              "publishedAt": "2026-11-10T09:00:00.000Z",
+              "title": "One"
+            }
+          }
+        ],
+        "needs": []
+      }
+    },
+    {
+      "fn": "page",
+      "input": {
+        "collections": [
+          {
+            "nsid": "fyi.unravel.frontpage.post",
+            "time": {
+              "field": "createdAt"
+            }
+          }
+        ],
+        "limit": 10,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "collection": "fyi.unravel.frontpage.post",
+            "did": "did:plc:dave",
+            "pages": [
+              {
+                "next": "3m4zzz",
+                "records": [
+                  {
+                    "cid": "c-d1",
+                    "uri": "at://did:plc:dave/fyi.unravel.frontpage.post/3m4zzz",
+                    "value": {
+                      "createdAt": "2026-11-12T13:00:00.000Z",
+                      "title": "Link",
+                      "url": "https://example.com"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "collection": "fyi.unravel.frontpage.post",
+            "did": "did:plc:erin",
+            "pages": [
+              {
+                "records": []
+              }
+            ]
+          }
+        ]
+      },
+      "name": "page: a source runs dry before the limit, so its next page is needed",
+      "output": {
+        "cursor": "eyJ2IjoxLCJhZnRlciI6WzE3OTQ0ODg0MDAwMDAsImF0Oi8vZGlkOnBsYzpkYXZlL2Z5aS51bnJhdmVsLmZyb250cGFnZS5wb3N0LzNtNHp6eiJdLCJzcmMiOnsiYXQ6Ly9kaWQ6cGxjOmRhdmUvZnlpLnVucmF2ZWwuZnJvbnRwYWdlLnBvc3QiOnsiZnJvbSI6IjNtNHp6eiJ9LCJhdDovL2RpZDpwbGM6ZXJpbi9meWkudW5yYXZlbC5mcm9udHBhZ2UucG9zdCI6ImRvbmUifX0",
+        "items": [
+          {
+            "cid": "c-d1",
+            "collection": "fyi.unravel.frontpage.post",
+            "did": "did:plc:dave",
+            "rkey": "3m4zzz",
+            "sortAt": "2026-11-12T13:00:00.000Z",
+            "uri": "at://did:plc:dave/fyi.unravel.frontpage.post/3m4zzz",
+            "value": {
+              "createdAt": "2026-11-12T13:00:00.000Z",
+              "title": "Link",
+              "url": "https://example.com"
+            }
+          }
+        ],
+        "needs": [
+          {
+            "collection": "fyi.unravel.frontpage.post",
+            "cursor": "3m4zzz",
+            "did": "did:plc:dave"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "plan",
+      "input": {
+        "cursor": "eyJ2IjoxLCJhZnRlciI6WzE3OTQzMDEyMDAwMDAsImF0Oi8vZGlkOnBsYzphbGljZS9wdWIubGVhZmxldC5kb2N1bWVudC8zbTVicWRvYzAwMDAxIl0sInNyYyI6eyJhdDovL2RpZDpwbGM6YWxpY2UvcHViLmxlYWZsZXQuZG9jdW1lbnQiOnsiZnJvbSI6IjNtNWJxZG9jMDAwMDEifX19",
+        "sources": [
+          {
+            "collection": "com.whtwnd.blog.entry",
+            "did": "did:plc:bob"
+          },
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice"
+          },
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:frank"
+          },
+          {
+            "collection": "com.whtwnd.blog.entry",
+            "did": "did:plc:bob"
+          }
+        ]
+      },
+      "name": "plan: second page starts — Alice from her PDS cursor, Bob and a new source from the top",
+      "output": [
+        {
+          "collection": "pub.leaflet.document",
+          "did": "did:plc:alice",
+          "done": false,
+          "start": "3m5bqdoc00001"
+        },
+        {
+          "collection": "com.whtwnd.blog.entry",
+          "did": "did:plc:bob",
+          "done": false,
+          "start": null
+        },
+        {
+          "collection": "pub.leaflet.document",
+          "did": "did:plc:frank",
+          "done": false,
+          "start": null
+        }
+      ]
+    },
+    {
+      "fn": "page",
+      "input": {
+        "collections": [
+          {
+            "card": {
+              "text": "content",
+              "textFormat": "markdown",
+              "title": "title"
+            },
+            "link": "https://whtwnd.com/{did}/{rkey}",
+            "nsid": "com.whtwnd.blog.entry",
+            "source": "repos",
+            "time": {
+              "field": "createdAt"
+            },
+            "visibility": {
+              "default": "public",
+              "field": "visibility",
+              "public": [
+                "public"
+              ]
+            }
+          },
+          {
+            "announcement": "postRef",
+            "card": {
+              "text": "description",
+              "title": "title"
+            },
+            "link": "https://leaflet.pub/p/{did}/{rkey}",
+            "nsid": "pub.leaflet.document",
+            "source": "repos",
+            "time": {
+              "field": "publishedAt"
+            }
+          }
+        ],
+        "cursor": "eyJ2IjoxLCJhZnRlciI6WzE3OTQzMDEyMDAwMDAsImF0Oi8vZGlkOnBsYzphbGljZS9wdWIubGVhZmxldC5kb2N1bWVudC8zbTVicWRvYzAwMDAxIl0sInNyYyI6eyJhdDovL2RpZDpwbGM6YWxpY2UvcHViLmxlYWZsZXQuZG9jdW1lbnQiOnsiZnJvbSI6IjNtNWJxZG9jMDAwMDEifX19",
+        "limit": 3,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "pages": [
+              {
+                "cursor": "3m5bqdoc00001",
+                "records": []
+              }
+            ]
+          },
+          {
+            "collection": "com.whtwnd.blog.entry",
+            "did": "did:plc:bob",
+            "pages": [
+              {
+                "next": "3m5aentry0001",
+                "records": [
+                  {
+                    "cid": "c-b3",
+                    "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0003",
+                    "value": {
+                      "content": "x",
+                      "createdAt": "2026-11-12T19:00:00.000Z",
+                      "title": "Draft",
+                      "visibility": "author"
+                    }
+                  },
+                  {
+                    "cid": "c-b2",
+                    "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0002",
+                    "value": {
+                      "content": "y",
+                      "createdAt": "2026-11-11T12:00:00.000Z",
+                      "title": "Public"
+                    }
+                  },
+                  {
+                    "cid": "c-b1",
+                    "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0001",
+                    "value": {
+                      "content": "z",
+                      "createdAt": "2026-11-09T12:00:00.000Z",
+                      "title": "Older",
+                      "visibility": "public"
+                    }
+                  }
+                ]
+              },
+              {
+                "cursor": "3m5aentry0001",
+                "records": []
+              }
+            ]
+          }
+        ]
+      },
+      "name": "page: second page continues without repeats and ends the feed",
+      "output": {
+        "cursor": null,
+        "items": [
+          {
+            "cid": "c-b1",
+            "collection": "com.whtwnd.blog.entry",
+            "did": "did:plc:bob",
+            "rkey": "3m5aentry0001",
+            "sortAt": "2026-11-09T12:00:00.000Z",
+            "uri": "at://did:plc:bob/com.whtwnd.blog.entry/3m5aentry0001",
+            "value": {
+              "content": "z",
+              "createdAt": "2026-11-09T12:00:00.000Z",
+              "title": "Older",
+              "visibility": "public"
+            }
+          }
+        ],
+        "needs": []
+      }
+    },
+    {
+      "fn": "page",
+      "input": {
+        "collections": [],
+        "cursor": "eyJ2Ijo5OX0",
+        "limit": 5,
+        "nowMs": 0,
+        "sources": []
+      },
+      "name": "page: garbage cursor is rejected",
+      "output": {
+        "error": "invalid AtFeed cursor"
+      }
+    },
+    {
+      "fn": "index",
+      "input": {
+        "collections": [
+          {
+            "nsid": "pub.leaflet.document",
+            "time": {
+              "field": "publishedAt"
+            }
+          }
+        ],
+        "cursor": null,
+        "limit": 3,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "exhausted": true,
+            "floor": {
+              "ms": 1794391200000,
+              "uri": "at://did:plc:alice/pub.leaflet.document/3m9"
+            },
+            "records": [
+              {
+                "cid": "c-3ma",
+                "uri": "at://did:plc:alice/pub.leaflet.document/3ma",
+                "value": {
+                  "publishedAt": "2026-11-12T10:00:00.000Z",
+                  "title": "a1"
+                }
+              },
+              {
+                "cid": "c-3m9",
+                "uri": "at://did:plc:alice/pub.leaflet.document/3m9",
+                "value": {
+                  "publishedAt": "2026-11-11T10:00:00.000Z",
+                  "title": "a2"
+                }
+              }
+            ]
+          },
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:bob",
+            "exhausted": false,
+            "floor": {
+              "ms": 1794470400000,
+              "uri": "at://did:plc:bob/pub.leaflet.document/3mb"
+            },
+            "records": [
+              {
+                "cid": "c-3mb",
+                "uri": "at://did:plc:bob/pub.leaflet.document/3mb",
+                "value": {
+                  "publishedAt": "2026-11-12T08:00:00.000Z",
+                  "title": "b1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "name": "index: known sources merge; a source known only down to above the page's end must be read further",
+      "output": {
+        "cursor": "eyJ2IjoxLCJhZnRlciI6WzE3OTQ0NzA0MDAwMDAsImF0Oi8vZGlkOnBsYzpib2IvcHViLmxlYWZsZXQuZG9jdW1lbnQvM21iIl19",
+        "items": [
+          {
+            "cid": "c-3ma",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "rkey": "3ma",
+            "sortAt": "2026-11-12T10:00:00.000Z",
+            "uri": "at://did:plc:alice/pub.leaflet.document/3ma",
+            "value": {
+              "publishedAt": "2026-11-12T10:00:00.000Z",
+              "title": "a1"
+            }
+          },
+          {
+            "cid": "c-3mb",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:bob",
+            "rkey": "3mb",
+            "sortAt": "2026-11-12T08:00:00.000Z",
+            "uri": "at://did:plc:bob/pub.leaflet.document/3mb",
+            "value": {
+              "publishedAt": "2026-11-12T08:00:00.000Z",
+              "title": "b1"
+            }
+          }
+        ],
+        "more": false,
+        "needs": [
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:bob"
+          }
+        ]
+      }
+    },
+    {
+      "fn": "index",
+      "input": {
+        "collections": [
+          {
+            "nsid": "pub.leaflet.document",
+            "time": {
+              "field": "publishedAt"
+            }
+          }
+        ],
+        "cursor": null,
+        "cutoff": {
+          "ms": 1794477600000,
+          "uri": "at://did:plc:alice/pub.leaflet.document/3ma"
+        },
+        "limit": 3,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "exhausted": true,
+            "floor": {
+              "ms": 1794391200000,
+              "uri": "at://did:plc:alice/pub.leaflet.document/3m9"
+            },
+            "records": [
+              {
+                "cid": "c-3ma",
+                "uri": "at://did:plc:alice/pub.leaflet.document/3ma",
+                "value": {
+                  "publishedAt": "2026-11-12T10:00:00.000Z",
+                  "title": "a1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "name": "index: below the index's cutoff a source counts as known only to the cutoff: more from the index, no read",
+      "output": {
+        "cursor": "eyJ2IjoxLCJhZnRlciI6WzE3OTQ0Nzc2MDAwMDAsImF0Oi8vZGlkOnBsYzphbGljZS9wdWIubGVhZmxldC5kb2N1bWVudC8zbWEiXX0",
+        "items": [
+          {
+            "cid": "c-3ma",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "rkey": "3ma",
+            "sortAt": "2026-11-12T10:00:00.000Z",
+            "uri": "at://did:plc:alice/pub.leaflet.document/3ma",
+            "value": {
+              "publishedAt": "2026-11-12T10:00:00.000Z",
+              "title": "a1"
+            }
+          }
+        ],
+        "more": true,
+        "needs": []
+      }
+    },
+    {
+      "fn": "index",
+      "input": {
+        "collections": [
+          {
+            "nsid": "pub.leaflet.document",
+            "time": {
+              "field": "publishedAt"
+            }
+          }
+        ],
+        "cursor": null,
+        "limit": 10,
+        "nowMs": 1794528000000,
+        "sources": [
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "exhausted": true,
+            "floor": {
+              "ms": 1794391200000,
+              "uri": "at://did:plc:alice/pub.leaflet.document/3m9"
+            },
+            "records": [
+              {
+                "cid": "c-3ma",
+                "uri": "at://did:plc:alice/pub.leaflet.document/3ma",
+                "value": {
+                  "publishedAt": "2026-11-12T10:00:00.000Z",
+                  "title": "a1"
+                }
+              },
+              {
+                "cid": "c-3m9",
+                "uri": "at://did:plc:alice/pub.leaflet.document/3m9",
+                "value": {
+                  "publishedAt": "2026-11-11T10:00:00.000Z",
+                  "title": "a2"
+                }
+              }
+            ]
+          },
+          {
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:bob",
+            "exhausted": true,
+            "floor": {
+              "ms": 1794470400000,
+              "uri": "at://did:plc:bob/pub.leaflet.document/3mb"
+            },
+            "records": [
+              {
+                "cid": "c-3mb",
+                "uri": "at://did:plc:bob/pub.leaflet.document/3mb",
+                "value": {
+                  "publishedAt": "2026-11-12T08:00:00.000Z",
+                  "title": "b1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "name": "index: everything known and read through ends the feed",
+      "output": {
+        "cursor": null,
+        "items": [
+          {
+            "cid": "c-3ma",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "rkey": "3ma",
+            "sortAt": "2026-11-12T10:00:00.000Z",
+            "uri": "at://did:plc:alice/pub.leaflet.document/3ma",
+            "value": {
+              "publishedAt": "2026-11-12T10:00:00.000Z",
+              "title": "a1"
+            }
+          },
+          {
+            "cid": "c-3mb",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:bob",
+            "rkey": "3mb",
+            "sortAt": "2026-11-12T08:00:00.000Z",
+            "uri": "at://did:plc:bob/pub.leaflet.document/3mb",
+            "value": {
+              "publishedAt": "2026-11-12T08:00:00.000Z",
+              "title": "b1"
+            }
+          },
+          {
+            "cid": "c-3m9",
+            "collection": "pub.leaflet.document",
+            "did": "did:plc:alice",
+            "rkey": "3m9",
+            "sortAt": "2026-11-11T10:00:00.000Z",
+            "uri": "at://did:plc:alice/pub.leaflet.document/3m9",
+            "value": {
+              "publishedAt": "2026-11-11T10:00:00.000Z",
+              "title": "a2"
+            }
+          }
+        ],
+        "more": false,
+        "needs": []
+      }
+    },
+    {
+      "fn": "index",
+      "input": {
+        "collections": [
+          {
+            "nsid": "pub.leaflet.document",
+            "time": {
+              "field": "publishedAt"
+            }
+          }
+        ],
+        "cursor": "not a cursor!",
+        "limit": 3,
+        "nowMs": 1794528000000,
+        "sources": []
+      },
+      "name": "index: garbage cursor is rejected",
+      "output": {
+        "error": "invalid AtFeed cursor"
+      }
+    }
+  ]
+}

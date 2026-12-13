@@ -1,10 +1,16 @@
+//! App-password sessions (`com.atproto.server.createSession`), kept in
+//! localStorage under `auth` and shared by every screen through one signal.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use codee::string::JsonSerdeCodec;
+use futures::future::{FutureExt, LocalBoxFuture, Shared};
 use leptos::{prelude::*, task::spawn_local};
 use leptos_use_storage::use_local_storage;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
-use crate::helper::url::get_url;
+use crate::xrpc::{self, identity, XrpcError, APPVIEW};
 
 #[derive(Deserialize)]
 #[allow(non_snake_case)]
@@ -15,13 +21,15 @@ pub struct AuthToken {
 	pub refreshJwt: String,
 }
 
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthData {
+	/// The service signed in at (entryway, e.g. `bsky.social`), without scheme.
 	pub host: String,
 	pub did: String,
 	pub handle: String,
 	pub access: String,
 	pub refresh: String,
+	/// The account's PDS (`https://…`), where its repo is written.
 	pub service: String,
 }
 
@@ -35,196 +43,243 @@ impl AuthData {
 			|| self.service.is_empty()
 	}
 
-	pub async fn new(host: &str, resp: &str) -> Self {
-		let json: AuthToken = serde_json::from_str(resp).unwrap();
-		let serv = resolve_did(&json.did).await;
-		let data = AuthData {
+	/// Builds a session from a `createSession` / `refreshSession` answer.
+	pub async fn new(host: &str, resp: &str) -> Result<Self, String> {
+		let json: AuthToken =
+			serde_json::from_str(resp).map_err(|e| format!("unexpected answer: {e}"))?;
+		let service = identity::pds_for(&json.did).await.map_err(|e| e.to_string())?;
+		Ok(AuthData {
 			host: host.to_string(),
 			did: json.did,
 			handle: json.handle,
 			access: json.accessJwt,
 			refresh: json.refreshJwt,
-			service: serv.service,
-		};
-
-		data
+			service,
+		})
 	}
 }
 
+struct Store {
+	auth: Signal<AuthData>,
+	set_auth: WriteSignal<AuthData>,
+	del_auth: Rc<dyn Fn()>,
+}
+
+type Refreshing = Shared<LocalBoxFuture<'static, Result<AuthData, XrpcError>>>;
+
+thread_local! {
+	static STORE: RefCell<Option<Store>> = const { RefCell::new(None) };
+	static REFRESHING: RefCell<Option<Refreshing>> = const { RefCell::new(None) };
+}
+
+/// Sets up the shared session store; call once at the top of the app.
+pub fn provide_session() {
+	STORE.with(|s| {
+		if s.borrow().is_none() {
+			let (auth, set_auth, del_auth) = use_local_storage::<AuthData, JsonSerdeCodec>("auth");
+			*s.borrow_mut() = Some(Store { auth, set_auth, del_auth: Rc::new(del_auth) });
+		}
+	});
+}
+
+/// The signed-in session (empty when signed out).
+pub fn session() -> Signal<AuthData> {
+	provide_session();
+	STORE.with(|s| s.borrow().as_ref().map(|s| s.auth)).unwrap_or_default()
+}
+
+/// The current session without tracking.
+pub fn current_session() -> AuthData {
+	session().get_untracked()
+}
+
+fn set_session(data: AuthData) {
+	provide_session();
+	STORE.with(|s| {
+		if let Some(s) = s.borrow().as_ref() {
+			s.set_auth.set(data);
+		}
+	});
+}
+
+/// Signs out on this device.
+pub fn logout() {
+	provide_session();
+	STORE.with(|s| {
+		if let Some(s) = s.borrow().as_ref() {
+			(s.del_auth)();
+		}
+	});
+}
+
+/// Requires a session: sends signed-out visitors to `/login?to=<to>`, and
+/// checks (and refreshes) the stored session in the background.
 pub fn use_auth(to: &str) -> Signal<AuthData> {
+	let auth = session();
 	let to = to.to_owned();
 	spawn_local(async move {
-		refresh(&to).await;
+		check_session(&to).await;
 	});
-
-	let (auth, _, _) = use_local_storage::<AuthData, JsonSerdeCodec>("auth");
-
 	auth
 }
 
-pub async fn login(handle: String, pass: String, host: String) -> AuthData {
+fn redirect_to_login(to: &str) {
+	let url = format!("/login?to={}", js_sys::encode_uri_component(to));
+	let _ = window().location().set_href(&url);
+}
+
+/// Validates the stored session, refreshing it once; signs out and redirects
+/// to the login page when it cannot be used.
+pub async fn check_session(to: &str) {
+	let auth = current_session();
+	if auth.is_null() {
+		logout();
+		redirect_to_login(to);
+		return;
+	}
+	let ok: Result<serde_json::Value, _> =
+		xrpc::auth_query(&auth, "com.atproto.server.getSession", &[] as &[(&str, &str)]).await;
+	match ok {
+		Ok(_) => {}
+		// Offline or the server is down: keep the session for now.
+		Err(e) if e.is_transient() => {}
+		Err(_) => {
+			if refresh_session(&auth).await.is_err() {
+				logout();
+				redirect_to_login(to);
+			}
+		}
+	}
+}
+
+/// Signs in with an app password at `host` (e.g. `bsky.social`).
+pub async fn login(handle: String, pass: String, host: String) -> Result<AuthData, String> {
+	let host = normalize_host(&host);
+	if host.is_empty() {
+		return Err("enter the service, e.g. bsky.social".into());
+	}
 	let url = format!("https://{host}/xrpc/com.atproto.server.createSession");
-
-	let mut auth_map = HashMap::new();
-	auth_map.insert("identifier", &handle);
-	auth_map.insert("password", &pass);
-
-	let client = reqwest::Client::new();
-	let res = client.post(url).json(&auth_map).send().await.unwrap().text().await.unwrap();
-
-	// gloo::console::log!("login res: {}", &res);
-	let (_, set_auth, _) = use_local_storage::<AuthData, JsonSerdeCodec>("auth");
-	let data = AuthData::new(&host, &res).await;
-	set_auth.set(data.clone());
-
-	return data;
-}
-
-pub async fn refresh(to: &str) {
-	let (auth, set_auth, del_auth) = use_local_storage::<AuthData, JsonSerdeCodec>("auth");
-	if auth.get().is_null() {
-		del_auth();
-		window().open_with_url_and_target(&format!("/login?to={to}"), "_self").unwrap();
-	}
-
-	let session = get_session(auth.get().access).await;
-	if session == "err" {
-		let res = refresh_token(auth.get().refresh).await;
-		if res == "err" {
-			del_auth();
-			window().open_with_url_and_target(&format!("/login?to={to}"), "_self").unwrap();
+	let body = serde_json::json!({
+		"identifier": handle.trim().trim_start_matches('@'),
+		"password": pass,
+	});
+	let res = xrpc::send_text(xrpc::client().post(url).json(&body)).await.map_err(|e| {
+		if e.status == 401 {
+			"wrong handle or app password".to_string()
+		} else if e.message.is_empty() {
+			e.to_string()
+		} else {
+			e.message
 		}
-		// gloo::console::log!("{}", &res);
-		let data = AuthData::new(&auth.get().host, &res).await;
-		set_auth.set(data);
-	}
+	})?;
+	let data = AuthData::new(&host, &res).await?;
+	set_session(data.clone());
+	Ok(data)
 }
 
-pub async fn get_session(access_token: String) -> String {
-	let url = get_url("session_get");
-	if url.trim().is_empty() {
-		return "err".to_string();
+/// `bsky.social` from `https://bsky.social/`.
+pub fn normalize_host(host: &str) -> String {
+	host.trim()
+		.trim_start_matches("https://")
+		.trim_start_matches("http://")
+		.trim_end_matches('/')
+		.to_string()
+}
+
+/// Exchanges the refresh token for a new session and stores it. Concurrent
+/// callers share one refresh (refresh tokens are single use); a caller whose
+/// token was already replaced gets the stored session.
+pub async fn refresh_session(stale: &AuthData) -> Result<AuthData, XrpcError> {
+	let stored = current_session();
+	if !stored.is_null() && stored.did == stale.did && stored.access != stale.access {
+		return Ok(stored);
 	}
-
-	let client = reqwest::Client::new();
-	let resp =
-		client.get(url).header("Authorization", format!("Bearer {access_token}")).send().await;
-
-	if let Ok(res) = resp {
-		match res.error_for_status_ref() {
-			Ok(_) => {
-				return res.text().await.unwrap_or_else(|_| "err".to_string());
-			}
-			Err(_e) => {
-				return "err".to_string();
-			}
+	let fut = REFRESHING.with(|r| {
+		if let Some(f) = r.borrow().as_ref() {
+			return f.clone();
 		}
-	} else {
-		return "err".to_string();
-	}
-}
-
-pub async fn refresh_token(refresh_token: String) -> String {
-	let url = get_url("session_refresh");
-	if url.trim().is_empty() {
-		return "err".to_string();
-	}
-
-	let client = reqwest::Client::new();
-	let resp = client
-	  .post(url)
-		.header("Authorization", format!("Bearer {refresh_token}"))
-		.send()
-		.await;
-
-	if let Ok(res) = resp {
-		match res.error_for_status_ref() {
-			Ok(_) => {
-				return res.text().await.unwrap_or_else(|_| "err".to_string());
-			}
-			Err(_e) => {
-				return "err".to_string();
-			}
+		let stale = stale.clone();
+		let f = async move {
+			let out = do_refresh(&stale).await;
+			REFRESHING.with(|r| *r.borrow_mut() = None);
+			out
 		}
-	} else {
-		return "err".to_string();
-	}
+		.boxed_local()
+		.shared();
+		*r.borrow_mut() = Some(f.clone());
+		f
+	});
+	fut.await
 }
 
-#[derive(Deserialize, Default)]
-#[allow(non_snake_case)]
-pub struct ResolveRes {
-	// pub id: String,
-	// pub alsoKnownAs: Vec<String>,
-	pub service: Vec<ResolveService>,
-}
-
-#[derive(Deserialize, Default)]
-#[allow(non_snake_case)]
-pub struct ResolveService {
-	// pub id: String,
-	pub serviceEndpoint: String,
+async fn do_refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
+	let url = format!("https://{}/xrpc/com.atproto.server.refreshSession", stale.host);
+	let text = xrpc::send_text(xrpc::client().post(url).bearer_auth(&stale.refresh)).await?;
+	let fresh = AuthData::new(&stale.host, &text)
+		.await
+		.map_err(XrpcError::decode)?;
+	set_session(fresh.clone());
+	Ok(fresh)
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
-#[allow(non_snake_case)]
 pub struct ResolveDid {
-	// pub id: String,
-	// pub handle: String,
 	pub service: String,
 }
 
+/// The PDS of a DID (empty when it cannot be resolved).
 pub async fn resolve_did(did: &str) -> ResolveDid {
-	let fetch_uri = format!("https://plc.directory/{}", did);
-
-	let client = reqwest::Client::new();
-	let res = if let Ok(req) = client.get(fetch_uri).send().await {
-		req.text().await.unwrap_or_default()
-	} else {
-		return Default::default()
+	let did = match identity::resolve_actor(did).await {
+		Ok(d) => d,
+		Err(_) => return ResolveDid::default(),
 	};
-
-	// gloo::console::log!("req res: ", res.clone());
-
-	let json: ResolveRes = serde_json::from_str(&res).unwrap_or_default();
-
-	let final_res = ResolveDid {
-		// id: json.id.clone(),
-		// handle: json.alsoKnownAs.first().map(|h| h.to_string()).unwrap_or_else(|| json.id),
-		service: json.service.first().map(|s| s.serviceEndpoint.clone()).unwrap_or_default(),
-	};
-
-	// gloo::console::log!("final res: ", format!("{:?}", final_res));
-
-	final_res
+	ResolveDid { service: identity::pds_for(&did).await.unwrap_or_default() }
 }
 
-/// the typed return of `getProfile` as per atproto api
-#[derive(Deserialize, Clone, Default)]
+/// A label on an account or record, as the AppView returns it.
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
+pub struct Label {
+	#[serde(default)]
+	pub src: String,
+	#[serde(default)]
+	pub uri: String,
+	#[serde(default)]
+	pub val: String,
+	#[serde(default)]
+	pub neg: Option<bool>,
+}
+
+/// The typed return of `getProfile` as per atproto api
+#[derive(Deserialize, Serialize, Clone, Debug, Default, PartialEq)]
 #[allow(non_snake_case)]
 pub struct ProfileRes {
-  pub did: String,
+	pub did: String,
 	pub handle: String,
 	pub displayName: Option<String>,
 	pub avatar: Option<String>,
 	pub description: Option<String>,
+	#[serde(default)]
+	pub labels: Vec<Label>,
+}
+
+impl ProfileRes {
+	/// The display name, else the handle.
+	pub fn name(&self) -> String {
+		self.displayName
+			.clone()
+			.filter(|n| !n.trim().is_empty())
+			.unwrap_or_else(|| self.handle.clone())
+	}
+
+	/// The account asked logged-out viewers not to see its content.
+	pub fn no_unauthenticated(&self) -> bool {
+		self.labels.iter().any(|l| l.val == "!no-unauthenticated" && l.neg != Some(true))
+	}
 }
 
 /// fetch did or handle's profile
 pub async fn get_profile(did: String) -> Result<ProfileRes, String> {
-	let fetch_uri = format!("https://api.bsky.app/xrpc/app.bsky.actor.getProfile?actor={}", did);
-
-	let client = reqwest::Client::new();
-	let res = client
-		.get(fetch_uri)
-		.send()
+	xrpc::query(APPVIEW, "app.bsky.actor.getProfile", &[("actor", did.as_str())])
 		.await
-		.map_err(|e| format!("get_profile request err: {:?}", e))?
-		.text()
-		.await
-		.map_err(|e| format!("get_profile err: {:?}", e))?;
-
-	// gloo::console::log!("profile res: ", res.clone());
-
-	serde_json::from_str::<ProfileRes>(&res).map_err(|e| format!("Deserializing err: {:?}", e))
+		.map_err(|e| e.to_string())
 }

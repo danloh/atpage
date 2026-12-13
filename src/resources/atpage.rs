@@ -3,6 +3,8 @@ use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::xrpc::repo;
+
 use super::{
 	auth::{resolve_did, AuthData},
 	record::{get_record, PutResp},
@@ -73,37 +75,19 @@ pub async fn get_atpage_record(did: &str, service: &str) -> Option<AtPageValue> 
 }
 
 pub async fn put_atpage_record(usr: AuthData, data: &AtPageValue) -> Result<PutResp, String> {
-	let post_uri = format!("{}/xrpc/com.atproto.repo.putRecord", usr.service);
-
-	let post = json!({
-		"repo": &usr.did,
-		"collection": "one.atpage.page",
-		"rkey": "self",
-		"record": {
-			"$type": "one.atpage.page",
-      "links": data.links,
-      "services": data.services,
-      "title": data.title.clone().unwrap_or_default(),
-      "description": data.description.clone().unwrap_or_default(),
-      "style": data.style.clone().unwrap_or_default(),
-      "script": data.script.clone().unwrap_or_default(),
-		},
-		"validate": false
+	let record = json!({
+		"$type": "one.atpage.page",
+		"links": data.links,
+		"services": data.services,
+		"title": data.title.clone().unwrap_or_default(),
+		"description": data.description.clone().unwrap_or_default(),
+		"style": data.style.clone().unwrap_or_default(),
+		"script": data.script.clone().unwrap_or_default(),
 	});
-
-	let client = reqwest::Client::new();
-	let res = client
-		.post(post_uri)
-		.json(&post)
-		.header("Authorization", format!("Bearer {}", &usr.access))
-		.send()
+	let out = repo::put_record(&usr, "one.atpage.page", "self", &record, None)
 		.await
-		.map_err(|e| format!("put_atpage_record request err: {:?}", e))?
-		.text()
-		.await
-		.map_err(|e| format!("put_atpage_record err: {:?}", e))?;
-
-	serde_json::from_str::<PutResp>(&res).map_err(|e| format!("put_atpage_record de err: {:?}", e))
+		.map_err(|e| format!("put_atpage_record err: {e}"))?;
+	Ok(PutResp { uri: out.uri, cid: out.cid })
 }
 
 // ===================================================================================

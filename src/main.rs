@@ -1,6 +1,8 @@
 mod resources;
 mod pages;
 mod helper;
+mod core;
+mod xrpc;
 
 use leptos::prelude::*;
 use leptos_meta::provide_meta_context;
@@ -10,6 +12,7 @@ use pages::{atpage::AtPage, auth::LogIn, home::{Home, SetupPage}};
 #[component]
 fn App() -> impl IntoView {
 	provide_meta_context();
+	resources::auth::provide_session();
 
 	view! {
 		<Router>

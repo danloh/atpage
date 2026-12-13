@@ -1,0 +1,175 @@
+//! Identity: handle → DID and DID → PDS, for `did:plc` and `did:web`.
+//!
+//! Answers are cached in memory for the session (24 h), like atpage-app's DID
+//! cache. A PDS that answers as if the account moved can be re-resolved with
+//! [`forget`].
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use serde::Deserialize;
+
+use super::{client, now_ms, query, send, XrpcError, APPVIEW, PLC};
+use crate::core::lexicon::is_did;
+
+const TTL_MS: i64 = 24 * 60 * 60 * 1000;
+
+#[derive(Clone)]
+struct Cached {
+	pds: String,
+	handle: Option<String>,
+	at_ms: i64,
+}
+
+thread_local! {
+	static DIDS: RefCell<HashMap<String, Cached>> = RefCell::new(HashMap::new());
+	static HANDLES: RefCell<HashMap<String, (String, i64)>> = RefCell::new(HashMap::new());
+}
+
+#[derive(Deserialize)]
+struct DidDoc {
+	#[serde(default, rename = "alsoKnownAs")]
+	also_known_as: Vec<String>,
+	#[serde(default)]
+	service: Vec<DidService>,
+}
+
+#[derive(Deserialize)]
+struct DidService {
+	#[serde(default)]
+	id: String,
+	#[serde(default, rename = "type")]
+	kind: String,
+	#[serde(default, rename = "serviceEndpoint")]
+	endpoint: serde_json::Value,
+}
+
+/// URL of a DID's document, or `None` for unsupported methods.
+pub fn did_doc_url(did: &str) -> Option<String> {
+	if did.starts_with("did:plc:") {
+		return Some(format!("{PLC}/{did}"));
+	}
+	let host = did.strip_prefix("did:web:")?;
+	if host.is_empty() || host.contains(':') {
+		// did:web with a path is not used for atproto accounts.
+		return None;
+	}
+	let host = host.replace("%3A", ":").replace("%3a", ":");
+	Some(format!("https://{host}/.well-known/did.json"))
+}
+
+/// The atproto PDS endpoint named by a DID document.
+fn pds_of(doc: &DidDoc) -> Option<String> {
+	doc.service
+		.iter()
+		.find(|s| s.id.ends_with("#atproto_pds") || s.kind == "AtprotoPersonalDataServer")
+		.and_then(|s| s.endpoint.as_str())
+		.filter(|e| e.starts_with("https://") || e.starts_with("http://localhost"))
+		.map(|e| e.trim_end_matches('/').to_string())
+}
+
+fn handle_of(doc: &DidDoc) -> Option<String> {
+	doc.also_known_as.iter().find_map(|a| a.strip_prefix("at://").map(str::to_string))
+}
+
+async fn resolve(did: &str) -> Result<Cached, XrpcError> {
+	let url = did_doc_url(did)
+		.ok_or_else(|| XrpcError::local("UnsupportedDid", format!("cannot resolve {did}")))?;
+	let doc: DidDoc = send(client().get(url)).await?;
+	let pds = pds_of(&doc)
+		.ok_or_else(|| XrpcError::local("NoPds", format!("{did} names no PDS")))?;
+	Ok(Cached { pds, handle: handle_of(&doc), at_ms: now_ms() })
+}
+
+async fn cached(did: &str) -> Result<Cached, XrpcError> {
+	let now = now_ms();
+	if let Some(c) = DIDS.with(|m| m.borrow().get(did).cloned())
+		&& now - c.at_ms < TTL_MS
+	{
+		return Ok(c);
+	}
+	let c = resolve(did).await?;
+	DIDS.with(|m| m.borrow_mut().insert(did.to_string(), c.clone()));
+	Ok(c)
+}
+
+/// The PDS hosting `did`'s repo (`https://…`, no trailing slash).
+pub async fn pds_for(did: &str) -> Result<String, XrpcError> {
+	Ok(cached(did).await?.pds)
+}
+
+/// The handle a DID document claims (not verified against the handle's DNS).
+pub async fn handle_for(did: &str) -> Option<String> {
+	cached(did).await.ok().and_then(|c| c.handle)
+}
+
+/// Drops the cached document, so the next call resolves it again.
+pub fn forget(did: &str) {
+	DIDS.with(|m| m.borrow_mut().remove(did));
+}
+
+#[derive(Deserialize)]
+struct HandleRes {
+	did: String,
+}
+
+/// Resolves a handle (without `@`) to its DID through the AppView.
+pub async fn resolve_handle(handle: &str) -> Result<String, XrpcError> {
+	let handle = handle.trim().trim_start_matches('@').to_lowercase();
+	let now = now_ms();
+	if let Some((did, at)) = HANDLES.with(|m| m.borrow().get(&handle).cloned())
+		&& now - at < TTL_MS
+	{
+		return Ok(did);
+	}
+	let res: HandleRes =
+		query(APPVIEW, "com.atproto.identity.resolveHandle", &[("handle", handle.as_str())]).await?;
+	if !is_did(&res.did) {
+		return Err(XrpcError::decode(format!("not a DID: {}", res.did)));
+	}
+	HANDLES.with(|m| m.borrow_mut().insert(handle, (res.did.clone(), now)));
+	Ok(res.did)
+}
+
+/// A DID as is, or a handle resolved to its DID.
+pub async fn resolve_actor(actor: &str) -> Result<String, XrpcError> {
+	let actor = actor.trim();
+	if is_did(actor) { Ok(actor.to_string()) } else { resolve_handle(actor).await }
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn did_doc_urls() {
+		assert_eq!(
+			did_doc_url("did:plc:abc").as_deref(),
+			Some("https://plc.directory/did:plc:abc")
+		);
+		assert_eq!(
+			did_doc_url("did:web:example.com").as_deref(),
+			Some("https://example.com/.well-known/did.json")
+		);
+		assert_eq!(
+			did_doc_url("did:web:localhost%3A3000").as_deref(),
+			Some("https://localhost:3000/.well-known/did.json")
+		);
+		assert_eq!(did_doc_url("did:key:z6Mk"), None);
+	}
+
+	#[test]
+	fn pds_from_doc() {
+		let doc: DidDoc = serde_json::from_value(serde_json::json!({
+			"alsoKnownAs": ["at://alice.example"],
+			"service": [{
+				"id": "#atproto_pds",
+				"type": "AtprotoPersonalDataServer",
+				"serviceEndpoint": "https://pds.example/"
+			}]
+		}))
+		.unwrap();
+		assert_eq!(pds_of(&doc).as_deref(), Some("https://pds.example"));
+		assert_eq!(handle_of(&doc).as_deref(), Some("alice.example"));
+	}
+}

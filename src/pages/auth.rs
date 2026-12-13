@@ -20,9 +20,18 @@ pub fn LogIn() -> impl IntoView {
   let host_ref = NodeRef::<Input>::new();
 
   let disable_btn = RwSignal::new(false);
+  let error = RwSignal::new(String::new());
   let on_login = move |handle: String, password: String, host: String| async move {
-    let _data = login(handle, password, host.clone()).await;
-    window().open_with_url_and_target(&redirect.get(), "_self").unwrap();
+    error.set(String::new());
+    match login(handle, password, host).await {
+      Ok(_) => {
+        // Only same-site paths: `to` comes from the URL.
+        let to = redirect.get_untracked();
+        let to = if to.starts_with('/') && !to.starts_with("//") { to } else { "/".to_string() };
+        let _ = window().location().set_href(&to);
+      }
+      Err(e) => error.set(format!("Could not log in: {e}")),
+    }
   };
   
   view! {
@@ -36,8 +45,8 @@ pub fn LogIn() -> impl IntoView {
           spawn_local(async move {
             disable_btn.set(true);
             on_login(
-              handle_ref.get().unwrap().value(),
-              pass_ref.get().unwrap().value(),
+              handle_ref.get().map(|h| h.value()).unwrap_or_default(),
+              pass_ref.get().map(|p| p.value()).unwrap_or_default(),
               host_ref.get().map(|h| h.value()).unwrap_or_else(|| String::from("bsky.social")),
             )
             .await;
@@ -88,6 +97,9 @@ pub fn LogIn() -> impl IntoView {
         >
           "Go to generate the app password"
         </a>
+        <Show when=move || !error.get().is_empty()>
+          <p class="text-sm text-error">{move || error.get()}</p>
+        </Show>
         <button type="submit" class="btn btn-neutral" disabled={disable_btn}>
           "Log In"
         </button>

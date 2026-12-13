@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::xrpc;
+
 /// for put record response
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct PutResp {
@@ -19,22 +21,10 @@ pub fn uri_parts(uri: &str) -> (String, String, String) {
 }
 
 pub async fn get_record(col: &str, rkey: &str, serv: &str, did: &str) -> Result<String, String> {
-	let fetch_uri = format!(
-		"{}/xrpc/com.atproto.repo.getRecord?repo={}&collection={}&rkey={}",
-		serv, did, col, rkey
-	);
-
-	let client = reqwest::Client::new();
-	let res = client
-		.get(fetch_uri)
-		.send()
-		.await
-		.map_err(|e| format!("get_record request err: {:?}", e))?
-		.text()
-		.await
-		.map_err(|e| format!("get_record err: {:?}", e))?;
-
-	Ok(res)
+	let req = xrpc::client()
+		.get(xrpc::endpoint(serv, "com.atproto.repo.getRecord"))
+		.query(&[("repo", did), ("collection", col), ("rkey", rkey)]);
+	xrpc::send_text(req).await.map_err(|e| format!("get_record err: {e}"))
 }
 
 pub async fn list_record(
@@ -43,24 +33,10 @@ pub async fn list_record(
 	did: &str,
 	cursor: Option<String>,
 ) -> Result<String, String> {
-	let fetch_uri = if let Some(cur) = cursor {
-		format!(
-			"{}/xrpc/com.atproto.repo.listRecords?repo={}&collection={}&cursor={}",
-			serv, did, col, cur
-		)
-	} else {
-		format!("{}/xrpc/com.atproto.repo.listRecords?repo={}&collection={}", serv, did, col)
-	};
-
-	let client = reqwest::Client::new();
-	let res = client
-		.get(fetch_uri)
-		.send()
-		.await
-		.map_err(|e| format!("list_record request err: {:?}", e))?
-		.text()
-		.await
-		.map_err(|e| format!("list_record err: {:?}", e))?;
-
-	Ok(res)
+	let mut params = vec![("repo", did), ("collection", col)];
+	if let Some(cur) = cursor.as_deref() {
+		params.push(("cursor", cur));
+	}
+	let req = xrpc::client().get(xrpc::endpoint(serv, "com.atproto.repo.listRecords")).query(&params);
+	xrpc::send_text(req).await.map_err(|e| format!("list_record err: {e}"))
 }
