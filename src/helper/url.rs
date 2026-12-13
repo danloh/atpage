@@ -1,5 +1,5 @@
 use leptos::prelude::Get;
-use leptos_use::storage::use_local_storage;
+use leptos_use_storage::use_local_storage;
 use codee::string::JsonSerdeCodec;
 use crate::resources::auth::AuthData;
 

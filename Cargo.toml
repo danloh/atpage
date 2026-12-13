@@ -15,16 +15,17 @@ strip = true
 #console_error_panic_hook = { workspace = true }
 
 [dependencies]
-leptos = { version = "0.8.20", features = ["csr"] }
-leptos_meta = "0.8.6"
-leptos_router = "0.8.15"
-leptos-use = "0.19.2"
+leptos = { version = "0.8.23", features = ["csr"] }
+leptos_meta = "0.8.7"
+leptos_router = "0.8.17"
+leptos-use-storage = "0.20.1"
+leptos-use-textarea-autosize = "0.20.1"
 phosphor-leptos = "0.8.0"
 
 itertools = "0.15.0"
-chrono = "0.4.45"
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+chrono = "0.4.46"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 futures = "0.3"
 reqwest = { version = "0.13.5", features = ["json"] }
 codee = { version = "0.3.5", features = ["prost", "json_serde"] }
@@ -32,10 +33,10 @@ codee = { version = "0.3.5", features = ["prost", "json_serde"] }
 slug = "0.1.6"
 latex2mathml = "0.2.3"
 
-web-sys = { version = "0.3", features = ["Document", "HtmlElement"] } 
+web-sys = { version = "0.3", features = ["Document", "HtmlElement", "Navigator", "Clipboard"] } 
 
 [dependencies.pulldown-cmark]
-version = "0.13.4"
+version = "0.13.6"
 default-features = false 
 features = ["simd", "html"]
 

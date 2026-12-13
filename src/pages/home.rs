@@ -2,7 +2,7 @@ use leptos::html::{Input, Textarea};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
-use leptos_use::{use_textarea_autosize, UseTextareaAutosizeReturn};
+use leptos_use_textarea_autosize::{use_textarea_autosize, UseTextareaAutosizeReturn};
 
 use crate::helper::utils::go_to;
 use crate::resources::atpage::{fetch_atpage, put_atpage_record, AtPageValue, LinkEntry};

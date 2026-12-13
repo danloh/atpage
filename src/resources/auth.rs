@@ -1,6 +1,6 @@
 use codee::string::JsonSerdeCodec;
 use leptos::{prelude::*, task::spawn_local};
-use leptos_use::storage::use_local_storage;
+use leptos_use_storage::use_local_storage;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
