@@ -1,5 +1,5 @@
-//! The lexicon fixtures of atpage-app (`packages/lexicons/fixtures`, commit
-//! e5cd6fb), checked by both layers, plus engine rules.
+//! The `app.atpage.automation` lexicon fixtures (`fixtures/`), checked by
+//! both layers, plus engine rules.
 
 use serde_json::{Value, json};
 

@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.feedPrefs",
+  "description": "AtFeed settings.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Which apps AtFeed shows and in what order, stored in the user's repo so the setting follows them across devices and reinstalls. Apps are ids from the client's app directory; each app maps to its record collections there, so collections are not stored here (one source of truth, and the directory can add collections to an app without rewriting this record). Unknown app ids are ignored.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["enabledApps", "updatedAt"],
+        "properties": {
+          "enabledApps": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "App directory ids shown in AtFeed.",
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "order": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "Optional display order of app ids (e.g. for filter chips); apps missing from it follow in directory order.",
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "updatedAt": { "type": "string", "format": "datetime", "description": "Last change, used to resolve concurrent edits from two devices (latest wins)." }
+        }
+      }
+    }
+  }
+}

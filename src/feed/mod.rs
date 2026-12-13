@@ -1,13 +1,13 @@
 //! Feed: what people you follow publish in other atproto apps, read
-//! straight from their repos (ported from atpage-app's AtFeed).
+//! straight from their repos.
 //!
 //! - `catalog`, `directory`, `custom`, `refs`, `check`, `text`: the app
 //!   directory (pure);
 //! - `prefs`: `app.atpage.feedPrefs` sync;
-//! - `gather`: one page of the feed around the vendored core;
+//! - `gather`: one page of the feed around `core::feed`;
 //! - `live`: the "N new" counter over Jetstream.
 
-// Some ported helpers (ref cards, catalog refresh) are not wired up yet.
+// Some helpers (ref cards, catalog refresh) are not wired up yet.
 #![allow(dead_code)]
 
 pub mod card;

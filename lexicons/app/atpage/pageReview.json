@@ -1,0 +1,48 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.pageReview",
+  "description": "A curation decision on an entry of an app.atpage.page.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Written by the page's owner or an editor; reviews by anyone else are ignored. Each field is decided separately: the decision comes from the top-ranked review that makes one, labels from the top-ranked review that sets them, position from the top-ranked review that sets one (the owner's latest first, then the latest by a current editor). 'accept' makes a suggestion on an open page count; 'hide' removes any entry except the owner's own; 'none' only sets labels and/or position, so relabeling or reordering never accepts or hides. The review names the entry by strongRef, so editing the entry (a new CID) returns it to unreviewed, like new commits on a reviewed pull request.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["page", "item", "decision", "createdAt"],
+        "properties": {
+          "page": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the app.atpage.page."
+          },
+          "item": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "The app.atpage.pageItem reviewed (exact version)."
+          },
+          "decision": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "knownValues": ["accept", "hide", "none"],
+            "description": "Unknown decisions are ignored (their labels and position still apply)."
+          },
+          "labels": {
+            "type": "array",
+            "maxLength": 10,
+            "description": "Replaces the entry's own labels when present (an empty array clears them).",
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "position": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Manual order key: a fractional index of [0-9A-Za-z], compared byte-wise, used by the 'manual' sort. atpage-core rejects other characters."
+          },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

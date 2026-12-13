@@ -1,0 +1,86 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.pageItem",
+  "description": "An entry collected into an app.atpage.page.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "One entry of a page, written in the collector's own repo: the owner's, an editor's, or (open pages) anyone's suggestion. Whether it counts is decided by the page's collaboration settings and the reviews of the owner and editors (atpage-core); the collector can always delete it. A copy (merge or fork) is an entry in another repo whose 'via' points to the original, for attribution. Entries are never shown for a different page than 'page', and the same subject appears once per page.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["page", "subject", "createdAt"],
+        "properties": {
+          "page": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the app.atpage.page (not a strongRef: entries outlive page edits)."
+          },
+          "subject": {
+            "type": "union",
+            "refs": ["#recordSubject", "#linkSubject"],
+            "description": "What is collected. Open union; clients ignore entries with an unknown subject type."
+          },
+          "labels": {
+            "type": "array",
+            "maxLength": 10,
+            "description": "Ids of the page's labels (app.atpage.page#pageLabel). Ids the page does not define are ignored when displaying.",
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 3000,
+            "maxGraphemes": 300,
+            "description": "Optional heading shown above the card, e.g. the question in a Q&A page."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 10000,
+            "maxGraphemes": 1000,
+            "description": "The collector's comment (plain text; clients may linkify)."
+          },
+          "via": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "On a copy: the original app.atpage.pageItem. Always the first original, never a copy (one hop)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the entry was collected (for a copy: when it was copied)."
+          }
+        }
+      }
+    },
+    "recordSubject": {
+      "type": "object",
+      "description": "Any atproto record: a Bluesky post, a Leaflet document, a record of any AtFeed app, even another page.",
+      "required": ["ref"],
+      "properties": {
+        "ref": { "type": "ref", "ref": "com.atproto.repo.strongRef" }
+      }
+    },
+    "linkSubject": {
+      "type": "object",
+      "description": "A web link with a snapshot of its preview taken when collected, so the card renders without fetching the site (also for logged-out viewers).",
+      "required": ["uri"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2000,
+          "description": "http(s) URL (atpage-core rejects other schemes)."
+        },
+        "title": { "type": "string", "maxLength": 3000, "maxGraphemes": 300 },
+        "description": { "type": "string", "maxLength": 10000, "maxGraphemes": 1000 },
+        "siteName": { "type": "string", "maxLength": 1000, "maxGraphemes": 100 },
+        "thumb": {
+          "type": "blob",
+          "accept": ["image/png", "image/jpeg", "image/webp"],
+          "maxSize": 1000000,
+          "description": "Preview image, uploaded to the collector's PDS."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.feedApp",
+  "description": "An atproto app added to AtFeed by the user.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Teaches the owner's AtFeed how to show another app's records, in the same terms as an app directory entry: which collections, where a record's time is, which records are public, and which fields fill the generic card. Read only by the owner's clients; the record key (lowercase letters, digits and '-', at most 48) is the app's id there, so it never changes. Clients validate it beyond the lexicon and skip an app they cannot show completely (a newer client's fields, an unsafe link template).",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["name", "homepage", "collections", "createdAt"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 640, "maxGraphemes": 64 },
+          "homepage": { "type": "string", "format": "uri", "maxLength": 512, "description": "https URL of the app." },
+          "description": { "type": "string", "minLength": 1, "maxLength": 3000, "maxGraphemes": 300 },
+          "collections": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 5,
+            "description": "Record collections of the app, each at most once.",
+            "items": { "type": "ref", "ref": "#collection" }
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "collection": {
+      "type": "object",
+      "required": ["nsid", "time", "card"],
+      "properties": {
+        "nsid": { "type": "string", "format": "nsid" },
+        "time": { "type": "ref", "ref": "#time" },
+        "visibility": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 5,
+          "description": "Record filters; a record is shown only if it passes all of them.",
+          "items": { "type": "ref", "ref": "#visibilityRule" }
+        },
+        "tidKeys": { "type": "boolean", "description": "Only records whose key is a TID." },
+        "unorderedKeys": {
+          "type": "boolean",
+          "description": "Record keys say nothing about time (content hashes): each repo's collection is read through (up to 100 records) and ordered by the time field. Needs time.field; excludes tidKeys."
+        },
+        "refs": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 2,
+          "description": "Records these records point at (a review's book), read by the client for card fields ('@name.path') and filters. Followed one step only.",
+          "items": { "type": "ref", "ref": "#ref" }
+        },
+        "card": { "type": "ref", "ref": "#card" },
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "'Open in app' URL: https on a fixed host, with only the {did} and {rkey} placeholders."
+        }
+      }
+    },
+    "time": {
+      "type": "object",
+      "description": "Where a record's time comes from: an RFC 3339 field, else the record key (TID).",
+      "properties": {
+        "field": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Dotted field path." }
+      }
+    },
+    "visibilityRule": {
+      "type": "object",
+      "required": ["field", "public", "default"],
+      "properties": {
+        "field": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Dotted field path." },
+        "public": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Values that mean public (booleans compare as 'true' / 'false').",
+          "items": { "type": "string", "maxLength": 256 }
+        },
+        "default": { "type": "string", "maxLength": 256, "description": "Value assumed when the field is missing." }
+      }
+    },
+    "ref": {
+      "type": "object",
+      "description": "A referenced record: an at:// URI (or strong ref) at 'field' pointing into 'collection', with a DID authority. With 'visibility', a record is shown only when the referenced record could be read and passes every rule (paths into the referenced record).",
+      "required": ["name", "field", "collection"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 32, "description": "Name card fields use ('@name.path'): a lowercase letter, then letters and digits." },
+        "field": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Dotted field path holding the at:// URI or strong ref." },
+        "collection": { "type": "string", "format": "nsid", "description": "NSID of the referenced record; references into other collections are ignored." },
+        "sameRepo": { "type": "boolean", "description": "Only references into the record author's own repo count." },
+        "visibility": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 5,
+          "description": "Filters on the referenced record.",
+          "items": { "type": "ref", "ref": "#visibilityRule" }
+        }
+      }
+    },
+    "card": {
+      "type": "object",
+      "description": "Field paths that fill the generic card; at least one of title, text or image. A path is dotted into the record, or '@name.path' into a referenced record (see #ref).",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "textFormat": { "type": "string", "maxLength": 16, "knownValues": ["plain", "markdown"] },
+        "image": { "type": "string", "minLength": 1, "maxLength": 256, "description": "A blob in the repo holding the field (the author's, or the referenced record's)." },
+        "imageAlt": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "externalUrl": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    }
+  }
+}

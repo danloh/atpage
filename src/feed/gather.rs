@@ -1,6 +1,5 @@
-//! One page of the Feed: the I/O around the vendored core (`core::feed`).
-//! The web data layer of atpage-app keeps a persistent record index; this
-//! port uses the core's stateless API instead: plan → fetch one
+//! One page of the Feed: the I/O around `core::feed`, using its stateless
+//! API: plan → fetch one
 //! `listRecords` page per source → `page` → fetch what it still needs, a few
 //! rounds, then return. `listRecords` pages are memoized for five minutes, so
 //! "Load more" and filter changes reuse what was read.

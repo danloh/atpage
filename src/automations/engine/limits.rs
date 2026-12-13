@@ -1,4 +1,4 @@
-//! Limits of automation runs, a port of atpage-app's `engine/limits.ts`.
+//! Limits of automation runs.
 //! Per run: steps, reads, calls and writes are capped. Per automation:
 //! writes, reads and calls are counted in rolling windows; a breach disables
 //! the automation on the device.

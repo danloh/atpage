@@ -14,7 +14,7 @@ use crate::core::time::format_datetime_ms;
 pub struct MergeEntry {
     pub uri: String,
     /// RFC 3339 time to sort by (e.g. a post's or repost's `indexedAt`, or an
-    /// AtFeed item's `sortAt`). Missing or invalid: the URI's TID is used.
+    /// Feed item's `sortAt`). Missing or invalid: the URI's TID is used.
     #[serde(default)]
     pub time: Option<String>,
     /// URI of a post that announces this item; that post is hidden.

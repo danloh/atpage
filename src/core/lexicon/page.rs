@@ -1,7 +1,7 @@
 //! `app.atpage.page`, `app.atpage.pageItem`, `app.atpage.pageReview` and
-//! `app.atpage.pageFollow` (topic pages, Phase 13). Validation covers what page assembly relies on:
+//! `app.atpage.pageFollow` (topic pages). Validation covers what page assembly relies on:
 //! record keys, AT-URIs pointing at the right collections, label ids and
-//! editors. Text lengths are left to the lexicon (checked on write in TS):
+//! editors. Text lengths are left to the lexicon (checked on write):
 //! they never change which entries count.
 
 use std::collections::BTreeSet;
@@ -126,7 +126,7 @@ impl Page {
     /// [`MAX_PAGE_EDITORS`] listed, those that are DIDs, each once (in list
     /// order): a malformed entry, written by another client, is skipped
     /// instead of making the whole page unusable. The gatherers read the same
-    /// repos (`atpage_sync::page::repos_of`, `atp-data-web` `reposOf`).
+    /// repos.
     pub fn editors(&self) -> Vec<String> {
         let Some(c) = self
             .collaboration

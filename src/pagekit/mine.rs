@@ -1,5 +1,4 @@
-//! The signed-in account's pages and their updates (port of `myPages.ts` and
-//! `follows.ts`): pages it owns (`app.atpage.page` in its repo), follows
+//! The signed-in account's pages and their updates: pages it owns (`app.atpage.page` in its repo), follows
 //! (`app.atpage.pageFollow`) and contributed to (the `page` of its
 //! `app.atpage.pageItem` records), all read from its own repo. Pages that
 //! list it as an editor show up once it has contributed or followed (finding

@@ -146,7 +146,7 @@ pub struct FeedItem {
     pub rkey: String,
     /// Canonical sort time (`YYYY-MM-DDTHH:MM:SS.mmmZ`), also the time to display.
     pub sort_at: String,
-    /// Announcement post (same author) that AtFeed hides.
+    /// Announcement post (same author) that the Feed hides.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub announcement: Option<String>,
     pub value: Value,

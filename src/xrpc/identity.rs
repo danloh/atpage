@@ -1,7 +1,6 @@
 //! Identity: handle → DID and DID → PDS, for `did:plc` and `did:web`.
 //!
-//! Answers are cached in memory for the session (24 h), like atpage-app's DID
-//! cache. A PDS that answers as if the account moved can be re-resolved with
+//! Answers are cached in memory for the session (24 h). A PDS that answers as if the account moved can be re-resolved with
 //! [`forget`].
 
 use std::cell::RefCell;

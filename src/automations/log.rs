@@ -1,10 +1,9 @@
-//! The local run log, a port of atpage-app's `runner/log.ts`: each run's
+//! The local run log: each run's
 //! steps, with what they sent (secrets masked) or would have sent, kept on
 //! this device for 30 days. A failure repeating the newest entry of its
 //! automation (same version, trigger and error) is counted on that entry.
 //!
-//! Kept in IndexedDB (`atpage-automations`, store `runs`, the same layout as
-//! atpage-app), at most [`LOG_MAX_RUNS`] runs; in memory where IndexedDB is
+//! Kept in IndexedDB (`atpage-automations`, store `runs`), at most [`LOG_MAX_RUNS`] runs; in memory where IndexedDB is
 //! missing. Logs of the earlier localStorage version are moved in once.
 
 use serde::{Deserialize, Serialize};

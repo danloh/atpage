@@ -1,5 +1,4 @@
-//! Validation of automation records, a port of atpage-app's
-//! `engine/validate.ts`: first the lexicon (`app.atpage.automation`: shapes,
+//! Validation of automation records: first the lexicon (`app.atpage.automation`: shapes,
 //! lengths, ranges), then the rules a lexicon cannot express (known trigger
 //! and step types, structure limits, unique ids and names, the write
 //! denylist, trigger sanity, URL and secret placement, template references).
@@ -809,7 +808,7 @@ fn check_step(step: &Step, path: &str, i: &mut Issues) {
 			if s.endpoint.as_deref().is_some_and(|e| !is_https_origin(e)) {
 				i.add(format!("{path}.endpoint"), "must be an https origin (https://host, no path or query)");
 			}
-			// This app has no hook client (atpage-app's hook protocol).
+			// This app has no hook client.
 			i.add(path, "hook steps are not supported in this app");
 		}
 		_ => {}

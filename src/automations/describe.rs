@@ -1,5 +1,4 @@
-//! Plain-language summaries of automations (after atpage-app's
-//! `ui/describe.ts`) and what an automation may do (after `ui/audit.ts`),
+//! Plain-language summaries of automations and what an automation may do,
 //! shown before someone copies one.
 
 use std::collections::{BTreeMap, BTreeSet};

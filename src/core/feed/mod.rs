@@ -1,17 +1,14 @@
-//! AtFeed: ordering and paging of the cross-app feed.
+//! Feed: ordering and paging of the cross-app feed.
 //!
 //! Two entry points, both pure (time comes in as `now_ms`):
 //!
 //! - [`page`] builds one page of app records (Leaflet documents, blog entries,
-//!   …) from followed accounts' repos. The data layer (`atpage-sync` natively,
-//!   `atp-data-web` on the web) only does I/O: it asks [`page_plan`] where each
-//!   source starts, fetches `listRecords` pages, and calls [`page`] until it
-//!   returns no `needs`. Core turns records into items (time key, visibility,
-//!   announcement), merges, and owns the opaque page cursor, so both backends
-//!   page identically.
-//! - [`merge`] is the generic k-way merge of already ordered sources. The UI
-//!   uses it to interleave the signed-in user's Following timeline (which
-//!   needs the user's session, so it is loaded in TS) with app items.
+//!   …) from followed accounts' repos. The data layer (`crate::feed::gather`)
+//!   only does I/O: it asks [`page_plan`] where each source starts, fetches
+//!   `listRecords` pages, and calls [`page`] until it returns no `needs`. Core
+//!   turns records into items (time key, visibility, announcement), merges,
+//!   and owns the opaque page cursor.
+//! - [`merge`] is the generic k-way merge of already ordered sources.
 //!
 //! **Order:** newest first by sort time, ties by AT-URI descending. Sort time =
 //! the collection's time field (RFC 3339), else the record key's TID
@@ -50,7 +47,7 @@ use std::fmt;
 /// Largest page or merge size accepted.
 pub const MAX_LIMIT: u32 = 100;
 
-/// Invalid input to an AtFeed call (bad cursor, limit, missing rule).
+/// Invalid input to a Feed call (bad cursor, limit, missing rule).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error(pub String);
 

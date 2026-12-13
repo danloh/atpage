@@ -1,4 +1,4 @@
-//! Condition assertions, a port of atpage-app's `engine/conditions.ts`.
+//! Condition assertions.
 //!
 //! `field` is a dot path into the run context; `value` is templated. Text
 //! comparisons ignore case unless `caseSensitive`. `contains` on an array

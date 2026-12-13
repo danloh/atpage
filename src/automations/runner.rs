@@ -1,5 +1,4 @@
-//! The automation runner, a port of atpage-app's `runner/runner.ts`: runs the
-//! signed-in account's automations in this tab while it is open.
+//! The automation runner: runs the signed-in account's automations in this tab while it is open.
 //!
 //! - Loads the account's automations and keeps those that validate, are
 //!   enabled and not disabled on this device.

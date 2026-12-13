@@ -1,6 +1,5 @@
 //! The app directory format (`catalog.json`, `app.atpage.feedApp` records):
-//! types and strict validation, ported from atpage-app's
-//! `@atpage/app-directory` (`types.ts`, `parse.ts`).
+//! types and strict validation.
 //!
 //! Strict on purpose: an entry with a field this client does not know may
 //! rely on a feature it lacks, so the whole app entry is skipped instead of

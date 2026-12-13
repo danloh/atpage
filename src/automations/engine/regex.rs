@@ -1,5 +1,4 @@
-//! Linear-time Thompson NFA regular expressions, a port of atpage-app's
-//! `engine/regex.ts`: no backtracking, so no pattern can freeze the app.
+//! Linear-time Thompson NFA regular expressions: no backtracking, so no pattern can freeze the app.
 //!
 //! Syntax of a JavaScript `RegExp` without flags (case-insensitive unless
 //! asked): literals, `.`, `^`, `$`, `\b`, `\B`, groups `(…)`, `(?:…)`,

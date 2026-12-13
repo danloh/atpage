@@ -1,4 +1,4 @@
-//! AtFeed pages from the data layer's index of cached records.
+//! Feed pages from the data layer's index of cached records.
 //!
 //! [`page`](super::page) is handed `listRecords` pages and keeps every
 //! source's position in its cursor, so each feed page re-reads every source.

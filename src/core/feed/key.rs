@@ -91,7 +91,7 @@ pub(crate) fn sort_ms(time: Option<&str>, uri: &str, now_ms: i64) -> Option<i64>
 }
 
 /// Reads a dotted field path (`"postRef.uri"`) from a record value; object
-/// keys only, no array indexing. Mirrors `getField` in `@atpage/app-directory`.
+/// keys only, no array indexing. Same rule as the app directory's field paths.
 pub fn get_field<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.')
         .try_fold(value, |cur, key| cur.as_object()?.get(key))

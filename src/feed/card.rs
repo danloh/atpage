@@ -1,5 +1,4 @@
-//! What a Feed card shows (pure; port of atpage-app's `AtFeedCard` and
-//! `renderers/{bodies,neodb}.tsx`). The body is chosen in this order: a
+//! What a Feed card shows (pure). The body is chosen in this order: a
 //! collection with code of its own (Leaflet, standard.site, NeoDB), the
 //! generic card from the directory's `card` paths, else a best-effort guess.
 

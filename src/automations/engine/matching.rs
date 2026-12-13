@@ -1,5 +1,4 @@
-//! Which events and times start which automations, a port of atpage-app's
-//! `engine/match.ts`.
+//! Which events and times start which automations.
 
 use std::collections::{BTreeSet, HashSet};
 

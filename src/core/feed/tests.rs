@@ -219,7 +219,7 @@ impl Pds {
         }
     }
 
-    /// One AtFeed page, the way the data layer runs it.
+    /// One Feed page, the way the data layer runs it.
     fn page(
         &self,
         rules: &[CollectionRule],

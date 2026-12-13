@@ -1,5 +1,4 @@
-//! Loads a page for one viewer (port of atpage-app's `ext/page/load.ts`,
-//! without moderation labels): gather → assemble (core) → hydrate what the
+//! Loads a page for one viewer (without moderation labels): gather → assemble (core) → hydrate what the
 //! page shows → assemble again with what this viewer must not see (deleted
 //! subjects; for signed-out viewers, accounts that asked not to be shown to
 //! them). Hiding an entry can let a duplicate take its place, so this repeats

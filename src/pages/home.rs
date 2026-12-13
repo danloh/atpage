@@ -58,6 +58,8 @@ pub fn Home() -> impl IntoView {
 				</div>
 				<div class="flex items-center justify-center gap-4 w-full mt-4">
 					<a href="/feed" class="link" style="color: #d2e823;">"Feed"</a>
+					<a href="/pages" class="link" style="color: #d2e823;">"Pages"</a>
+					<a href="/automations" class="link" style="color: #d2e823;">"Automations"</a>
 					<a href="/apps" class="link" style="color: #d2e823;">"Apps"</a>
 				</div>
 				<div class="flex items-center justify-center gap-4 mt-8 absolute bottom-8">

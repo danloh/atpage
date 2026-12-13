@@ -1,4 +1,4 @@
-//! `{{placeholder}}` templating, a port of atpage-app's `engine/template.ts`.
+//! `{{placeholder}}` templating.
 //!
 //! A placeholder is a dot path into the run context: `event.record.text`,
 //! `steps.parent.value.text`, `vars.tag`, a loop variable, `self`, `now`,

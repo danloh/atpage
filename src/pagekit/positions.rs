@@ -1,4 +1,4 @@
-//! Manual order keys for page entries (port of atpage-app's `positions.ts`):
+//! Manual order keys for page entries:
 //! fractional indexes over `[0-9A-Za-z]`, compared byte-wise as core does,
 //! stored as `pageReview.position`. Generated keys never end in `0`, so there
 //! is always room between two of them.

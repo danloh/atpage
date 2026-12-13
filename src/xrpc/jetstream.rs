@@ -1,6 +1,5 @@
-//! Browser Jetstream client, mirroring atpage-app's
-//! `atp-data-web/src/jetstream.ts`: same URL building (DID lists go in the
-//! first message, never the URL), rewind on reconnect, backoff, endpoint
+//! Browser Jetstream client: URL building (DID lists go in the first
+//! message, never the URL), rewind on reconnect, backoff, endpoint
 //! rotation and frame mapping. A named channel keeps its cursor in
 //! localStorage and resumes from it (no further back than `max_replay_ms`).
 

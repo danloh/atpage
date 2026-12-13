@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
 //! Automations: `app.atpage.automation` rules run in the owner's own browser
-//! tab, ported from atpage-app (`docs/automations.md`). The engine is pure;
+//! tab. The engine is pure;
 //! the runner streams, schedules, polls notifications and runs with the
 //! signed-in session while this tab is open.
 

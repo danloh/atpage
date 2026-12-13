@@ -1,5 +1,5 @@
 //! The active app directory (catalog + the user's custom apps) and the Feed
-//! settings over it, ported from `@atpage/app-directory` (`index.ts`). Pure.
+//! settings over it. Pure.
 
 use std::collections::{BTreeMap, BTreeSet};
 

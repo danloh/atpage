@@ -1,4 +1,4 @@
-//! Built-in templates, from atpage-app's `ui/templates.ts`: ready
+//! Built-in templates: ready
 //! automations to start from. Using one opens the editor in dry run; blanks
 //! (a page, accounts, a URL) are for the user to fill.
 

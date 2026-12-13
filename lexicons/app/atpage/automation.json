@@ -1,0 +1,999 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.automation",
+  "description": "A user-defined automation (if this, then that) over atproto records.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "An automation in its owner's repo: a trigger and a tree of steps. The owner's own atpage clients run it (there is no server runner): they watch the trigger on Jetstream, evaluate the steps and perform the actions with the owner's session. Records are public, so others can read, share and duplicate it; never put secrets in it ({{secret:NAME}} placeholders resolve from the running device). Structure limits (≤25 steps in total, nesting depth ≤3), the write denylist and template references are checked by the atpage automation engine, which refuses to run an automation it does not fully understand.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": [
+          "name",
+          "trigger",
+          "steps",
+          "createdAt"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 640,
+            "maxGraphemes": 64
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "maxGraphemes": 1000
+          },
+          "trigger": {
+            "type": "union",
+            "refs": [
+              "#recordTrigger",
+              "#scheduleTrigger",
+              "#notificationTrigger",
+              "#manualTrigger"
+            ],
+            "description": "What starts a run. Open union: clients do not run an automation with an unknown trigger."
+          },
+          "steps": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 25,
+            "description": "Steps run in order; a run stops at the first failed step, a false gate or a stop step. Open unions: clients do not run an automation with an unknown step type.",
+            "items": {
+              "type": "union",
+              "refs": [
+                "#condition",
+                "#getRecord",
+                "#getProfile",
+                "#searchRecords",
+                "#fetchUrl",
+                "#setVariable",
+                "#forEach",
+                "#createRecord",
+                "#updateRecord",
+                "#deleteRecord",
+                "#post",
+                "#webhook",
+                "#hook",
+                "#notify",
+                "#stop"
+              ]
+            }
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "The owner's intent. Each device also has its own local 'run automations here' switch."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "default": false,
+            "description": "Evaluate and log every run, but never write records or call out (reads still happen)."
+          },
+          "dedupeBySource": {
+            "type": "boolean",
+            "default": true,
+            "description": "At most one run per source record version (uri + cid)."
+          },
+          "discoverable": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether atpage lists it in Discover (people who follow the owner, posts sharing it). A courtesy: the record stays public and its link keeps working. Written only when false."
+          },
+          "forkOf": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "On a duplicate: the automation it was copied from."
+          },
+          "forkRoot": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "On a duplicate: the first automation of the lineage (equal to forkOf for a direct copy)."
+          },
+          "tags": {
+            "type": "array",
+            "maxLength": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 640,
+              "maxGraphemes": 64
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "Last edit. Runners ignore source events older than this (and older than createdAt)."
+          }
+        }
+      }
+    },
+    "recordTrigger": {
+      "type": "object",
+      "description": "A record event seen on Jetstream (or written by the owner in atpage).",
+      "required": [
+        "collection",
+        "operations"
+      ],
+      "properties": {
+        "collection": {
+          "type": "string",
+          "format": "nsid"
+        },
+        "operations": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 2,
+          "description": "'delete' cannot be combined with 'create' or 'update'.",
+          "items": {
+            "type": "string",
+            "knownValues": [
+              "create",
+              "update",
+              "delete"
+            ]
+          }
+        },
+        "actors": {
+          "type": "string",
+          "knownValues": [
+            "self",
+            "follows",
+            "dids",
+            "any"
+          ],
+          "default": "self",
+          "description": "Whose records: the owner's, accounts the owner follows, the listed dids, or any account. 'any' on a high-volume collection (posts, likes, reposts, follows) needs a leading condition gate on the event."
+        },
+        "dids": {
+          "type": "array",
+          "maxLength": 10,
+          "description": "Accounts watched when actors = 'dids'.",
+          "items": {
+            "type": "string",
+            "format": "did"
+          }
+        }
+      }
+    },
+    "scheduleTrigger": {
+      "type": "object",
+      "description": "Runs on a timer while a client runs; an overdue run happens once when a client starts. Periods start at midnight (UTC, or in timeZone), shifted by timeOfDay.",
+      "required": [
+        "everyMinutes"
+      ],
+      "properties": {
+        "everyMinutes": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 10080
+        },
+        "timeOfDay": {
+          "type": "string",
+          "maxLength": 5,
+          "description": "Local time the period starts, 'HH:MM' (24-hour), for periods of whole days (everyMinutes a multiple of 1440). Default '00:00'."
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "IANA time zone (e.g. 'Asia/Shanghai') for timeOfDay, day boundaries and the {{today}} placeholder. Default UTC."
+        }
+      }
+    },
+    "notificationTrigger": {
+      "type": "object",
+      "description": "A notification of the owner's account, polled from the owner's own notification list (app.bsky.notification.listNotifications) while a client runs; notifications from the catch-up window are run once when a client starts. The event is the notification's record (the reply, mention, quote, like, repost, follow, …), by the notification's author, with 'reason' and 'reasonSubject' set.",
+      "required": [
+        "reasons"
+      ],
+      "properties": {
+        "reasons": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Which notifications start a run: values of the notification's 'reason'. Open: a reason Bluesky adds later can be listed without a lexicon change.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "knownValues": [
+              "reply",
+              "mention",
+              "quote",
+              "like",
+              "repost",
+              "follow",
+              "like-via-repost",
+              "repost-via-repost",
+              "subscribed-post",
+              "starterpack-joined",
+              "verified",
+              "unverified",
+              "contact-match"
+            ]
+          }
+        }
+      }
+    },
+    "manualTrigger": {
+      "type": "object",
+      "description": "Runs only when the owner presses 'Run now'.",
+      "properties": {}
+    },
+    "condition": {
+      "type": "object",
+      "description": "Checks assertions. Without 'then' it is a gate (a false result ends the run quietly); with 'then' it is a branch (runs 'then' or 'else', then continues).",
+      "required": [
+        "id",
+        "assertions"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "match": {
+          "type": "string",
+          "knownValues": [
+            "all",
+            "any"
+          ],
+          "default": "all"
+        },
+        "assertions": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 10,
+          "items": {
+            "type": "ref",
+            "ref": "#assertion"
+          }
+        },
+        "then": {
+          "type": "array",
+          "maxLength": 25,
+          "items": {
+            "type": "union",
+            "refs": [
+              "#condition",
+              "#getRecord",
+              "#getProfile",
+              "#searchRecords",
+              "#fetchUrl",
+              "#setVariable",
+              "#forEach",
+              "#createRecord",
+              "#updateRecord",
+              "#deleteRecord",
+              "#post",
+              "#webhook",
+              "#hook",
+              "#notify",
+              "#stop"
+            ]
+          }
+        },
+        "else": {
+          "type": "array",
+          "maxLength": 25,
+          "items": {
+            "type": "union",
+            "refs": [
+              "#condition",
+              "#getRecord",
+              "#getProfile",
+              "#searchRecords",
+              "#fetchUrl",
+              "#setVariable",
+              "#forEach",
+              "#createRecord",
+              "#updateRecord",
+              "#deleteRecord",
+              "#post",
+              "#webhook",
+              "#hook",
+              "#notify",
+              "#stop"
+            ]
+          }
+        }
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "required": [
+        "field"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Dot path into the run context, e.g. 'event.record.text', 'steps.parent.value.text', 'vars.tag'."
+        },
+        "operator": {
+          "type": "string",
+          "knownValues": [
+            "eq",
+            "neq",
+            "contains",
+            "notContains",
+            "startsWith",
+            "endsWith",
+            "matches",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "exists",
+            "notExists",
+            "in"
+          ],
+          "default": "eq"
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Compared value (templated). 'matches' takes a regular expression of ≤200 characters; 'in' a comma-separated list."
+        },
+        "caseSensitive": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "getRecord": {
+      "type": "object",
+      "description": "Reads one record. Output: {uri, cid, value}.",
+      "required": [
+        "id",
+        "name",
+        "uri"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "AT-URI (templated)."
+        }
+      }
+    },
+    "getProfile": {
+      "type": "object",
+      "description": "Reads an account's profile. Output: {did, handle, displayName, description, avatar, followersCount, followsCount, postsCount}.",
+      "required": [
+        "id",
+        "name",
+        "actor"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "DID or handle (templated)."
+        }
+      }
+    },
+    "searchRecords": {
+      "type": "object",
+      "description": "Finds records. Output: {items: [{uri, cid, value}]}. 'repo': the newest records of a collection in one repo; 'backlinks': records linking to 'subject' through 'source' (backlink index; empty when unavailable); 'posts': Bluesky post search for 'query'. 'where' then filters the items (paths relative to the item).",
+      "required": [
+        "id",
+        "name",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "source": {
+          "type": "string",
+          "knownValues": [
+            "repo",
+            "backlinks",
+            "posts"
+          ]
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "For 'repo': a DID (templated)."
+        },
+        "collection": {
+          "type": "string",
+          "maxLength": 317,
+          "description": "For 'repo': the collection NSID."
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "For 'backlinks': the linked-to AT-URI, DID or URL (templated)."
+        },
+        "backlinkSource": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "For 'backlinks': 'collection:path' of the link, e.g. 'app.bsky.feed.like:subject.uri'."
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "For 'posts': the search query (templated)."
+        },
+        "where": {
+          "type": "array",
+          "maxLength": 3,
+          "items": {
+            "type": "ref",
+            "ref": "#assertion"
+          }
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25,
+          "default": 10
+        }
+      }
+    },
+    "fetchUrl": {
+      "type": "object",
+      "description": "Fetches an https URL. Output: {status, body} ('json' parses the body; 'linkMeta' returns {url, title, description, image}, missing values as empty strings).",
+      "required": [
+        "id",
+        "name",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "https URL (templated)."
+        },
+        "method": {
+          "type": "string",
+          "knownValues": [
+            "GET",
+            "POST"
+          ],
+          "default": "GET"
+        },
+        "headers": {
+          "type": "array",
+          "maxLength": 10,
+          "items": {
+            "type": "ref",
+            "ref": "#header"
+          }
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 10000,
+          "description": "Request body for POST (templated)."
+        },
+        "responseFormat": {
+          "type": "string",
+          "knownValues": [
+            "json",
+            "text",
+            "linkMeta"
+          ],
+          "default": "json"
+        }
+      }
+    },
+    "setVariable": {
+      "type": "object",
+      "description": "Sets vars.<name> to a templated value.",
+      "required": [
+        "id",
+        "name",
+        "value"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "preserveOnDuplicate": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether a duplicate keeps this value (otherwise it is emptied for the new owner to fill in)."
+        }
+      }
+    },
+    "forEach": {
+      "type": "object",
+      "description": "Runs 'steps' once per element of the array at 'path' (at most maxItems), with the element as {{<as>}}.",
+      "required": [
+        "id",
+        "path",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Dot path to an array, e.g. 'steps.found.items'."
+        },
+        "as": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "default": "item"
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25,
+          "default": 10
+        },
+        "steps": {
+          "type": "array",
+          "minLength": 1,
+          "maxLength": 25,
+          "items": {
+            "type": "union",
+            "refs": [
+              "#condition",
+              "#getRecord",
+              "#getProfile",
+              "#searchRecords",
+              "#fetchUrl",
+              "#setVariable",
+              "#forEach",
+              "#createRecord",
+              "#updateRecord",
+              "#deleteRecord",
+              "#post",
+              "#webhook",
+              "#hook",
+              "#notify",
+              "#stop"
+            ]
+          }
+        }
+      }
+    },
+    "createRecord": {
+      "type": "object",
+      "description": "Creates a record in the owner's repo. The record key is derived from the source event and the step, so repeated runs (other devices, replays) cannot create it twice. Output: {uri, cid}.",
+      "required": [
+        "id",
+        "collection",
+        "record"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "collection": {
+          "type": "string",
+          "format": "nsid"
+        },
+        "record": {
+          "type": "unknown",
+          "description": "The record body as JSON; string values are templated ('{{path}}' alone keeps the value's type). $type and missing createdAt are filled in."
+        }
+      }
+    },
+    "updateRecord": {
+      "type": "object",
+      "description": "Shallow-merges 'patch' into one of the owner's records. Output: {uri, cid}.",
+      "required": [
+        "id",
+        "uri",
+        "patch"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "AT-URI in the owner's repo (templated)."
+        },
+        "patch": {
+          "type": "unknown",
+          "description": "Top-level fields to set (templated like createRecord.record)."
+        },
+        "swap": {
+          "type": "boolean",
+          "default": true,
+          "description": "Fail instead of overwriting when the record changed since it was read."
+        }
+      }
+    },
+    "deleteRecord": {
+      "type": "object",
+      "description": "Deletes one of the owner's records.",
+      "required": [
+        "id",
+        "uri"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "AT-URI in the owner's repo (templated)."
+        }
+      }
+    },
+    "post": {
+      "type": "object",
+      "description": "Publishes a Bluesky post as the owner (links, mentions and tags become facets; text is cut to 300 graphemes). Output: {uri, cid}.",
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000,
+          "description": "Templated."
+        },
+        "langs": {
+          "type": "array",
+          "maxLength": 3,
+          "items": {
+            "type": "string",
+            "format": "language"
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "AT-URI of a post to reply to (templated)."
+        },
+        "quote": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "AT-URI of a record to quote (templated)."
+        },
+        "embedLink": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "https URL shown as a link card (templated)."
+        }
+      }
+    },
+    "webhook": {
+      "type": "object",
+      "description": "Sends an https request with an Idempotency-Key header. Without 'body' the request carries {automation, run, event} as JSON. Output: {status, body}.",
+      "required": [
+        "id",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "https URL (templated; {{secret:NAME}} allowed after the host)."
+        },
+        "method": {
+          "type": "string",
+          "knownValues": [
+            "POST",
+            "PUT"
+          ],
+          "default": "POST"
+        },
+        "headers": {
+          "type": "array",
+          "maxLength": 10,
+          "items": {
+            "type": "ref",
+            "ref": "#header"
+          }
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 10000,
+          "description": "Request body (templated)."
+        },
+        "bodyFormat": {
+          "type": "string",
+          "knownValues": [
+            "json",
+            "text"
+          ],
+          "default": "json"
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "description": "Calls a hook: a service speaking the atpage hook protocol, atpage.app's built-in hooks when 'endpoint' and 'ref' are absent. The caller proves its DID with atproto service auth. Output: the hook's JSON response.",
+      "required": [
+        "id",
+        "hook"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "hook": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Hook id listed in the service's manifest."
+        },
+        "endpoint": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 512,
+          "description": "https base URL of the hook service."
+        },
+        "ref": {
+          "type": "ref",
+          "ref": "com.atproto.repo.strongRef",
+          "description": "An app.atpage.hook record describing the service (its endpoint is used when 'endpoint' is absent)."
+        },
+        "input": {
+          "type": "unknown",
+          "description": "JSON input (templated like createRecord.record)."
+        }
+      }
+    },
+    "notify": {
+      "type": "object",
+      "description": "Shows a notification to the owner on the device running the automation.",
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "maxGraphemes": 100,
+          "description": "Templated."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300,
+          "description": "Templated."
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "AT-URI or https URL opened on tap (templated)."
+        }
+      }
+    },
+    "stop": {
+      "type": "object",
+      "description": "Ends the run successfully.",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 1000,
+          "maxGraphemes": 100
+        }
+      }
+    },
+    "header": {
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Templated; may contain {{secret:NAME}}."
+        }
+      }
+    }
+  }
+}

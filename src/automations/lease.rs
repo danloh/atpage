@@ -1,5 +1,4 @@
-//! Which device runs an account's automations, after atpage-app's
-//! `runner/lease.ts`: a lease in the account's repo
+//! Which device runs an account's automations: a lease in the account's repo
 //! (`app.atpage.automationRunner/self`), so several devices with "Run on this
 //! device" on do not each run every automation.
 //!

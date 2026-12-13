@@ -1,5 +1,4 @@
-//! What automation runs do in the world, a port of atpage-app's
-//! `runner/effects.ts` for the browser: reads from PDSes and the AppView,
+//! What automation runs do in the world, in the browser: reads from PDSes and the AppView,
 //! writes to the signed-in account's own repo, posts with facets, direct
 //! `fetch` for `fetchUrl` and webhooks (only hosts that allow browser
 //! requests, CORS), and Web Notifications.

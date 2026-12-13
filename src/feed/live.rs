@@ -1,5 +1,4 @@
-//! The "N new" counter while the Feed is open (port of atpage-app's
-//! `useAtFeedLive`): Jetstream `create` commits newer than the subscription,
+//! The "N new" counter while the Feed is open: Jetstream `create` commits newer than the subscription,
 //! in the shown collections, from the viewer and their follows (or the viewer
 //! only, for Mine), counted once per document and only when core would show
 //! the record.

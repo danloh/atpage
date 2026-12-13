@@ -1,7 +1,6 @@
 //! Feed settings: which apps the Feed shows and in what order, stored in the
-//! user's repo as `app.atpage.feedPrefs/self` (shared with atpage-app), with
-//! a per-device copy for a fast start. Ported from atpage-app's
-//! `ext/atfeed/prefs.ts`, simplified:
+//! user's repo as `app.atpage.feedPrefs/self` (shared with atpage.app), with
+//! a per-device copy for a fast start:
 //!
 //! - nothing is written until the user changes a setting (the record is
 //!   public and the defaults need no record);

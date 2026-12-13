@@ -1,6 +1,5 @@
-//! Record types for the `app.atpage.*` lexicons used by the vendored core
-//! (pages and their records). Vendored from atpage-core's `lexicon` module,
-//! trimmed to what pages and feeds need.
+//! Record types for the `app.atpage.*` lexicons used by the core (pages and
+//! their records).
 //!
 //! Two layers, both deterministic:
 //! - **serde** mirrors the lexicon shape (unknown fields ignored, so records

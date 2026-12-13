@@ -1,4 +1,4 @@
-//! What a user pastes into "Add entry" (port of `resolveSubject.ts`): an
+//! What a user pastes into "Add entry": an
 //! `at://` URI (any record), a bsky.app (or atpage.app) link to a post, feed,
 //! list or starter pack (a record), or any other web link, with a preview
 //! snapshot from Bluesky's card service (the image is uploaded to the

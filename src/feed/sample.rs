@@ -1,5 +1,4 @@
-//! Sample records of a collection for the custom app editor (port of
-//! atpage-app's `custom/sample.ts`): from one named account, or from the
+//! Sample records of a collection for the custom app editor: from one named account, or from the
 //! accounts the relay lists for the collection, the user's own repo and the
 //! people they follow first.
 

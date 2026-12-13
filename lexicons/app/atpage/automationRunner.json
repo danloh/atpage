@@ -1,0 +1,30 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.automationRunner",
+  "description": "Which device runs an account's automations.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A lease: automations run inside atpage, not on a server, and only the device holding a live lease runs them, so several devices do not each run every automation. The holder renews it while it runs and ends it when it stops; another device takes over once it has expired, or when the owner asks it to. It names a random id the device made up, nothing else about it. Written by atpage clients only (automations cannot write it).",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": ["device", "until", "updatedAt"],
+        "properties": {
+          "device": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 64,
+            "description": "A random id of the device holding the lease (made once per device and account)."
+          },
+          "until": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the lease ends unless renewed. A time not after updatedAt ends it now."
+          },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

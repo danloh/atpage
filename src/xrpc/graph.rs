@@ -1,8 +1,7 @@
 //! Follows and profiles through the public AppView, cached in memory.
 //!
 //! Follow lists: the cached list at any age is used; a refresh re-reads it
-//! in full when it is older than an hour (24 h otherwise), like atpage-app's
-//! follows cache.
+//! in full when it is older than an hour (24 h otherwise).
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};

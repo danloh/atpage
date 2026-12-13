@@ -1,5 +1,5 @@
-//! Automation record shapes as the engine reads them, mirroring atpage-app's
-//! `engine/types.ts` and the `app.atpage.automation` lexicon. Records are
+//! Automation record shapes as the engine reads them, following the
+//! `app.atpage.automation` lexicon. Records are
 //! always checked with [`super::validate::validate_automation`] before they
 //! are run.
 

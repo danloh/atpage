@@ -1,0 +1,24 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.pageFollow",
+  "description": "A follow of an app.atpage.page.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "Written in the follower's own repo. Clients show the latest entries collected into followed pages (alongside pages the account owns or edits) as updates. Following grants nothing and changes nothing on the page: who may contribute is decided by the page record alone. Unfollowing deletes the record. Like app.bsky.graph.follow, the subject is an AT-URI (not a strongRef), so a follow survives page edits.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["subject", "createdAt"],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "format": "at-uri",
+            "description": "AT-URI of the followed app.atpage.page."
+          },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

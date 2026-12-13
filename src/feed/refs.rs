@@ -1,5 +1,4 @@
-//! Record fields and referenced records ("lexicon chains"), ported from
-//! `@atpage/app-directory` (`field.ts`, `refs.ts`). Pure: the caller reads
+//! Record fields and referenced records ("lexicon chains"). Pure: the caller reads
 //! referenced records and passes them in as a lookup.
 
 use serde_json::Value;

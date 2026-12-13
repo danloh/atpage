@@ -1,6 +1,4 @@
-//! The automation engine, ported from atpage-app's
-//! `packages/social-core/src/ext/automations/engine` (commit e5cd6fb): pure
-//! code, no I/O. Validation, templates, conditions, a linear-time regex
+//! The automation engine: pure code, no I/O. Validation, templates, conditions, a linear-time regex
 //! engine, schedules, deterministic record keys, limits, matching and the
 //! interpreter.
 

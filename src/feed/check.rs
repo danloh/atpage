@@ -1,7 +1,6 @@
 //! Checks a collection spec against sample records, suggests a spec from
 //! records, and tells when records cannot be shown by the generic card at
-//! all. Ported from `@atpage/app-directory` (`check.ts`) for the custom app
-//! editor. Pure: the caller fetches the records.
+//! all, for the custom app editor. Pure: the caller fetches the records.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 

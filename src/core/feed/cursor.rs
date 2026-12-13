@@ -1,4 +1,4 @@
-//! Opaque AtFeed page cursor: versioned canonical JSON, base64url (no padding).
+//! Opaque Feed page cursor: versioned canonical JSON, base64url (no padding).
 //!
 //! Callers must treat it as opaque; only core reads it, so its layout can
 //! change with the version number.

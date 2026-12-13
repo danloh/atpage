@@ -1,5 +1,4 @@
-//! The records a page is assembled from (port of `atp-data-web/src/page.ts`
-//! for the `closed` and `editors` modes): the page record from the owner's
+//! The records a page is assembled from (`closed` and `editors` modes): the page record from the owner's
 //! PDS, then the items and reviews pointing at it in the owner's and the
 //! editors' repos, each listed newest first (at most 20 pages of 100 per
 //! collection, so 2,000 records). Accepted suggestions stored in other repos

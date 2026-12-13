@@ -1,5 +1,4 @@
-//! Untrusted record JSON turned into card content, ported from atpage-app's
-//! `ext/atfeed/text.ts`. Nothing here trusts the record: every value is
+//! Untrusted record JSON turned into card content. Nothing here trusts the record: every value is
 //! type-checked, and anything that ends up in a URL is validated first.
 
 use serde_json::Value;

@@ -1,5 +1,4 @@
-//! Local time for schedules and `{{today}}`, a port of atpage-app's
-//! `engine/time.ts`: a schedule trigger's `timeZone` (IANA, default UTC) and
+//! Local time for schedules and `{{today}}`: a schedule trigger's `timeZone` (IANA, default UTC) and
 //! `timeOfDay` (`HH:MM`). Time zone data comes from the browser's `Intl`;
 //! host builds (tests) know only UTC.
 

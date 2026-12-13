@@ -1,0 +1,188 @@
+{
+  "lexicon": 1,
+  "id": "app.atpage.page",
+  "description": "A topic page that collects posts, links and other atproto records.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A curated page about one topic. 'layout' only chooses how its entries are shown (a list, a timeline, a Q&A, a board). The page record holds only the page's settings and its authority: who may contribute (collaboration) and which labels entries can carry. Entries are app.atpage.pageItem records in each collector's own repo, so contributors own their work; reviews (app.atpage.pageReview) by the owner and editors curate them. Every client assembles the page from these public records with the same deterministic rules (atpage-core), so there is no server. Records are public: there are no private pages. Edits use putRecord with swapRecord; entries point at the page by AT-URI, so they survive edits.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["title", "createdAt"],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000,
+            "maxGraphemes": 300
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 30000,
+            "maxGraphemes": 3000,
+            "description": "Plain text; clients may linkify URLs, mentions and tags when rendering."
+          },
+          "tags": {
+            "type": "array",
+            "maxLength": 8,
+            "description": "Hashtags of the page, derived by the writing client from the #tags in 'description' (the first 8, in order, without '#', lowercased, no duplicates), so readers and indexers need not parse the text. 'description' is the source: clients rewrite this on every save.",
+            "items": { "type": "string", "minLength": 1, "maxLength": 640, "maxGraphemes": 64 }
+          },
+          "cover": {
+            "type": "blob",
+            "accept": ["image/png", "image/jpeg", "image/webp"],
+            "maxSize": 1000000,
+            "description": "Optional cover image."
+          },
+          "layout": {
+            "type": "string",
+            "maxLength": 32,
+            "knownValues": ["list", "timeline", "qa", "board"],
+            "description": "Rendering hint only; it never changes which entries count. Clients render unknown values as 'list'. Default 'list'."
+          },
+          "labels": {
+            "type": "array",
+            "maxLength": 50,
+            "description": "Labels entries can carry (page-defined categories, unrelated to moderation labels). Array order is the display order of label groups. Ids must be unique; atpage-core rejects the page otherwise.",
+            "items": { "type": "ref", "ref": "#pageLabel" }
+          },
+          "dateNotes": {
+            "type": "array",
+            "maxLength": 500,
+            "description": "Notes on days of the page, shown with that day's entries in the timeline layout. Sorted by date, one note per date; clients keep the first note for a repeated date.",
+            "items": { "type": "ref", "ref": "#dateNote" }
+          },
+          "view": {
+            "type": "ref",
+            "ref": "#viewPrefs",
+            "description": "The owner's default view; each viewer can change it locally."
+          },
+          "collaboration": {
+            "type": "ref",
+            "ref": "#collaboration",
+            "description": "Who may contribute entries. Missing means 'closed' (owner only)."
+          },
+          "forkOf": {
+            "type": "ref",
+            "ref": "com.atproto.repo.strongRef",
+            "description": "The exact version of the app.atpage.page this page was forked from (attribution only; the fork's entries are copies with 'via')."
+          },
+          "langs": {
+            "type": "array",
+            "maxLength": 3,
+            "description": "Main languages of the page.",
+            "items": { "type": "string", "format": "language" }
+          },
+          "discoverable": {
+            "type": "boolean",
+            "description": "false asks clients and directories not to list the page in discovery (search, browse); absent means true. A courtesy, like logged-out visibility: the record stays public, and links, follows and collecting keep working."
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "updatedAt": { "type": "string", "format": "datetime", "description": "Time of the latest edit." }
+        }
+      }
+    },
+    "pageLabel": {
+      "type": "object",
+      "description": "A label (category) defined by the page. Entries refer to it by id, so renaming keeps the id and entries keep their labels.",
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Stable slug: lowercase ASCII letters, digits and '-', not starting or ending with '-'. Unique within the page (both enforced by atpage-core)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640,
+          "maxGraphemes": 64
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"],
+          "description": "Palette token; clients map it to theme colors and treat unknown values as 'gray'."
+        }
+      }
+    },
+    "dateNote": {
+      "type": "object",
+      "description": "A note on one day of the page's timeline.",
+      "required": ["date", "description"],
+      "properties": {
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "description": "The day as YYYY-MM-DD, in UTC (the day entries are dated by). Clients ignore notes whose date is not of this form."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30000,
+          "maxGraphemes": 3000
+        }
+      }
+    },
+    "viewPrefs": {
+      "type": "object",
+      "description": "Default grouping and order of entries.",
+      "properties": {
+        "groupBy": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": ["none", "label"],
+          "description": "Default 'none'. With 'label', groups follow the page's label order, an entry with several labels appears in each, and unlabeled entries come last."
+        },
+        "sort": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": ["collectedAt", "subjectTime", "manual"],
+          "description": "'collectedAt' (default): when the entry was collected. 'subjectTime': when the collected content was published or indexed, falling back to collectedAt. 'manual': the order the owner and editors set; entries without a position follow, oldest collected first, and direction does not apply."
+        },
+        "direction": {
+          "type": "string",
+          "maxLength": 8,
+          "knownValues": ["desc", "asc"],
+          "description": "Default 'desc' (newest first)."
+        }
+      }
+    },
+    "collaboration": {
+      "type": "object",
+      "description": "Who may contribute. The owner's entries always count. Unknown modes are treated as 'closed'.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": ["closed", "editors", "open"],
+          "description": "'closed': owner only. 'editors': entries by listed editors count too, and editors may review. 'open': additionally anyone may suggest entries, which count according to 'review'."
+        },
+        "editors": {
+          "type": "array",
+          "maxLength": 50,
+          "description": "Editors' DIDs (unique). Removing an editor drops their entries unless a review accepted them.",
+          "items": { "type": "string", "format": "did" }
+        },
+        "review": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": ["pre", "post"],
+          "description": "Open mode only. 'pre' (default): suggestions count once the owner or an editor accepts them. 'post': suggestions count until hidden."
+        },
+        "copyOnAccept": {
+          "type": "boolean",
+          "description": "When accepting a suggestion, also write a copy (an app.atpage.pageItem with 'via') into the reviewer's repo, so the entry survives if the contributor deletes it. Client behavior only; default false."
+        }
+      }
+    }
+  }
+}

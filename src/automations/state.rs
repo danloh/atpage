@@ -1,5 +1,4 @@
-//! Per-device automation state, per account, a port of atpage-app's
-//! `runner/state.ts`: whether this device runs the account's automations,
+//! Per-device automation state, per account: whether this device runs the account's automations,
 //! the last schedule slot run, the newest notification handled, device
 //! disables (rate caps), rate and usage windows, handled sources (dedupe),
 //! failed attempts, self-write markers, the retry queue, and device secrets

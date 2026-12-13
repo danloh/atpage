@@ -1,5 +1,4 @@
-//! Deterministic record keys for automation writes, a port of atpage-app's
-//! `engine/rkey.ts`. A record an automation creates gets a TID derived from
+//! Deterministic record keys for automation writes. A record an automation creates gets a TID derived from
 //! the source and the step, so a second device (or a replay) writing the
 //! same source hits the same key and fails instead of duplicating.
 

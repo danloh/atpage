@@ -1,7 +1,6 @@
 //! Custom apps: atproto apps a user adds to their own Feed, stored as
 //! `app.atpage.feedApp` records in their repo (one per app, keyed by a slug),
-//! and templates other accounts publish. Ported from `@atpage/app-directory`
-//! (`custom.ts`) and atpage-app's `ext/atfeed/custom/{apps,discover}.ts`.
+//! and templates other accounts publish.
 //!
 //! In the active directory a custom app's id is `custom:<record key>`, so it
 //! can never collide with a catalog id.

@@ -1,10 +1,8 @@
-//! Pure, deterministic compute core, vendored from atpage-app's `atpage-core`
-//! (commit e5cd6fb): AtFeed paging/merge (`feed`) and topic page assembly
-//! (`page`), with the helpers they need. Licensed here under AGPL-3.0 like
-//! the rest of atpage.
+//! Pure, deterministic compute core: Feed paging/merge (`feed`) and topic
+//! page assembly (`page`), with the helpers they need.
 //!
 //! Rules for everything in this module (keep them, so results stay identical
-//! to atpage-app's clients that read the same records):
+//! for every client that reads the same records):
 //! - no I/O and no clock reads (time is always passed in as UTC epoch milliseconds);
 //! - integer arithmetic only (no floats);
 //! - ordered collections only (`BTreeMap` / sorted `Vec`), never `HashMap` iteration;
@@ -19,6 +17,5 @@ pub mod page;
 pub mod sort;
 pub mod time;
 
-/// Largest clock skew tolerated for record times (10 minutes), as in
-/// atpage-core's `points::score::MAX_CLOCK_SKEW_MS`.
+/// Largest clock skew tolerated for record times (10 minutes).
 pub const MAX_CLOCK_SKEW_MS: i64 = 10 * 60 * 1000;

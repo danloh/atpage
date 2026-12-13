@@ -1,5 +1,5 @@
-//! Topic pages (Phase 13): assembles what a page shows from public records
-//! in several repos (`docs/pages.md`).
+//! Topic pages: assembles what a page shows from public records in several
+//! repos.
 //!
 //! Input: the `app.atpage.page` record, the `app.atpage.pageItem` and
 //! `app.atpage.pageReview` records gathered for it, and per-viewer facts the

@@ -1,5 +1,4 @@
-//! Page record writes with the signed-in account (port of atpage-app's
-//! `ext/page/writes.ts` and `follows.ts`). Every record is checked with
+//! Page record writes with the signed-in account. Every record is checked with
 //! core's validation and the lexicon's lengths before it is written; edits use
 //! `putRecord` with `swapRecord`, so an edit made elsewhere in the meantime
 //! fails instead of being overwritten. Fields this client does not edit

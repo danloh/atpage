@@ -1,4 +1,4 @@
-//! The automation interpreter, a port of atpage-app's `engine/run.ts`.
+//! The automation interpreter.
 //!
 //! Runs a validated automation's steps for one source (a record event, a
 //! schedule slot or a manual run). It does no I/O itself: every read, write

@@ -1,12 +1,10 @@
 //! Pages: curated topic pages built from public records in several repos
 //! (`app.atpage.page`, `pageItem`, `pageReview`, `pageFollow`), shared with
-//! atpage.app. Ported from atpage-app (`docs/pages.md`,
-//! `atp-data-web/src/page.ts`, `social-core/src/ext/page/*`). This client
-//! supports the `closed` and `editors` collaboration modes; `open` pages are
+//! atpage.app. This client supports the `closed` and `editors` collaboration modes; `open` pages are
 //! shown like `editors` pages (suggestions are not read).
 //!
 //! - `gather`: the records a page is assembled from;
-//! - `load`: gather → assemble (vendored `core::page`) → hydrate subjects;
+//! - `load`: gather → assemble (`core::page`) → hydrate subjects;
 //! - `writes`: page, entry, review and follow records;
 //! - `positions`: manual order keys;
 //! - `resolve`: what a user pastes into "Add entry";
