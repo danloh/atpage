@@ -3,6 +3,7 @@ mod pages;
 mod helper;
 mod core;
 mod xrpc;
+mod feed;
 
 use leptos::prelude::*;
 use leptos_meta::provide_meta_context;
@@ -20,6 +21,9 @@ fn App() -> impl IntoView {
 			  <Route path=path!("/") view=move || view! { <Home /> } />
 				<Route path=path!("/login") view=move || view! { <LogIn /> } />
 				<Route path=path!("/setup") view=move || view! { <SetupPage /> } />
+				<Route path=path!("/feed") view=move || view! { <pages::feed::FeedPage /> } />
+				<Route path=path!("/apps") view=move || view! { <pages::apps::AppsPage /> } />
+				<Route path=path!("/apps/edit") view=move || view! { <pages::app_edit::AppEditPage /> } />
 				<Route path=path!("/:handle") view=move || view! { <AtPage /> } />
 			  // <Route path=path!("/t/:did") view=move || view! { <pages::tpage::TestAtPage /> } />
 			</Routes>
@@ -29,5 +33,6 @@ fn App() -> impl IntoView {
 }
 
 fn main() {
+  console_error_panic_hook::set_once();
   mount_to_body(App);
 }

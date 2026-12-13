@@ -56,6 +56,10 @@ pub fn Home() -> impl IntoView {
 						"Setup"
 					</button>
 				</div>
+				<div class="flex items-center justify-center gap-4 w-full mt-4">
+					<a href="/feed" class="link" style="color: #d2e823;">"Feed"</a>
+					<a href="/apps" class="link" style="color: #d2e823;">"Apps"</a>
+				</div>
 				<div class="flex items-center justify-center gap-4 mt-8 absolute bottom-8">
 					<a href="https://bsky.app/profile/atpage.one" target="_blank" title="Bluesky">
 						<img class="h-6 w-6 hover:scale-[110%]" src="/bluesky.svg" loading="lazy" />
@@ -98,6 +102,7 @@ pub fn SetupPage() -> impl IntoView {
 
 	view! {
 		<Title text="Setup atpage" />
+		<crate::pages::nav::Nav active="/setup" />
 		<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl">
 			<Suspense fallback=move || "Loading" >
 				{move || match profile.get() {

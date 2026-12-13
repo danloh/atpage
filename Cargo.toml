@@ -11,9 +11,6 @@ panic = "abort"
 lto = true
 strip = true 
 
-#[dev-dependencies]
-#console_error_panic_hook = { workspace = true }
-
 [dependencies]
 leptos = { version = "0.8.23", features = ["csr"] }
 leptos_meta = "0.8.7"
@@ -34,7 +31,10 @@ slug = "0.1.6"
 latex2mathml = "0.2.3"
 
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Document", "HtmlElement", "Navigator", "Clipboard"] } 
+console_error_panic_hook = "0.1"
+wasm-bindgen = "0.2"
+url = "2"
+web-sys = { version = "0.3", features = ["Document", "HtmlElement", "Navigator", "Clipboard", "WebSocket", "MessageEvent", "CloseEvent", "BinaryType"] }
 
 [dependencies.pulldown-cmark]
 version = "0.13.6"

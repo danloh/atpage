@@ -1,0 +1,186 @@
+{
+  "$comment": "AtFeed app directory. Edit, then run `pnpm apps:probe <id>` (live check) and `pnpm apps:build` (validates, bumps `revision`, regenerates src/catalog.gen.ts). Format: docs/app-directory.md.",
+  "format": 1,
+  "revision": 10,
+  "apps": [
+    {
+      "id": "leaflet",
+      "name": "Leaflet",
+      "homepage": "https://leaflet.pub",
+      "description": "Long-form documents and newsletters.",
+      "descriptionI18n": {"zh-Hans-CN": "长文与通讯。"},
+      "defaultEnabled": false,
+      "notes": "Long-form documents. Since early 2026 Leaflet writes new documents only to the shared standard.site lexicon (site.standard.document, content type pub.leaflet.content); older ones are in pub.leaflet.document and usually also copied to site.standard.document under the same key (shown once: same repo + key = same document). Text lives in page blocks, so the card body is a custom renderer. Checked on live repos 2026-11-14.",
+      "collections": [
+        {
+          "nsid": "site.standard.document",
+          "notes": "Only documents written by Leaflet: its content format and TID keys (Skyreader link blogs reuse the content format with non-TID keys).",
+          "time": {"field": "publishedAt"},
+          "visibility": [{"field": "content.$type", "public": ["pub.leaflet.content"], "default": ""}],
+          "tidKeys": true,
+          "announcement": "bskyPostRef",
+          "card": {"title": "title", "text": "description", "image": "coverImage"},
+          "link": "https://leaflet.pub/p/{did}/{rkey}"
+        },
+        {
+          "nsid": "pub.leaflet.document",
+          "notes": "publishedAt is optional in the lexicon; the TID covers documents without it.",
+          "time": {"field": "publishedAt"},
+          "announcement": "postRef",
+          "card": {"title": "title", "text": "description"},
+          "link": "https://leaflet.pub/p/{did}/{rkey}"
+        }
+      ]
+    },
+    {
+      "id": "standard",
+      "name": "Standard.site",
+      "homepage": "https://standard.site",
+      "description": "Blogs and newsletters from any standard.site publisher (pckt, Offprint, Leaflet and more).",
+      "descriptionI18n": {"zh-Hans-CN": "来自任意 standard.site 发布平台（pckt、Offprint、Leaflet 等）的博客和通讯。"},
+      "defaultEnabled": false,
+      "notes": "All standard.site publishers (pckt, Offprint, lemma, blento, Leaflet, …). Most documents carry plain textContent; 99.7 % use TID keys (sampled 2026-11-14). A document's URL is its publication's url + path, read from the site.standard.publication record when the card renders (no template). With Leaflet enabled too, the collection is read once and each record is attributed to the most specific app.",
+      "collections": [
+        {
+          "nsid": "site.standard.document",
+          "time": {"field": "publishedAt"},
+          "tidKeys": true,
+          "announcement": "bskyPostRef",
+          "card": {"title": "title", "text": "description", "image": "coverImage"}
+        }
+      ]
+    },
+    {
+      "id": "pinksea",
+      "name": "PinkSea",
+      "homepage": "https://pinksea.art",
+      "description": "Oekaki drawings from PinkSea.",
+      "descriptionI18n": {"zh-Hans-CN": "来自 PinkSea 的涂鸦作品。"},
+      "defaultEnabled": false,
+      "notes": "Oekaki (drawing) board: each record is one drawing (PNG blob), no title or text. Checked on live repos 2026-11-14: all keys TIDs, links resolve.",
+      "collections": [
+        {
+          "nsid": "com.shinolabs.pinksea.oekaki",
+          "notes": "Drawings marked nsfw are not shown; replies (inResponseTo, ~25 %) are drawings under another drawing and are left to PinkSea's thread view.",
+          "time": {"field": "createdAt"},
+          "visibility": [
+            {"field": "nsfw", "public": ["false"], "default": "false"},
+            {"field": "inResponseTo", "public": [""], "default": ""}
+          ],
+          "card": {"image": "image.blob", "imageAlt": "image.imageLink.alt"},
+          "link": "https://pinksea.art/{did}/oekaki/{rkey}"
+        }
+      ]
+    },
+    {
+      "id": "popfeed",
+      "name": "Popfeed",
+      "homepage": "https://popfeed.social",
+      "description": "Reviews of movies, TV shows, books, games and music.",
+      "descriptionI18n": {"zh-Hans-CN": "电影、剧集、书籍、游戏和音乐的评论。"},
+      "defaultEnabled": false,
+      "notes": "Letterboxd-style logging and reviews. Popfeed writes only its own social.popfeed.* collections (no shared lexicon: checked on 60 sampled repos and its web bundle, 2026-11-14), so the entry is named after the app. Only reviews are shown: lists (social.popfeed.feed.list) are mostly the default watchlists, and notes are rare and keep images in an array. Review links take the plain at-uri, like Popfeed's own share links (route review/[at]/[did]/[collection]/[rkey]). The site is a single-page app that serves its shell for any path: this URL answers 404 but renders the review, while the URL-encoded form answers 200 but fails to load (checked in a browser 2026-11-14). Many reviews are a rating with empty text; the rating (1-10) is not shown on the card. Older imported reviews have only posterUrl (never loaded), newer ones a poster blob.",
+      "collections": [
+        {
+          "nsid": "social.popfeed.feed.review",
+          "notes": "Reviews marked containsSpoilers are not shown (AtFeed has no spoiler cover).",
+          "time": {"field": "createdAt"},
+          "visibility": [{"field": "containsSpoilers", "public": ["false"], "default": "false"}],
+          "card": {"title": "title", "text": "text", "image": "poster"},
+          "link": "https://popfeed.social/review/at://{did}/social.popfeed.feed.review/{rkey}"
+        }
+      ]
+    },
+    {
+      "id": "community-events",
+      "name": "Community Events",
+      "homepage": "https://lexicon.community",
+      "description": "Events from Smoke Signal, atmo.rsvp, OpenMeet and other apps using the community calendar.",
+      "descriptionI18n": {"zh-Hans-CN": "来自 Smoke Signal、atmo.rsvp、OpenMeet 等使用社区日历的应用的活动。"},
+      "defaultEnabled": false,
+      "notes": "Events in the shared community calendar lexicon (community.lexicon.calendar.event, by Lexicon Community), written by Smoke Signal, atmo.rsvp, OpenMeet and others; records do not say which app wrote them, so — like Standard.site — the entry has a general name and covers the whole lexicon. Links open on smokesignal.events, which shows any TID-keyed event (non-TID slugs 404, hence tidKeys). Smoke Signal's legacy events.smokesignal.calendar.event collection is unused since 2025-04 and its links 404: not included. Checked 2026-11-14.",
+      "collections": [
+        {
+          "nsid": "community.lexicon.calendar.event",
+          "notes": "Feed time is when the event was posted (createdAt; some records carry a non-string createdAt and fall back to the TID), not when it starts.",
+          "time": {"field": "createdAt"},
+          "tidKeys": true,
+          "card": {"title": "name", "text": "description"},
+          "link": "https://smokesignal.events/{did}/{rkey}"
+        }
+      ]
+    },
+    {
+      "id": "readup",
+      "name": "Readup",
+      "homepage": "https://readup.cc",
+      "description": "Ebooks shared from Readup, to read in its reader.",
+      "descriptionI18n": {"zh-Hans-CN": "来自 Readup 分享的电子书，可在其阅读器中阅读。"},
+      "defaultEnabled": false,
+      "notes": "Feed and ebook reader. Each cc.readup.rbook record is one book in the user's library: metadata (bookmeta), cover (coverblob) and, when the file was uploaded, the book itself (docblob). Readup's own share link is https://readup.cc/share?id=<book hash>&did=<did> (the record key is the book hash), which opens /read/<hash>?did=<did> on the web or the readup:// deep link in its apps. cc.readup.rdata (reading data) is not shown. Checked 2026-11-17 on all 4 repos on the relay (23 books).",
+      "collections": [
+        {
+          "nsid": "cc.readup.rbook",
+          "notes": "Keys are 32-hex MD5 book hashes, not TIDs, hence unorderedKeys; time is the record's createdAt (bookmeta.createdAt/updatedAt are epoch-ms numbers). Records without an uploaded file (docblob; 9 of 23, metadata-only sync) cannot be opened in the reader and are hidden: every blob ref has $type \"blob\". The cover is a blob in the author's repo (most books have one).",
+          "time": {"field": "createdAt"},
+          "visibility": [{"field": "docblob.$type", "public": ["blob"], "default": ""}],
+          "unorderedKeys": true,
+          "card": {"title": "name", "text": "bookmeta.author", "image": "coverblob", "imageAlt": "name"},
+          "link": "https://readup.cc/share?id={rkey}&did={did}"
+        }
+      ]
+    },
+    {
+      "id": "semble",
+      "name": "Semble",
+      "homepage": "https://semble.so",
+      "description": "Links saved and curated into collections on Semble.",
+      "descriptionI18n": {"zh-Hans-CN": "在 Semble 上收藏并整理成合集的链接。"},
+      "defaultEnabled": false,
+      "notes": "Social bookmarking by Cosmik (network.cosmik.*). A card is one saved item (type URL: a link with fetched metadata; type NOTE: a note attached to another card via parentCard). A collection is a named list of cards; network.cosmik.collectionLink records only tie a card to a collection (strong refs, no content of their own) and are not shown. Sampled 40 repos on the relay (1168 cards, 532 collections), 2026-11-25.",
+      "collections": [
+        {
+          "nsid": "network.cosmik.card",
+          "notes": "Only URL cards (86 %); NOTE cards are annotations shown with their parent on Semble. Metadata imageUrl is a remote image (never loaded). Semble has no page per card record: a link's page is https://semble.so/url?id=<encoded content.url> (who saved it, notes), which needs the record's URL, so code supplies the link (sembleCardUrl, AtFeedCard). createdAt is missing on ~5 % (TID covers it). Some keys are not TIDs (0.2 % of the survey, 8 % of a probe sample), hence tidKeys.",
+          "time": {"field": "createdAt"},
+          "visibility": [{"field": "type", "public": ["URL"], "default": ""}],
+          "tidKeys": true,
+          "card": {"title": "content.metadata.title", "text": "content.metadata.description", "externalUrl": "content.url"}
+        },
+        {
+          "nsid": "network.cosmik.collection",
+          "notes": "Shows a new collection. accessType OPEN/CLOSED is about who may add cards, not privacy: both are public. description is set on about half. Keys are TIDs except a few slugs (cosmik.network's own collections), which AtFeed's key-ordered paging cannot place in time.",
+          "time": {"field": "createdAt"},
+          "tidKeys": true,
+          "card": {"title": "name", "text": "description"},
+          "link": "https://semble.so/profile/{did}/collections/{rkey}"
+        }
+      ]
+    },
+    {
+      "id": "neodb",
+      "name": "NeoDB",
+      "homepage": "https://neodb.net",
+      "description": "Books, movies, TV, music, games and podcasts marked and reviewed on NeoDB.",
+      "descriptionI18n": {"zh-Hans-CN": "在 NeoDB 上标记和评论的书籍、电影、剧集、音乐、游戏和播客。"},
+      "defaultEnabled": false,
+      "notes": "Federated catalog and shelf for books, movies, TV, music, games, podcasts and performances. NeoDB is software run by many instances (neodb.social, eggplant.place, neodb.mauve.haus, …) that federate over ActivityPub and also write net.neodb.* records to a linked atproto account (lexicons published by neodb.net; browse at https://eu.lexicon.garden/browse?prefix=net.neodb). net.neodb.profile (the signed link to the fediverse identity) is not shown. Each record points to its own instance, so no fixed-host link template fits: code supplies the link (neodbUrl, AtFeedCard) and cards say \"Open on {instance}\". Records have no visibility field. Checked on the relay 2026-11-28: 62 repos with marks, 3 with reviews, 171 with profiles; sampled 20 mark repos.",
+      "collections": [
+        {
+          "nsid": "net.neodb.mark",
+          "notes": "A shelf entry: status (wishlist / progress / complete / dropped) of a work (subject: uri, title, category, type, a remote cover URL that is never loaded), an optional rating {value 1-10, max}, a plain-text comment and tags. The custom renderer (NeodbBody) shows category, status and rating. Keys are base62 UUIDs (22 chars): neither TIDs nor time-ordered, hence unorderedKeys. Repos with more than 100 marks (1 of 20 sampled) therefore show only part of them. fediverseUri is the mark's post on its instance (HTTP 200 checked); subject.uri, the work's page, is the fallback.",
+          "time": {"field": "createdAt"},
+          "unorderedKeys": true,
+          "card": {"title": "subject.title", "text": "comment"}
+        },
+        {
+          "nsid": "net.neodb.review",
+          "notes": "A long-form Markdown review of a work, with the same subject and rating as marks. The record key is the review's id on its instance, and fediverseUri redirects to https://<instance>/review/<rkey> (HTTP 200 checked). Keys as for marks, hence unorderedKeys.",
+          "time": {"field": "createdAt"},
+          "unorderedKeys": true,
+          "card": {"title": "title", "text": "body", "textFormat": "markdown"}
+        }
+      ]
+    }
+  ]
+}
