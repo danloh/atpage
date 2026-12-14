@@ -6,6 +6,7 @@
 //! Every network read and write of the Feed, Pages and Automations goes
 //! through here, so errors, timeouts and session refresh behave the same.
 
+pub mod follows;
 pub mod graph;
 pub mod identity;
 pub mod jetstream;

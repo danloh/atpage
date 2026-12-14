@@ -129,15 +129,24 @@ pub fn FeedPage() -> impl IntoView {
 				(_, f) => format!("From {} accounts; {f} reads failed.", page.sources),
 			});
 			loading.set(false);
+			if !missing.is_empty() {
+				let got = graph::profiles(&missing).await;
+				let _ = profiles.try_update(|m| m.extend(got));
+			}
 			if reset {
-				let follows = graph::cached_follows(&a.did).unwrap_or_default();
+				// The saved source list spares reading follows: read them now,
+				// after the first page is shown.
+				let follows = match graph::cached_follows(&a.did) {
+					Some(f) => f,
+					None if scope_now == Scope::Following => graph::follows(&a.did, false).await.unwrap_or_default(),
+					None => Vec::new(),
+				};
+				if generation.try_get_value() != Some(generation_now) {
+					return;
+				}
 				let lc = live::start(&a.did, scope_now, &follows, &specs);
 				live_count.set(Some(lc.count));
 				live.set_value(Some(lc));
-			}
-			if !missing.is_empty() {
-				let got = graph::profiles(&missing).await;
-				profiles.update(|m| m.extend(got));
 			}
 		});
 	};

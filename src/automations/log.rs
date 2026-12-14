@@ -81,7 +81,7 @@ mod store {
 	use web_sys::{IdbCursorDirection, IdbCursorWithValue, IdbDatabase, IdbKeyRange, IdbObjectStoreParameters, IdbTransaction};
 
 	use super::*;
-	use crate::automations::idb::{self, IdbResult};
+	use crate::helper::idb::{self, IdbResult};
 
 	const DB_NAME: &str = "atpage-automations";
 	const DB_VERSION: u32 = 2;

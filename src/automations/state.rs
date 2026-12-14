@@ -275,7 +275,7 @@ pub mod store {
 	use web_sys::{IdbDatabase, IdbObjectStoreParameters, IdbTransaction};
 
 	use super::*;
-	use crate::automations::idb::{self, IdbResult};
+	use crate::helper::idb::{self, IdbResult};
 
 	const DB_NAME: &str = "atpage-automations-state";
 	const DB_VERSION: u32 = 1;

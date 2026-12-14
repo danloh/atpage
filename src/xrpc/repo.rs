@@ -108,6 +108,18 @@ pub async fn list_all(
 	}
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct Described {
+	#[serde(default)]
+	collections: Vec<String>,
+}
+
+/// The collections a repo holds records in (`describeRepo`).
+pub async fn collections_of(pds: &str, repo: &str) -> Result<Vec<String>, XrpcError> {
+	let d: Described = query(pds, "com.atproto.repo.describeRepo", &[("repo", repo)]).await?;
+	Ok(d.collections)
+}
+
 /// Creates a record in the signed-in account's repo. `rkey` `None` lets the
 /// PDS pick a TID.
 pub async fn create_record(

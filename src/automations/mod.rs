@@ -9,7 +9,6 @@ pub mod describe;
 pub mod effects;
 pub mod engine;
 pub mod facets;
-pub mod idb;
 pub mod lease;
 pub mod log;
 pub mod records;

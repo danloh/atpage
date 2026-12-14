@@ -1,7 +1,8 @@
 //! Identity: handle → DID and DID → PDS, for `did:plc` and `did:web`.
 //!
-//! Answers are cached in memory for the session (24 h). A PDS that answers as if the account moved can be re-resolved with
-//! [`forget`].
+//! DID documents are cached for 24 h, in memory and in localStorage (so a
+//! new visit does not resolve every account again); handles in memory. A PDS
+//! that answers as if the account moved can be re-resolved with [`forget`].
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -13,15 +14,20 @@ use crate::core::lexicon::is_did;
 
 const TTL_MS: i64 = 24 * 60 * 60 * 1000;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, Deserialize)]
 struct Cached {
 	pds: String,
 	handle: Option<String>,
 	at_ms: i64,
 }
 
+/// localStorage key of the saved DID documents, and how many are kept.
+const STORE_KEY: &str = "atpage.identity.dids";
+const STORE_MAX: usize = 3000;
+
 thread_local! {
-	static DIDS: RefCell<HashMap<String, Cached>> = RefCell::new(HashMap::new());
+	static DIDS: RefCell<HashMap<String, Cached>> = RefCell::new(load_saved());
+	static SAVING: RefCell<Option<gloo::timers::callback::Timeout>> = const { RefCell::new(None) };
 	static HANDLES: RefCell<HashMap<String, (String, i64)>> = RefCell::new(HashMap::new());
 }
 
@@ -80,6 +86,37 @@ async fn resolve(did: &str) -> Result<Cached, XrpcError> {
 	Ok(Cached { pds, handle: handle_of(&doc), at_ms: now_ms() })
 }
 
+fn load_saved() -> HashMap<String, Cached> {
+	use gloo::storage::{LocalStorage, Storage};
+	if !cfg!(target_arch = "wasm32") {
+		return HashMap::new();
+	}
+	let now = now_ms();
+	let mut m: HashMap<String, Cached> = LocalStorage::get(STORE_KEY).unwrap_or_default();
+	m.retain(|_, c| now - c.at_ms < TTL_MS);
+	m
+}
+
+/// Saves the cache within a second (the newest [`STORE_MAX`] entries).
+fn save_soon() {
+	if !cfg!(target_arch = "wasm32") || SAVING.with(|s| s.borrow().is_some()) {
+		return;
+	}
+	let t = gloo::timers::callback::Timeout::new(1_000, || {
+		use gloo::storage::{LocalStorage, Storage};
+		SAVING.with(|s| *s.borrow_mut() = None);
+		let now = now_ms();
+		let mut list: Vec<(String, Cached)> = DIDS.with(|m| {
+			m.borrow().iter().filter(|(_, c)| now - c.at_ms < TTL_MS).map(|(k, v)| (k.clone(), v.clone())).collect()
+		});
+		list.sort_by_key(|(_, c)| std::cmp::Reverse(c.at_ms));
+		list.truncate(STORE_MAX);
+		let map: HashMap<String, Cached> = list.into_iter().collect();
+		let _ = LocalStorage::set(STORE_KEY, &map);
+	});
+	SAVING.with(|s| *s.borrow_mut() = Some(t));
+}
+
 async fn cached(did: &str) -> Result<Cached, XrpcError> {
 	let now = now_ms();
 	if let Some(c) = DIDS.with(|m| m.borrow().get(did).cloned())
@@ -89,6 +126,7 @@ async fn cached(did: &str) -> Result<Cached, XrpcError> {
 	}
 	let c = resolve(did).await?;
 	DIDS.with(|m| m.borrow_mut().insert(did.to_string(), c.clone()));
+	save_soon();
 	Ok(c)
 }
 
@@ -105,6 +143,7 @@ pub async fn handle_for(did: &str) -> Option<String> {
 /// Drops the cached document, so the next call resolves it again.
 pub fn forget(did: &str) {
 	DIDS.with(|m| m.borrow_mut().remove(did));
+	save_soon();
 }
 
 #[derive(Deserialize)]

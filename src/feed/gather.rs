@@ -3,6 +3,11 @@
 //! `listRecords` page per source → `page` → fetch what it still needs, a few
 //! rounds, then return. `listRecords` pages are memoized for five minutes, so
 //! "Load more" and filter changes reuse what was read.
+//!
+//! Which repos hold the shown collections: for up to [`DESCRIBE_MAX`]
+//! accounts each repo is asked (`describeRepo`); past that, the relays list
+//! the repos per collection, which takes a few seconds for big collections.
+//! The result is saved per viewer and reused on the next visit.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -25,7 +30,10 @@ const PAGE_SIZE: u32 = 10;
 const UNORDERED_PAGE_SIZE: u32 = 20;
 /// Rounds of reads after the heads before a (possibly short) page is returned.
 const MAX_ROUNDS: usize = 4;
-const CONCURRENCY: usize = 12;
+const CONCURRENCY: usize = 24;
+/// Deadline for one source's `listRecords` call (DID resolution excluded): a
+/// slow PDS ends its source early instead of holding the page.
+const SOURCE_TIMEOUT_MS: u32 = 4_000;
 const MEMO_TTL_MS: i64 = 5 * 60 * 1000;
 /// Items per Feed page.
 pub const FEED_PAGE_SIZE: u32 = 20;
@@ -76,7 +84,16 @@ async fn fetch(did: &str, collection: &str, cursor: Option<String>, limit: u32, 
 		return Ok(p);
 	}
 	let pds = identity::pds_for(did).await?;
-	let out = repo::list_records(&pds, did, collection, limit, cursor.as_deref(), false).await?;
+	let read = Box::pin(repo::list_records(&pds, did, collection, limit, cursor.as_deref(), false));
+	let timer = gloo::timers::future::TimeoutFuture::new(SOURCE_TIMEOUT_MS);
+	let out = match futures::future::select(read, timer).await {
+		futures::future::Either::Left((out, _)) => out?,
+		futures::future::Either::Right(_) => {
+			// 408: transient, like any other timeout.
+			let message = format!("{pds} did not answer within {} s", SOURCE_TIMEOUT_MS / 1000);
+			return Err(XrpcError { status: 408, error: "Timeout".into(), message });
+		}
+	};
 	let page = FetchedPage {
 		cursor: cursor.clone(),
 		next: out.cursor,
@@ -92,31 +109,130 @@ async fn fetch(did: &str, collection: &str, cursor: Option<String>, limit: u32, 
 	Ok(page)
 }
 
-/// (viewer ∪ follows) ∩ repos holding each collection; the viewer's repo
-/// only for `Mine`.
-async fn sources(req: &FeedRequest, nsids: &[String]) -> Result<(Vec<SourceRef>, usize), XrpcError> {
-	if req.scope == Scope::Mine {
-		let refs = nsids.iter().map(|n| SourceRef { did: req.viewer.clone(), collection: n.clone() }).collect();
-		return Ok((refs, 1));
-	}
-	let mut authors: BTreeSet<String> = graph::follows(&req.viewer, req.refresh).await?.into_iter().collect();
-	authors.insert(req.viewer.clone());
-	let lists = pool(nsids.to_vec(), 4, |n| async move { relay::repos_by_collection(&n, req.refresh).await }).await;
+/// Up to this many accounts (viewer and follows), sources are found by asking
+/// each repo for its collections; past it, from the relays' lists.
+const DESCRIBE_MAX: usize = 100;
+/// A saved source list younger than this is used as is; older, it is used and
+/// recomputed in the background.
+const SOURCES_FRESH_MS: i64 = 15 * 60 * 1000;
+/// A saved source list older than this is not used.
+const SOURCES_MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// The sources of the Following feed, saved per viewer (localStorage).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct SavedSources {
+	at: i64,
+	/// The collections looked up (sorted).
+	nsids: Vec<String>,
+	sources: Vec<(String, String)>,
+	accounts: usize,
+}
+
+fn sources_key(viewer: &str) -> String {
+	format!("atpage.feed.sources.{viewer}")
+}
+
+fn load_sources(viewer: &str) -> Option<SavedSources> {
+	use gloo::storage::{LocalStorage, Storage};
+	LocalStorage::get::<SavedSources>(sources_key(viewer)).ok()
+}
+
+fn save_sources(viewer: &str, saved: &SavedSources) {
+	use gloo::storage::{LocalStorage, Storage};
+	let _ = LocalStorage::set(sources_key(viewer), saved);
+}
+
+/// (viewer ∪ follows) ∩ repos holding each collection, looked up now.
+async fn lookup_sources(viewer: &str, nsids: &[String], refresh: bool) -> Result<(Vec<(String, String)>, usize), XrpcError> {
+	let mut authors: BTreeSet<String> = graph::follows(viewer, refresh).await?.into_iter().collect();
+	authors.insert(viewer.to_string());
 	let mut out = Vec::new();
 	let mut accounts = BTreeSet::new();
+	if authors.len() <= DESCRIBE_MAX {
+		// Few accounts: ask each repo which collections it holds.
+		let list: Vec<String> = authors.into_iter().collect();
+		let held = pool(list.clone(), CONCURRENCY, |did| async move {
+			let pds = identity::pds_for(&did).await?;
+			repo::collections_of(&pds, &did).await
+		})
+		.await;
+		for (did, cols) in list.iter().zip(held) {
+			match cols {
+				Ok(cols) => {
+					for n in nsids.iter().filter(|n| cols.contains(n)) {
+						accounts.insert(did.clone());
+						out.push((did.clone(), n.clone()));
+					}
+				}
+				// Unreadable: at least the viewer's own records.
+				Err(_) if did == viewer => out.extend(nsids.iter().map(|n| (did.clone(), n.clone()))),
+				Err(_) => {}
+			}
+		}
+		return Ok((out, accounts.len()));
+	}
+	let lists = pool(nsids.to_vec(), 4, |n| async move { relay::repos_by_collection(&n, refresh).await }).await;
 	for (n, list) in nsids.iter().zip(lists) {
 		match list {
 			Ok(repos) => {
 				for did in repos.iter().filter(|d| authors.contains(*d)) {
 					accounts.insert(did.clone());
-					out.push(SourceRef { did: did.clone(), collection: n.clone() });
+					out.push((did.clone(), n.clone()));
 				}
 			}
 			// Without the relay list, at least the viewer's own records.
-			Err(_) => out.push(SourceRef { did: req.viewer.clone(), collection: n.clone() }),
+			Err(_) => out.push((viewer.to_string(), n.clone())),
 		}
 	}
 	Ok((out, accounts.len()))
+}
+
+thread_local! {
+	/// Viewers whose source list is being recomputed in the background.
+	static REFRESHING: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+}
+
+/// Looks the sources up and saves them.
+async fn refresh_sources(viewer: &str, nsids: &[String], refresh: bool) -> Result<(Vec<(String, String)>, usize), XrpcError> {
+	let (sources, accounts) = lookup_sources(viewer, nsids, refresh).await?;
+	save_sources(viewer, &SavedSources { at: now_ms(), nsids: nsids.to_vec(), sources: sources.clone(), accounts });
+	Ok((sources, accounts))
+}
+
+/// The feed's sources: the viewer's repo only for `Mine`; for `Following`,
+/// the saved list when it covers the collections (recomputed in the
+/// background once it is a few minutes old), else looked up now.
+async fn sources(req: &FeedRequest, nsids: &[String]) -> Result<(Vec<SourceRef>, usize), XrpcError> {
+	if req.scope == Scope::Mine {
+		let refs = nsids.iter().map(|n| SourceRef { did: req.viewer.clone(), collection: n.clone() }).collect();
+		return Ok((refs, 1));
+	}
+	let mut wanted = nsids.to_vec();
+	wanted.sort();
+	wanted.dedup();
+	let now = now_ms();
+	let saved = load_sources(&req.viewer)
+		.filter(|s| !req.refresh && now - s.at < SOURCES_MAX_AGE_MS && wanted.iter().all(|n| s.nsids.contains(n)));
+	let (list, accounts) = match saved {
+		Some(s) => {
+			if now - s.at >= SOURCES_FRESH_MS && REFRESHING.with(|r| r.borrow_mut().insert(req.viewer.clone())) {
+				let (viewer, all) = (req.viewer.clone(), s.nsids.clone());
+				leptos::task::spawn_local(async move {
+					let _ = refresh_sources(&viewer, &all, false).await;
+					REFRESHING.with(|r| r.borrow_mut().remove(&viewer));
+				});
+			}
+			let list: Vec<(String, String)> = s.sources.into_iter().filter(|(_, n)| wanted.contains(n)).collect();
+			let accounts = if wanted.len() == s.nsids.len() {
+				s.accounts
+			} else {
+				list.iter().map(|(d, _)| d.as_str()).collect::<BTreeSet<_>>().len()
+			};
+			(list, accounts)
+		}
+		None => refresh_sources(&req.viewer, &wanted, req.refresh).await?,
+	};
+	Ok((list.into_iter().map(|(did, collection)| SourceRef { did, collection }).collect(), accounts))
 }
 
 /// Builds one Feed page (see the module docs).
