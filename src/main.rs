@@ -40,7 +40,6 @@ fn App() -> impl IntoView {
 				<Route path=path!("/automation") view=move || view! { <pages::automation::AutomationPage /> } />
 				<Route path=path!("/automation-edit") view=move || view! { <pages::automation_edit::AutomationEditPage /> } />
 				<Route path=path!("/:handle") view=move || view! { <AtPage /> } />
-			  // <Route path=path!("/t/:did") view=move || view! { <pages::tpage::TestAtPage /> } />
 			</Routes>
 			<div id="at-toast"></div>
 		</Router>

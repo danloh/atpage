@@ -60,6 +60,16 @@ fn as_record(v: Option<&Value>) -> Option<Value> {
 		.then(|| v.clone())
 }
 
+/// Reads any account's settings record (public; this device's copy untouched).
+pub async fn read_public(did: &str) -> Result<Option<Value>, XrpcError> {
+	let pds = identity::pds_for(did).await?;
+	match repo::get_record(&pds, did, FEED_PREFS, FEED_PREFS_RKEY).await {
+		Ok(r) => Ok(as_record(Some(&r.value))),
+		Err(e) if e.is_not_found() || e.error == "InvalidRequest" => Ok(None),
+		Err(e) => Err(e),
+	}
+}
+
 /// Reads the record from the repo and reconciles it with this device's copy.
 /// A newer local edit is written; otherwise the repo's record is adopted.
 pub async fn sync(auth: Option<&AuthData>, did: &str) -> Result<Cached, XrpcError> {

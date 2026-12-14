@@ -3,14 +3,15 @@ use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::hooks::{use_params_map, use_query_map};
 use phosphor_leptos::{
-	BUTTERFLY, COPY, FACEBOOK_LOGO, FUNNEL, Icon, LINKEDIN_LOGO, SHARE_NETWORK,
+	BUTTERFLY, COPY, FACEBOOK_LOGO, Icon, LINKEDIN_LOGO, SHARE_NETWORK,
 	THREADS_LOGO, TWITTER_LOGO
 };
 
 use crate::helper::md::md2html;
-use crate::helper::utils::{get_ico, get_service_icon, ts_to_dt};
+use crate::helper::utils::get_ico;
 use crate::pages::home::DEFAULT_STYLE;
-use crate::resources::atpage::{fetch_atpage, fetch_records, links_to_map, AtRecord, LinkEntry};
+use crate::pages::public_feed::PublicFeed;
+use crate::resources::atpage::{fetch_atpage, links_to_map, LinkEntry};
 use crate::resources::auth::{get_profile, ProfileRes};
 
 /// endpoint `/:handle`
@@ -112,22 +113,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 											}
 										</div>
 
-										{
-											let selected_services = res.services;
-											let filtered_services: Vec<String> = selected_services
-												.clone()
-												.into_iter()
-												.filter(|s| filter.trim().is_empty() || s == filter.trim())
-												.collect();
-											view! {
-												<ServiceIconsBar services=selected_services />
-												<AtBox
-													did=p_signal.get().did
-													services=filtered_services
-													profile=p_signal
-												/>
-											}
-										}
+										<PublicFeed profile=p_signal.get() only=filter.clone() />
 									</div>
 									<div class="w-full flex flex-wrap items-center justify-center my-4 at-btm">
 										<a href="/setup" class="link link-hover at-join">
@@ -229,145 +215,6 @@ pub fn LinkCard(link: LinkEntry) -> impl IntoView {
 			</a>
 		}
 		.into_any()
-	}
-}
-
-#[component]
-pub fn ServiceIconsBar(services: Vec<String>) -> impl IntoView {
-	if services.is_empty() {
-		return None.into_view();
-	}
-
-	Some(
-		view! {
-			<div class="w-full flex flex-wrap items-center justify-center gap-3 p-2 at-services-bar">
-				{services
-					.into_iter()
-					.map(|service| {
-						let href = format!("?f={}", service);
-						let icon_url = get_service_icon(&service);
-						let class = format!("flex items-center justify-center h-8 w-8 hover:scale-110 transition-transform cursor-pointer at-service-icon at-service-{}", service);
-						view! {
-							<a
-								title={service}
-								class={class}
-								on:click=move |_| {
-									_ = window().open_with_url_and_target(&href, "_self");
-								}
-							>
-								<img
-									src={icon_url}
-									class="h-full w-full rounded"
-									loading="lazy"
-								/>
-							</a>
-						}
-					})
-					.collect_view()
-				}
-			</div>
-		}
-	).into_view()
-}
-
-#[component]
-pub fn AtBox(did: String, services: Vec<String>, profile: RwSignal<ProfileRes>) -> impl IntoView {
-	let rec_res = LocalResource::new(move || fetch_records((did.clone(), services.clone())));
-
-	view! {
-		<div class="w-full flex flex-col items-center justify-center gap-2 at-box">
-			<Suspense fallback=move || "Loading">
-				{move || match rec_res.get() {
-					Some(res) => {
-						res
-							.records
-							.iter()
-						  .map(|rec| view! { <RecCard rec=rec.clone() profile /> })
-						  .collect_view()
-							.into_any()
-					}
-					_ => "error".into_any()
-				}}
-			</Suspense>
-		</div>
-	}
-}
-
-#[component]
-pub fn RecCard(rec: AtRecord, profile: RwSignal<ProfileRes>) -> impl IntoView {
-	let kd = rec.kind.replace(" ", "");
-	let kd1 = kd.clone();
-
-	view! {
-		<div class={format!("w-full p-2 at-card at-card-{}", kd)}>
-			<div class={format!("flex items-center justify-start gap-2 at-meta at-meta-{}", kd)}>
-				<a
-					href={format!("https://bsky.app/profile/{}", profile.get().handle.clone())}
-					target="_blank"
-					class={format!("link link-hover flex items-center justify-start gap-1 at-handle at-handle-{}", kd)}
-				>
-  				<img
-  					class={format!("h-4 w-4 rounded at-ava at-ava-{}", kd)}
-  					src={profile.get().avatar.clone().unwrap_or_default()}
-  					loading="lazy"
-  				/>
-          <span class={format!("text-xs at-hdl at-hdl-{}", kd)}>
-  					{
-  						profile.get().displayName.clone().map(|n| {
-  							if n.trim().is_empty() { profile.get().handle.clone() } else { n }
-  						})
-  						.unwrap_or_else(|| profile.get().handle.clone())
-  					}
-					</span>
-			  </a>
-				<span class={format!("text-xs at-date at-date-{}", kd)}>
-					{ts_to_dt(rec.timestamp)}
-				</span>
-				<a
-					href={rec.link.clone()}
-					class={format!("link link-hover text-xs at-kind at-kind-{}", kd)}
-					target="_blank"
-				>
-					{format!("@{}", kd)}
-				</a>
-				<a
-					class={format!("link link-hover text-xs at-filter at-filter-{}", kd)}
-					on:click=move |_| {
-						let page_url = format!("?f={}", kd1);
-						_ = window().open_with_url_and_target(&page_url, "_self");
-					}
-				>
-					<Icon icon=FUNNEL size="16px"/>
-				</a>
-				<ShareBtn text={rec.link.clone()} />
-			</div>
-			<div class={format!("flex items-center justify-start gap-2 at-title at-title-{}", kd)}>
-				<a
-					href={rec.link}
-					target="_blank"
-					class={format!("font-bold text-xl link link-hover at-title-link at-title-link-{}", kd)}
-				>
-					{rec.title}
-				</a>
-			</div>
-			<div class={format!("w-full flex flex-wrap items-center justify-center gap-2 at-images at-images-{}", kd)}>
-				{
-					rec.images.into_iter().map(|img| view! {
-						<img
-							class={format!("max-w-full p-2 at-image at-image-{}", kd)}
-							src={img}
-							loading="lazy"
-						/>
-					})
-					.collect_view()
-				}
-			</div>
-			<div
-				class={format!("flex-1 w-full prose no-scrollbar at-ctn at-ctn-{}", kd)}
-				style="max-height: 240px; overflow: auto"
-				inner_html={md2html(&rec.content).html}
-			></div>
-		</div>
 	}
 }
 

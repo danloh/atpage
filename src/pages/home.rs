@@ -37,7 +37,7 @@ pub fn Home() -> impl IntoView {
 						on:click=move |_| {
 							let handle = handle_ref.get().unwrap().value();
 							let url = if handle.trim().is_empty() {
-								format!("/atpage.one")
+								format!("/atpage.app")
 							} else {
 								format!("/{}", handle)
 							};
@@ -63,7 +63,7 @@ pub fn Home() -> impl IntoView {
 					<a href="/apps" class="link" style="color: #d2e823;">"Apps"</a>
 				</div>
 				<div class="flex items-center justify-center gap-4 mt-8 absolute bottom-8">
-					<a href="https://bsky.app/profile/atpage.one" target="_blank" title="Bluesky">
+					<a href="https://bsky.app/profile/atpage.app" target="_blank" title="Bluesky">
 						<img class="h-6 w-6 hover:scale-[110%]" src="/bluesky.svg" loading="lazy" />
 					</a>
 					<a href="/atpage.one" title="ATPage">
@@ -77,20 +77,6 @@ pub fn Home() -> impl IntoView {
 		</div>
 	}
 }
-
-/// (name, category, domain)
-pub const AT_SERVICES: [(&str, &str, &str); 10] = [
-	("frontpage", "Link aggregator", "https://frontpage.fyi"),
-	("nooki", "Discussion platform", "https://nooki.me"),
-	("pinksea", "Oekaki BBS", "https://pinksea.art"),
-	("ruthub", "Kanban", "https://ruthub.com"),
-	("whitewind", "Blog", "https://whtwnd.com"),
-	("leaflet", "Publishing", "https://leaflet.pub"),
-	("popfeed", "Review", "https://popfeed.social"),
-	("smokesignal", "Events", "https://smokesignal.events"),
-	("grain", "Photo sharing", "https://grain.social"),
-	("recipe", "Recipe sharing", "https://recipe.exchange"),
-];
 
 /// endpoint `/setup`
 #[component]
@@ -212,48 +198,13 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 				placeholder="Description of my atpage..."
 				on:input=move |evt| set_desc.set(event_target_value(&evt))
 			></textarea>
-			<b class="text-start">"Select ATProto Services"</b>
-			{AT_SERVICES
-				.into_iter()
-				.map(|t| {
-					view! {
-						<div class="flex flex-wrap items-center justify-start gap-2">
-							<input
-								type="checkbox"
-								class="checkbox"
-								value={t.0}
-								checked={move || services.get().contains(&t.0.to_string())}
-								on:input=move |evt| {
-									let checked = event_target_checked(&evt);
-									let s = t.0.to_string();
-									if checked {
-										services.update(|servs| {
-											if !servs.contains(&s) {
-												servs.push(s);
-											}
-										});
-									} else {
-										services.update(|servs| {
-											servs.retain(|serv| serv != &s);
-										});
-									}
-								}
-							/>
-							<label for={t.0}>
-							  {format!("{}: {} - ", t.0, t.1)}<a class="link link-hover" href={t.2} target="_blank">{t.2}</a>
-							</label>
-						</div>
-					}
-				})
-				.collect_view()
-			}
-			<a
-			  class="link link-hover text-primary text-xs"
-			  href="https://github.com/danloh/atpage/issues/new?template=new_service.md"
-				target="_blank"
-			>
-				"Want more services available? submit please."
-		  </a>
+			<div class="flex flex-wrap items-center gap-2">
+				<b class="text-start">"Apps on my atpage"</b>
+				<a class="link link-primary text-sm" href="/apps">"Choose apps and their order"</a>
+			</div>
+			<p class="text-xs opacity-70">
+				"Your page shows your own records from the apps your Feed shows."
+			</p>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 			  <b class="text-start">"Links on my atpage"</b>
 				<button

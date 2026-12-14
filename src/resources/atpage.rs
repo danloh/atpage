@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -8,12 +7,6 @@ use crate::xrpc::repo;
 use super::{
 	auth::{resolve_did, AuthData},
 	record::{get_record, PutResp},
-	service::{
-		frontpage::get_frontpage_records, grain::get_grain_records, pinksea::get_pinksea_records, 
-		recipe::get_recipe_records, ruthub::get_ruthub_records, leaflet::get_leaflet_records,
-		smokesignal::get_smokesignal_records, whitewind::get_whtwnd_records, 
-		popfeed::get_popfeed_records, nooki::get_nooki_records
-	},
 };
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -88,78 +81,6 @@ pub async fn put_atpage_record(usr: AuthData, data: &AtPageValue) -> Result<PutR
 		.await
 		.map_err(|e| format!("put_atpage_record err: {e}"))?;
 	Ok(PutResp { uri: out.uri, cid: out.cid })
-}
-
-// ===================================================================================
-// ===========  Service Record =======================================================
-// ===================================================================================
-
-#[derive(Clone, Default, Serialize, Deserialize, Debug)]
-pub struct AtRecord {
-	pub kind: String,
-	pub title: String,
-	pub link: String,
-	pub content: String,
-	pub images: Vec<String>,
-	pub timestamp: i64, // sec
-}
-
-#[derive(Clone, Default)]
-pub struct RecordsRes {
-	pub records: Vec<AtRecord>,
-	pub cursor: Option<String>, // TODO
-}
-
-pub async fn fetch_records((did, services): (String, Vec<String>)) -> RecordsRes {
-	let serv = resolve_did(&did).await.service;
-	let mut vec = Vec::new();
-	for service in services {
-		if service == "frontpage" {
-			let (mut frontpages, _f_cur) = get_frontpage_records(&did, &serv, None).await;
-			vec.append(&mut frontpages);
-		}
-		if service == "whitewind" {
-			let (mut wnds, _w_cur) = get_whtwnd_records(&did, &serv, None).await;
-			vec.append(&mut wnds);
-		}
-		if service == "pinksea" {
-			let (mut pinkseas, _p_cur) = get_pinksea_records(&did, &serv, None).await;
-			vec.append(&mut pinkseas);
-		}
-		if service == "ruthub" {
-			let (mut ruts, _r_cur) = get_ruthub_records(&did, &serv, None).await;
-			vec.append(&mut ruts);
-		}
-		if service == "smokesignal" {
-			let (mut smokes, _s_cur) = get_smokesignal_records(&did, &serv, None).await;
-			vec.append(&mut smokes);
-		}
-		if service == "grain" {
-			let (mut grains, _g_cur) = get_grain_records(&did, &serv, None).await;
-			vec.append(&mut grains);
-		}
-		if service == "recipe" {
-			let (mut recipes, _rc_cur) = get_recipe_records(&did, &serv, None).await;
-			vec.append(&mut recipes);
-		}
-		if service == "leaflet" {
-			let (mut leafs, _lf_cur) = get_leaflet_records(&did, &serv, None).await;
-			vec.append(&mut leafs);
-		}
-		if service == "popfeed" {
-			let (mut popfs, _pf_cur) = get_popfeed_records(&did, &serv, None).await;
-			vec.append(&mut popfs);
-		}
-		if service == "nooki" {
-			let (mut nookis, _nk_cur) = get_nooki_records(&did, &serv, None).await;
-			vec.append(&mut nookis);
-		}
-	}
-
-	let final_vec =
-		vec.into_iter().sorted_by(|a, b| Ord::cmp(&b.timestamp, &a.timestamp)).collect();
-
-	RecordsRes { records: final_vec, cursor: None }
 }
 
 /// Group links by category

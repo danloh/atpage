@@ -6,7 +6,7 @@ Links and footprints on ATProto into one customizable page.
 ## Features
 
 - Links on one page; 
-- Feed on one page to show your footprints(selected) on ATProto 
+- Your page shows your own records from the apps your Feed shows
 - Customize the styles of the page　
 - Inject JS to the page 
 - **Feed** (`/feed`): what the people you follow publish in other ATProto apps (Leaflet, WhiteWind, PinkSea, …), read straight from their repos, with a live "N new" counter
@@ -26,17 +26,11 @@ Besides `one.atpage.page`, atpage reads and writes these records in your repo (l
 
 Automation secrets, run logs and per-device state stay in your browser (IndexedDB) and are never written to your repo.
 
-## Services supported
+## Apps supported
 
-- frontpage: https://frontpage.fyi
-- leaflet: https://leaflet.pub  
-- whitewind: https://whtwnd.com
-- pinksea: https://pinksea.art 
-- recipe exchange: https://recipe.exchange 
-- smokesignal: https://smokesignal.events 
-- grain: https://grain.social 
+The Feed and your page read the apps in the bundled app directory ([src/feed/catalog.json](src/feed/catalog.json)), such as Leaflet, Standard.site, PinkSea, Popfeed, Semble and NeoDB, plus any custom apps you add in `/apps`.
 
-Welcome to submit services via [new issue](https://github.com/danloh/atpage/issues/new?template=new_service.md).
+Welcome to suggest apps for the directory via [new issue](https://github.com/danloh/atpage/issues/new?template=new_service.md).
 
 You can also share the styles and scripts of your atpage [here](/shared/readme.md).
 
