@@ -103,7 +103,7 @@ pub fn AppsPage() -> impl IntoView {
 								let r2 = rkey.clone();
 								view! {
 									<div class="flex gap-2 mt-1">
-										<a class="link text-xs" href=format!("/apps/edit?key={rkey}")>"Edit"</a>
+										<a class="link text-xs" href=crate::helper::base::href(&format!("/apps/edit?key={rkey}"))>"Edit"</a>
 										<button class="link text-xs text-error" on:click=move |_| remove(r2.clone())>"Delete"</button>
 									</div>
 								}
@@ -144,7 +144,7 @@ pub fn AppsPage() -> impl IntoView {
 		<div class="flex flex-col gap-3 p-2 mx-auto max-w-2xl w-full">
 			<div class="flex items-center gap-2">
 				<h1 class="text-xl font-bold flex-1">"Apps in your Feed"</h1>
-				<a class="btn btn-sm btn-primary" href="/apps/edit">"Add an app"</a>
+				<a class="btn btn-sm btn-primary" href=crate::helper::base::href("/apps/edit")>"Add an app"</a>
 			</div>
 			<p class="text-sm opacity-70">
 				"Turn apps on to see their records in your Feed. Settings are saved in your repo ("

@@ -422,7 +422,7 @@ pub fn TopicEditPage() -> impl IntoView {
 					<button class="btn btn-primary" disabled=move || busy.get() on:click=save>
 						{move || if busy.get() { "Working…" } else if editing { "Save" } else { "Create page" }}
 					</button>
-					<a class="btn btn-ghost" href="/pages">"Cancel"</a>
+					<a class="btn btn-ghost" href=crate::helper::base::href("/pages")>"Cancel"</a>
 					<span class="flex-1"></span>
 					<Show when=move || editing>
 						<button class="btn btn-ghost text-error" disabled=move || busy.get() on:click=remove>"Delete page"</button>

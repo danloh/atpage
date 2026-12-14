@@ -25,7 +25,7 @@ fn App() -> impl IntoView {
 	});
 
 	view! {
-		<Router>
+		<Router base=crate::helper::base::base()>
 			<Routes fallback=|| "Not found">
 			  <Route path=path!("/") view=move || view! { <Home /> } />
 				<Route path=path!("/login") view=move || view! { <LogIn /> } />

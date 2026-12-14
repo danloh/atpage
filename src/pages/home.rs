@@ -41,7 +41,7 @@ pub fn Home() -> impl IntoView {
 							} else {
 								format!("/{}", handle)
 							};
-							window().open_with_url_and_target(&url, "_self").unwrap();
+							window().open_with_url_and_target(&crate::helper::base::href(&url), "_self").unwrap();
 						}
 					>
 						"View"
@@ -50,27 +50,27 @@ pub fn Home() -> impl IntoView {
 					  class="w-16 btn rounded"
 						style="background-color: #d2e823;"
 						on:click=move |_| {
-							window().open_with_url_and_target("/setup", "_self").unwrap();
+							window().open_with_url_and_target(&crate::helper::base::href("/setup"), "_self").unwrap();
 						}
 					>
 						"Setup"
 					</button>
 				</div>
 				<div class="flex items-center justify-center gap-4 w-full mt-4">
-					<a href="/feed" class="link" style="color: #d2e823;">"Feed"</a>
-					<a href="/pages" class="link" style="color: #d2e823;">"Pages"</a>
-					<a href="/automations" class="link" style="color: #d2e823;">"Automations"</a>
-					<a href="/apps" class="link" style="color: #d2e823;">"Apps"</a>
+					<a href=crate::helper::base::href("/feed") class="link" style="color: #d2e823;">"Feed"</a>
+					<a href=crate::helper::base::href("/pages") class="link" style="color: #d2e823;">"Pages"</a>
+					<a href=crate::helper::base::href("/automations") class="link" style="color: #d2e823;">"Automations"</a>
+					<a href=crate::helper::base::href("/apps") class="link" style="color: #d2e823;">"Apps"</a>
 				</div>
 				<div class="flex items-center justify-center gap-4 mt-8 absolute bottom-8">
 					<a href="https://bsky.app/profile/atpage.app" target="_blank" title="Bluesky">
-						<img class="h-6 w-6 hover:scale-[110%]" src="/bluesky.svg" loading="lazy" />
+						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/bluesky.svg") loading="lazy" />
 					</a>
-					<a href="/atpage.one" title="ATPage">
-						<img class="h-6 w-6 hover:scale-[110%]" src="/favicon.svg" loading="lazy" />
+					<a href=crate::helper::base::href("/atpage.one") title="ATPage">
+						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/favicon.svg") loading="lazy" />
 					</a>
 					<a href="https://github.com/danloh/atpage" target="_blank" title="Source Code">
-						<img class="h-6 w-6 hover:scale-[110%]" src="/github.svg" loading="lazy" />
+						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/github.svg") loading="lazy" />
 					</a>
 				</div>
 			</div>
@@ -200,7 +200,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 			></textarea>
 			<div class="flex flex-wrap items-center gap-2">
 				<b class="text-start">"Apps on my atpage"</b>
-				<a class="link link-primary text-sm" href="/apps">"Choose apps and their order"</a>
+				<a class="link link-primary text-sm" href=crate::helper::base::href("/apps")>"Choose apps and their order"</a>
 			</div>
 			<p class="text-xs opacity-70">
 				"Your page shows your own records from the apps your Feed shows."
@@ -303,7 +303,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 
 						disable_btn.set(false);
 						window()
-						  .open_with_url_and_target(&format!("/{}", auth.get().handle), "_self")
+						  .open_with_url_and_target(&crate::helper::base::href(&format!("/{}", auth.get().handle)), "_self")
 							.unwrap();
 					});
 				}

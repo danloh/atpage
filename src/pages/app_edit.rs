@@ -374,7 +374,7 @@ pub fn AppEditPage() -> impl IntoView {
 		<div class="flex flex-col gap-3 p-2 mx-auto max-w-2xl w-full">
 			<div class="flex items-center gap-2">
 				<h1 class="text-xl font-bold flex-1">{if editing { "Edit custom app" } else { "New custom app" }}</h1>
-				<a class="btn btn-sm btn-ghost" href="/apps">"Cancel"</a>
+				<a class="btn btn-sm btn-ghost" href=crate::helper::base::href("/apps")>"Cancel"</a>
 			</div>
 			<p class="text-sm opacity-70">
 				"Show records of any atproto app in your Feed. The definition is saved in your repo ("

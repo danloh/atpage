@@ -76,7 +76,7 @@ pub fn PagesPage() -> impl IntoView {
 			list.into_iter()
 				.map(|p| {
 					let (owner, rkey) = parse_page_uri(&p.record.uri).unwrap_or_default();
-					let href = page_path(&handle_or_did(&profiles, &owner), &rkey);
+					let href = crate::helper::base::href(&page_path(&handle_or_did(&profiles, &owner), &rkey));
 					let owner_name = profiles.get(&owner).map(|x| x.name()).unwrap_or_else(|| owner.clone());
 					let desc = p.record.value.get("description").and_then(|d| d.as_str()).map(|d| crate::feed::text::excerpt(d, 160));
 					view! {
@@ -105,7 +105,7 @@ pub fn PagesPage() -> impl IntoView {
 				.map(|u| {
 					let p = &u.page;
 					let owner = p.owner().to_string();
-					let href = page_path(&handle_or_did(&p.profiles, &owner), p.rkey());
+					let href = crate::helper::base::href(&page_path(&handle_or_did(&p.profiles, &owner), p.rkey()));
 					let collector = u.entry.original_collector.clone().unwrap_or_else(|| u.entry.collector.clone());
 					let who = p.profiles.get(&collector).map(|x| x.name()).unwrap_or(collector);
 					let subject = p.subjects.get(&u.entry.subject_key).cloned();
@@ -136,7 +136,7 @@ pub fn PagesPage() -> impl IntoView {
 					{tab_link(Tab::Pages, "Pages")}
 				</div>
 				<span class="flex-1"></span>
-				<a class="btn btn-sm btn-primary" href="/page-edit">"New page"</a>
+				<a class="btn btn-sm btn-primary" href=crate::helper::base::href("/page-edit")>"New page"</a>
 			</div>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			<Show when=move || tab.get() == Tab::Pages>

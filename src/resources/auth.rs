@@ -125,7 +125,7 @@ pub fn use_auth(to: &str) -> Signal<AuthData> {
 
 fn redirect_to_login(to: &str) {
 	let url = format!("/login?to={}", js_sys::encode_uri_component(to));
-	let _ = window().location().set_href(&url);
+	let _ = window().location().set_href(&crate::helper::base::href(&url));
 }
 
 /// Validates the stored session, refreshing it once; signs out and redirects

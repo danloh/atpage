@@ -162,8 +162,8 @@ pub fn AutomationsPage() -> impl IntoView {
 		s.loaded
 			.into_iter()
 			.map(|l| {
-				let href = automation_path(&l.uri);
-				let edit = format!("/automation-edit?uri={}", js_encode(&l.uri));
+				let href = crate::helper::base::href(&automation_path(&l.uri));
+				let edit = crate::helper::base::href(&format!("/automation-edit?uri={}", js_encode(&l.uri)));
 				let on = l.automation.as_ref().map(|a| a.enabled()).unwrap_or(l.value.get("enabled") != Some(&serde_json::json!(false)));
 				let dry = l.automation.as_ref().is_some_and(|a| a.dry_run());
 				let text = l.automation.as_ref().map(summary).unwrap_or_default();
@@ -229,7 +229,7 @@ pub fn AutomationsPage() -> impl IntoView {
 					<div class="card bg-base-100 border border-base-300 p-3 space-y-1">
 						<div class="font-semibold">{t.title}</div>
 						<p class="text-sm opacity-80">{t.description}</p>
-						<a class="btn btn-xs w-fit" href=format!("/automation-edit?template={}", t.id)>"Use template"</a>
+						<a class="btn btn-xs w-fit" href=crate::helper::base::href(&format!("/automation-edit?template={}", t.id))>"Use template"</a>
 					</div>
 				}
 			})
@@ -260,7 +260,7 @@ pub fn AutomationsPage() -> impl IntoView {
 					<details class="border-b border-base-300 py-1">
 						<summary class="cursor-pointer text-sm flex flex-wrap gap-2 items-center">
 							{status_badge(e.status)}
-							<a class="link link-hover" href=automation_path(&e.automation)>{e.automation_name}</a>
+							<a class="link link-hover" href=crate::helper::base::href(&automation_path(&e.automation))>{e.automation_name}</a>
 							<span class="opacity-60">{e.trigger}{count}</span>
 							{e.dry_run.then(|| view! { <span class="badge badge-sm badge-info">"dry run"</span> })}
 							<span class="opacity-60 ml-auto">{when}</span>
@@ -307,7 +307,7 @@ pub fn AutomationsPage() -> impl IntoView {
 		<main class="w-full max-w-2xl mx-auto p-3 space-y-3">
 			<div class="flex items-center gap-2">
 				<h1 class="text-xl font-bold flex-1">"Automations"</h1>
-				<a class="btn btn-sm btn-primary" href="/automation-edit">"New automation"</a>
+				<a class="btn btn-sm btn-primary" href=crate::helper::base::href("/automation-edit")>"New automation"</a>
 			</div>
 			{device}
 			{move || message.get().map(|m| view! { <div class="alert text-sm break-words">{m}</div> })}

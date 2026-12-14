@@ -116,7 +116,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 										<PublicFeed profile=p_signal.get() only=filter.clone() />
 									</div>
 									<div class="w-full flex flex-wrap items-center justify-center my-4 at-btm">
-										<a href="/setup" class="link link-hover at-join">
+										<a href=crate::helper::base::href("/setup") class="link link-hover at-join">
 											{format!(
 												"Join {} on ATPage",
 												p_signal.get().displayName.clone().map(|n| {
@@ -135,7 +135,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 							<div class="min-h-screen w-screen at-screen">
 								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl">
 									<ProfileView profile=p_signal.get() />
-									<a class="link link-hover mt-4" href="/setup">"Setup my ATPage"</a>
+									<a class="link link-hover mt-4" href=crate::helper::base::href("/setup")>"Setup my ATPage"</a>
 								</div>
 							</div>
 						}
@@ -234,7 +234,7 @@ pub fn ProfileView(profile: ProfileRes) -> impl IntoView {
 			<a
 				class="link link-hover text-2xl at-handle"
 				on:click=move |_| {
-					let page_url = format!("/{}", profile.handle);
+					let page_url = crate::helper::base::href(&format!("/{}", profile.handle));
 					_ = window().open_with_url_and_target(&page_url, "_self");
 				}
 			>

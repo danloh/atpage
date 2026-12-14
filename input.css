@@ -49,3 +49,15 @@
     font-size: 1rem;
     border-radius: 0 0 8px 0;
   }
+
+/* Relative to the emitted stylesheet, so it also works under a base path. */
+@font-face {
+  font-family: 'FontWithASyntaxHighlighter';
+  src: url('Fonthlr.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+code, pre, .code-box {
+  font-family: "FontWithASyntaxHighlighter", monospace;
+  word-break: break-word;
+}

@@ -382,7 +382,7 @@ impl Effects for WebEffects {
 				let Some(w) = web_sys::window() else { return };
 				let _ = w.focus();
 				if target.starts_with('/') {
-					let _ = w.location().set_href(&target);
+					let _ = w.location().set_href(&crate::helper::base::href(&target));
 				} else {
 					let _ = w.open_with_url_and_target(&target, "_blank");
 				}

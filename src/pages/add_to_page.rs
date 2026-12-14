@@ -98,7 +98,7 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 							{move || match pages.get() {
 								None => view! { <span class="loading loading-dots"></span> }.into_any(),
 								Some(l) if l.is_empty() => view! {
-									<p class="text-sm">"You have no pages yet. "<a class="link" href="/page-edit">"Create one"</a></p>
+									<p class="text-sm">"You have no pages yet. "<a class="link" href=crate::helper::base::href("/page-edit")>"Create one"</a></p>
 								}.into_any(),
 								Some(l) => view! {
 									<select

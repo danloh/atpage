@@ -28,7 +28,7 @@ pub fn LogIn() -> impl IntoView {
         // Only same-site paths: `to` comes from the URL.
         let to = redirect.get_untracked();
         let to = if to.starts_with('/') && !to.starts_with("//") { to } else { "/".to_string() };
-        let _ = window().location().set_href(&to);
+        let _ = window().location().set_href(&crate::helper::base::href(&to));
       }
       Err(e) => error.set(format!("Could not log in: {e}")),
     }

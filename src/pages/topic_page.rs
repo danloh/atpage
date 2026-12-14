@@ -121,7 +121,7 @@ pub fn TopicPage() -> impl IntoView {
 			let viewer = auth.get().did;
 			let owner = p.owner().to_string();
 			let owner_name = name_of(&p.profiles, &owner);
-			let owner_link = format!("/{}", handle_or_did(&p.profiles, &owner));
+			let owner_link = crate::helper::base::href(&format!("/{}", handle_or_did(&p.profiles, &owner)));
 			let cover = p.value.get("cover").and_then(|c| blob_thumb_url(&owner, c));
 			let description = p.page.description.clone().unwrap_or_default();
 			let tags = page_tags(&p.value);
@@ -129,13 +129,13 @@ pub fn TopicPage() -> impl IntoView {
 				.assembly
 				.editors
 				.iter()
-				.map(|d| (name_of(&p.profiles, d), format!("/{}", handle_or_did(&p.profiles, d))))
+				.map(|d| (name_of(&p.profiles, d), crate::helper::base::href(&format!("/{}", handle_or_did(&p.profiles, d)))))
 				.collect::<Vec<_>>();
 			let mode = p.assembly.mode.clone();
 			let is_owner = viewer == owner;
 			let can_follow = !viewer.is_empty() && !p.is_curator(&viewer);
 			let share = page_share_url(&handle_or_did(&p.profiles, &owner), p.rkey());
-			let edit_href = format!("/page-edit?uri={}", crate::feed::text::js_encode(&p.uri));
+			let edit_href = crate::helper::base::href(&format!("/page-edit?uri={}", crate::feed::text::js_encode(&p.uri)));
 			let uri = p.uri.clone();
 			let notices = {
 				let mut n = Vec::new();
@@ -425,7 +425,7 @@ fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, v
 	let subject = page.subjects.get(&entry.subject_key).cloned();
 	let credited = entry.original_collector.clone().unwrap_or_else(|| entry.collector.clone());
 	let collector_name = name_of(&page.profiles, &credited);
-	let collector_href = format!("/{}", handle_or_did(&page.profiles, &credited));
+	let collector_href = crate::helper::base::href(&format!("/{}", handle_or_did(&page.profiles, &credited)));
 	let when = time_ago(&entry.collected_at, now_ms());
 	let labels: Vec<PageLabel> =
 		entry.labels.iter().filter_map(|id| page.page.labels.iter().find(|l| &l.id == id).cloned()).collect();

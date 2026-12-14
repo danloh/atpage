@@ -211,7 +211,7 @@ pub fn AutomationPage() -> impl IntoView {
 		let name = r.value.get("name").and_then(|v| v.as_str()).unwrap_or("(unnamed)").to_string();
 		let description = r.value.get("description").and_then(|v| v.as_str()).map(str::to_string);
 		let json = serde_json::to_string_pretty(&r.value).unwrap_or_default();
-		let edit_href = format!("/automation-edit?uri={}", js_encode(&r.uri));
+		let edit_href = crate::helper::base::href(&format!("/automation-edit?uri={}", js_encode(&r.uri)));
 		let main = match &p {
 			Ok(a) => {
 				let perms = StoredValue::new(permissions(a));
@@ -294,7 +294,7 @@ pub fn AutomationPage() -> impl IntoView {
 	view! {
 		<Nav active="/automations" />
 		<main class="w-full max-w-2xl mx-auto p-3 space-y-3">
-			<a class="link link-hover text-sm" href="/automations">"← Automations"</a>
+			<a class="link link-hover text-sm" href=crate::helper::base::href("/automations")>"← Automations"</a>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			{move || message.get().map(|m| view! { <div class="alert text-sm break-words">{m}</div> })}
 			{move || {

@@ -228,12 +228,12 @@ pub fn FeedPage() -> impl IntoView {
 			</div>
 			<div class="flex flex-wrap gap-1 items-center">
 				{chips}
-				<a href="/apps" class="btn btn-xs btn-ghost">"Apps…"</a>
+				<a href=crate::helper::base::href("/apps") class="btn btn-xs btn-ghost">"Apps…"</a>
 			</div>
 			<Show when=move || ready.get() && shown.with(|s| s.is_empty())>
 				<div class="alert">
 					"No apps are on. "
-					<a class="link" href="/apps">"Choose the apps your Feed shows."</a>
+					<a class="link" href=crate::helper::base::href("/apps")>"Choose the apps your Feed shows."</a>
 				</div>
 			</Show>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
@@ -273,7 +273,7 @@ pub fn Card(
 	let handle = move || profile.get().map(|p| format!("@{}", p.handle)).unwrap_or_default();
 	let avatar = move || profile.get().and_then(|p| p.avatar);
 	let did3 = c.did.clone();
-	let profile_href = move || format!("/{}", profile.get().map(|p| p.handle).unwrap_or_else(|| did3.clone()));
+	let profile_href = move || crate::helper::base::href(&format!("/{}", profile.get().map(|p| p.handle).unwrap_or_else(|| did3.clone())));
 	let when = time_ago(&c.time, now_ms());
 	let app_chip = c.app_id.clone().zip(c.app_name.clone()).map(|(id, app_name)| match filter {
 		Some(f) => view! {

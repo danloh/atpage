@@ -1,0 +1,82 @@
+name: Deploy to GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_path:
+        description: 'Path the site is served under: "/" for a custom domain, empty for the repository variable PAGES_BASE_PATH, else "/<repo>"'
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TRUNK_VERSION: v0.21.14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install Node dependencies (Tailwind)
+        run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Trunk
+        run: |
+          curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C /usr/local/bin trunk
+          trunk --version
+
+      - name: Resolve base path
+        env:
+          INPUT: ${{ inputs.base_path }}
+          VAR: ${{ vars.PAGES_BASE_PATH }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          base="${INPUT:-${VAR:-/$REPO}}"
+          base="/${base#/}"; base="${base%/}"   # "/atpage" or "" for the root
+          echo "ATPAGE_BASE=$base" >> "$GITHUB_ENV"
+          echo "PUBLIC_URL=$base/" >> "$GITHUB_ENV"
+          echo "Serving under '$base/'"
+
+      - name: Build
+        run: trunk build --release --public-url "$PUBLIC_URL"
+
+      - name: SPA fallback
+        run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
