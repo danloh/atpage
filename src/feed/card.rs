@@ -34,7 +34,7 @@ pub struct CardView {
 	/// Small facts above the text (NeoDB category, status, rating).
 	pub meta: Vec<String>,
 	pub link: Option<String>,
-	/// "Open in {app}" or "Open on {host}".
+	/// The app's name when the link goes to its own site, else the link's host.
 	pub link_label: Option<String>,
 }
 
@@ -166,8 +166,8 @@ pub fn card_view(
 		let own = shared.is_none()
 			&& app.is_some_and(|a| host_of(link).is_some() && host_of(link) == host_of(&a.homepage));
 		c.link_label = Some(match (own, app) {
-			(true, Some(a)) => format!("Open in {}", a.name),
-			_ => format!("Open on {}", host_of(link).unwrap_or_else(|| link.clone())),
+			(true, Some(a)) => a.name.clone(),
+			_ => host_of(link).unwrap_or_else(|| link.clone()),
 		});
 	}
 	c
@@ -242,7 +242,7 @@ mod tests {
 		assert_eq!(c.title.as_deref(), Some("Dune"));
 		assert_eq!(c.text.as_deref(), Some("Great"));
 		assert!(c.link.is_some());
-		assert_eq!(c.link_label.as_deref(), Some("Open in Popfeed"));
+		assert_eq!(c.link_label.as_deref(), Some("Popfeed"));
 	}
 
 	#[test]
@@ -257,7 +257,7 @@ mod tests {
 		);
 		assert_eq!(standard_link(&other, &pubs), None);
 		let c = card_view(&i, None, None, &NoRefs, &pubs);
-		assert_eq!(c.link_label.as_deref(), Some("Open on blog.example"));
+		assert_eq!(c.link_label.as_deref(), Some("blog.example"));
 	}
 
 	#[test]

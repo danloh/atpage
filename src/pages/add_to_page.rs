@@ -1,4 +1,4 @@
-//! "Add to page…" from a Feed card: picks one of the pages the account may
+//! "Add to page" from a Feed card: picks one of the pages the account may
 //! add to (its own, or ones it edits) and writes an entry for the record.
 
 use leptos::prelude::*;

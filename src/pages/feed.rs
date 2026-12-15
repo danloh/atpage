@@ -388,7 +388,7 @@ pub fn Card(
 	c: CardView,
 	profiles: RwSignal<HashMap<String, ProfileRes>>,
 	#[prop(optional)] filter: Option<RwSignal<BTreeSet<String>>>,
-	/// "Add to page…" (signed-in Feed).
+	/// "Add to page" (signed-in Feed).
 	#[prop(optional)] add: Option<Callback<CardView>>,
 	/// Makes the handle a button that shows this account's records:
 	/// `(did, handle)` (signed-in Feed).
@@ -407,7 +407,7 @@ pub fn Card(
 			let (did, h) = (did4.clone(), p.handle.clone());
 			view! {
 				<button
-					class="opacity-60 truncate link link-hover at-hdl"
+					class="min-w-0 shrink-[3] opacity-60 truncate link link-hover at-hdl"
 					title=format!("Show @{h}'s Feed")
 					on:click=move |_| f.run((did.clone(), h.clone()))
 				>
@@ -416,19 +416,19 @@ pub fn Card(
 			}
 			.into_any()
 		}
-		_ => view! { <span class="opacity-60 truncate at-hdl">{handle}</span> }.into_any(),
+		_ => view! { <span class="min-w-0 shrink-[3] opacity-60 truncate at-hdl">{handle}</span> }.into_any(),
 	};
 	let did3 = c.did.clone();
 	let profile_href = move || crate::helper::base::href(&format!("/{}", profile.get().map(|p| p.handle).unwrap_or_else(|| did3.clone())));
 	let when = time_ago(&c.time, now_ms());
 	let app_chip = c.app_id.clone().zip(c.app_name.clone()).map(|(id, app_name)| match filter {
 		Some(f) => view! {
-			<button class="badge badge-ghost badge-sm at-kind" title="Show only this app" on:click=move |_| f.set(BTreeSet::from([id.clone()]))>
+			<button class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap at-kind" title="Show only this app" on:click=move |_| f.set(BTreeSet::from([id.clone()]))>
 				{app_name}
 			</button>
 		}
 		.into_any(),
-		None => view! { <span class="badge badge-ghost badge-sm at-kind">{app_name}</span> }.into_any(),
+		None => view! { <span class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap at-kind">{app_name}</span> }.into_any(),
 	});
 	// `at-*` classes are hooks for a page's custom CSS.
 	let card_class = match &c.app_id {
@@ -437,7 +437,7 @@ pub fn Card(
 	};
 	view! {
 		<article class=card_class>
-			<header class="flex items-center gap-2 text-sm at-meta">
+			<header class="flex items-center gap-2 min-w-0 text-sm whitespace-nowrap at-meta">
 				{move || {
 					avatar().map(|src| {
 						view! {
@@ -447,11 +447,11 @@ pub fn Card(
 						}
 					})
 				}}
-				<a class="font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
+				<a class="min-w-0 font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
 				{handle_el}
-				<span class="opacity-60">"·"</span>
-				<span class="opacity-60 at-date" title=c.time.clone()>{when}</span>
-				<span class="flex-1"></span>
+				<span class="shrink-0 opacity-60">"·"</span>
+				<span class="shrink-0 opacity-60 at-date" title=c.time.clone()>{when}</span>
+				<span class="flex-1 min-w-0"></span>
 				{app_chip}
 			</header>
 			<CardBody c=c add=add />
@@ -463,7 +463,7 @@ pub fn Card(
 #[component]
 pub fn CardBody(
 	c: CardView,
-	/// "Add to page…", on the link's line.
+	/// "Add to page", on the link's line.
 	#[prop(default = None)] add: Option<Callback<CardView>>,
 ) -> impl IntoView {
 	let image = c.image.clone().map(|src| {
@@ -471,13 +471,15 @@ pub fn CardBody(
 	});
 	let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
 	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
-		view! { <a class="link link-primary text-sm at-title-link" href=href target="_blank" rel="noopener noreferrer">{label}</a> }
+		view! {
+			<a class="min-w-0 truncate link link-primary text-sm at-title-link" href=href.clone() title=href target="_blank" rel="noopener noreferrer">{label}</a>
+		}
 	});
 	let add = add.map(|f| {
 		let c = c.clone();
-		view! { <button class="btn btn-xs btn-ghost ml-auto" on:click=move |_| f.run(c.clone())>"Add to page…"</button> }
+		view! { <button class="btn btn-xs btn-ghost shrink-0 ml-auto" on:click=move |_| f.run(c.clone())>"Add to page"</button> }
 	});
-	let footer = (link.is_some() || add.is_some()).then(|| view! { <div class="flex items-center gap-2">{link}{add}</div> });
+	let footer = (link.is_some() || add.is_some()).then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}</div> });
 	view! {
 		{c.title.clone().map(|t| view! { <h3 class="font-bold at-title">{t}</h3> })}
 		{meta}

@@ -15,7 +15,7 @@ pub fn Home() -> impl IntoView {
 
 	view! {
 		<Title text="ATPage" />
-		<div class="min-h-screen w-screen" style="background-color: #1a404f;">
+		<div class="min-h-screen w-full overflow-x-clip" style="background-color: #1a404f;">
 			<div class="flex flex-col items-center justify-center px-4 pt-8 mx-auto max-w-xl">
 				<h1 class="text-4xl text-center mt-8" style="color: #d2e823;">
 					"atpage.one"

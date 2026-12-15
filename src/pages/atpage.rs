@@ -79,7 +79,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 							} else {
 								view! { <Script>{js_script}</Script> }.into_any()
 							}}
-							<div class="min-h-screen w-screen at-screen">
+							<div class="min-h-screen w-full overflow-x-clip at-screen">
 								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl at-page">
 									<ProfileView profile=p_signal.get() />
 									<div class="w-full flex flex-col items-center justify-center gap-2 at-view">
@@ -132,7 +132,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 						.into_any()
 					} else {
 						view! {
-							<div class="min-h-screen w-screen at-screen">
+							<div class="min-h-screen w-full overflow-x-clip at-screen">
 								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl">
 									<ProfileView profile=p_signal.get() />
 									<a class="link link-hover mt-4" href=crate::helper::base::href("/setup")>"Setup my ATPage"</a>
