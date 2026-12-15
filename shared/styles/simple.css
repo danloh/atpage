@@ -7,7 +7,7 @@ body {
 .at-card {    
   position: relative;
   padding: 16px;
-  margin: 10px auto;
+  margin: 10px 0;
   background: lightblue;
   word-break: break-word;
   border-radius: 8px;

@@ -66,7 +66,7 @@ pub fn Home() -> impl IntoView {
 					<a href="https://bsky.app/profile/atpage.app" target="_blank" title="Bluesky">
 						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/bluesky.svg") loading="lazy" />
 					</a>
-					<a href=crate::helper::base::href("/atpage.one") title="ATPage">
+					<a href=crate::helper::base::href("/atpage.app") title="ATPage">
 						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/favicon.svg") loading="lazy" />
 					</a>
 					<a href="https://github.com/danloh/atpage" target="_blank" title="Source Code">
@@ -508,7 +508,7 @@ pub const DEFAULT_STYLE: &str = "
 	}
 	.at-card {
 		padding: 10px;
-		margin: 5px auto;
+		margin: 5px 0;
 		background: #dee9de;
 		word-break: break-word;
 		border-radius: 8px;

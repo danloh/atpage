@@ -1,18 +1,19 @@
-/* example of a shared style file, working in progress  */
+/* An example of a shared style file: every hook an atpage offers. */
 
 body {
   background-color: lightblue;
-}; 
+}
 
 /* the whole page */
 .at-screen {
   background-color: lightblue;
-}; 
+}
 
 .at-page a {
   color: greenyellow;
 }
 
+/* the profile: avatar and handle */
 .at-profile {
   padding: auto;
 }
@@ -25,6 +26,11 @@ body {
   padding: auto;
 }
 
+.at-share {
+  padding: auto;
+}
+
+/* the description and links */
 .at-view {
   padding: auto;
 }
@@ -34,6 +40,11 @@ body {
 }
 
 .at-links {
+  padding: auto;
+}
+
+/* a link category's title */
+.at-cat {
   padding: auto;
 }
 
@@ -61,10 +72,25 @@ body {
   padding: auto;
 }
 
+/* the Feed: the account's records in other atproto apps */
 .at-box {
   padding: auto;
 }
 
+.at-feed {
+  padding: auto;
+}
+
+/* the app filter chips above the cards */
+.at-app-chips {
+  padding: auto;
+}
+
+.at-app-chip {
+  padding: auto;
+}
+
+/* one card */
 .at-card {
   padding: auto;
 }
@@ -79,6 +105,11 @@ body {
   padding: auto;
 }
 
+/* the author's display name */
+.at-author {
+  padding: auto;
+}
+
 .at-hdl {
   padding: auto;
 }
@@ -87,6 +118,7 @@ body {
   padding: auto;
 }
 
+/* the app badge */
 .at-kind {
   padding: auto;
 }
@@ -95,15 +127,8 @@ body {
   padding: auto;
 }
 
-.at-title-link {
-  padding: auto;
-}
-
-.at-images {
-  padding: auto;
-}
-
-.at-image {
+/* details under the title, e.g. a rating or a date */
+.at-info {
   padding: auto;
 }
 
@@ -111,7 +136,20 @@ body {
   padding: auto;
 }
 
+.at-image {
+  padding: auto;
+}
+
+/* the link to the record in its app */
+.at-title-link {
+  padding: auto;
+}
+
 .at-btm {
+  padding: auto;
+}
+
+.at-join {
   padding: auto;
 }
 
@@ -119,21 +157,14 @@ body {
   padding: auto;
 }
 
-/* for specific service: 
-at-card-*,
-at-meta-*,
-at-ava-*, 
-at-hdl-*,
-at-date-*, 
-at-kind-*,
-at-title-*,
-at-title-link-*,
-at-images-*,
-at-image-*,
-at-ctn-*,
-*/
+/* for a specific app: at-card-{app id}, e.g. at-card-leaflet,
+   at-card-popfeed; a custom app's `custom:my-app` is at-card-custom-my-app.
+   Reach a card's parts through it: */
+.at-card-leaflet .at-title {
+  padding: auto;
+}
 
-/* for specific link: 
+/* for a specific link (name with spaces removed):
 at-link-*,
 at-link-card-*,
 at-ico-*,
@@ -141,3 +172,5 @@ at-desc-*,
 at-name-*,
 at-des-*,
 */
+
+/* for a specific link category (spaces removed): at-cat-* */

@@ -39,7 +39,9 @@ pub fn FeedPage() -> impl IntoView {
 	let shown = Memo::new(move |_| {
 		let enabled = st.prefs().enabled_apps;
 		let f = filter.get();
-		if f.is_empty() { enabled } else { enabled.into_iter().filter(|a| f.contains(a)).collect::<Vec<_>>() }
+		let narrowed: Vec<String> = enabled.iter().filter(|a| f.contains(*a)).cloned().collect();
+		// A filter naming no enabled app (one turned off since): show them all.
+		if narrowed.is_empty() { enabled } else { narrowed }
 	});
 
 	let stop_live = move || {
@@ -170,26 +172,10 @@ pub fn FeedPage() -> impl IntoView {
 		}
 	});
 
-	let chips = move || {
+	let chip_apps = Signal::derive(move || {
 		let dir = st.dir.get();
-		st.prefs()
-			.enabled_apps
-			.into_iter()
-			.filter_map(|id| dir.get_app(&id).map(|a| (id.clone(), a.name.clone())))
-			.map(|(id, name)| {
-				let id2 = id.clone();
-				let on = move || filter.with(|f| f.contains(&id2));
-				view! {
-					<button
-						class=move || if on() { "btn btn-xs btn-primary" } else { "btn btn-xs btn-outline" }
-						on:click=move |_| filter.update(|f| { if !f.remove(&id) { f.insert(id.clone()); } })
-					>
-						{name}
-					</button>
-				}
-			})
-			.collect_view()
-	};
+		st.prefs().enabled_apps.into_iter().filter_map(|id| dir.get_app(&id).map(|a| (id.clone(), a.name.clone()))).collect()
+	});
 
 	let tab = move |s: Scope, label: &'static str| {
 		view! {
@@ -226,9 +212,9 @@ pub fn FeedPage() -> impl IntoView {
 				}}
 				<button class="btn btn-sm btn-ghost" title="Refresh" on:click=move |_| load(true, true)>"↻"</button>
 			</div>
-			<div class="flex flex-wrap gap-1 items-center">
-				{chips}
-				<a href=crate::helper::base::href("/apps") class="btn btn-xs btn-ghost">"Apps…"</a>
+			<div class="flex gap-1 items-center">
+				<AppChips apps=chip_apps filter=filter />
+				<a href=crate::helper::base::href("/apps") class="btn btn-xs btn-ghost shrink-0">"Apps…"</a>
 			</div>
 			<Show when=move || ready.get() && shown.with(|s| s.is_empty())>
 				<div class="alert">
@@ -257,6 +243,40 @@ pub fn FeedPage() -> impl IntoView {
 	}
 }
 
+/// The app filter: `All`, then one chip per app (id, name), on one line that
+/// scrolls sideways. Chips toggle apps in `filter`; `All` empties it.
+#[component]
+pub fn AppChips(apps: Signal<Vec<(String, String)>>, filter: RwSignal<BTreeSet<String>>) -> impl IntoView {
+	// `All` is on while no listed app is picked (a filter of other apps shows all).
+	let all_on = move || filter.with(|f| apps.with(|a| !a.iter().any(|(id, _)| f.contains(id))));
+	let chip_class = |on: bool| if on { "btn btn-xs btn-primary shrink-0 at-app-chip" } else { "btn btn-xs btn-outline shrink-0 at-app-chip" };
+	view! {
+		<div class="flex flex-1 min-w-0 gap-1 items-center overflow-x-auto pb-1 [scrollbar-width:thin] at-app-chips">
+			<button class=move || chip_class(all_on()) on:click=move |_| filter.set(BTreeSet::new())>"All"</button>
+			<For each=move || apps.get() key=|(id, name)| (id.clone(), name.clone()) let:app>
+				{
+					let (id, name) = app;
+					let id2 = id.clone();
+					let on = move || filter.with(|f| f.contains(&id2));
+					view! {
+						<button
+							class=move || chip_class(on())
+							on:click=move |_| filter.update(|f| { if !f.remove(&id) { f.insert(id.clone()); } })
+						>
+							{name}
+						</button>
+					}
+				}
+			</For>
+		</div>
+	}
+}
+
+/// An app id as a class suffix: `leaflet`, `custom:my-app` → `custom-my-app`.
+fn app_class(id: &str) -> String {
+	id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect()
+}
+
 /// One Feed card.
 #[component]
 pub fn Card(
@@ -277,52 +297,58 @@ pub fn Card(
 	let when = time_ago(&c.time, now_ms());
 	let app_chip = c.app_id.clone().zip(c.app_name.clone()).map(|(id, app_name)| match filter {
 		Some(f) => view! {
-			<button class="badge badge-ghost badge-sm" title="Show only this app" on:click=move |_| f.set(BTreeSet::from([id.clone()]))>
+			<button class="badge badge-ghost badge-sm at-kind" title="Show only this app" on:click=move |_| f.set(BTreeSet::from([id.clone()]))>
 				{app_name}
 			</button>
 		}
 		.into_any(),
-		None => view! { <span class="badge badge-ghost badge-sm">{app_name}</span> }.into_any(),
+		None => view! { <span class="badge badge-ghost badge-sm at-kind">{app_name}</span> }.into_any(),
 	});
+	// `at-*` classes are hooks for a page's custom CSS.
+	let card_class = match &c.app_id {
+		Some(id) => format!("card card-border bg-base-100 w-full p-3 flex flex-col gap-2 break-words at-card at-card-{}", app_class(id)),
+		None => "card card-border bg-base-100 w-full p-3 flex flex-col gap-2 break-words at-card".to_string(),
+	};
 	view! {
-		<article class="card card-border bg-base-100 p-3 flex flex-col gap-2 break-words">
-			<header class="flex items-center gap-2 text-sm">
-				{move || avatar().map(|src| view! { <img class="w-6 h-6 rounded-full" src=src loading="lazy" /> })}
-				<a class="font-semibold link link-hover truncate" href=profile_href>{name}</a>
-				<span class="opacity-60 truncate">{handle}</span>
+		<article class=card_class>
+			<header class="flex items-center gap-2 text-sm at-meta">
+				{move || avatar().map(|src| view! { <img class="w-6 h-6 rounded-full at-ava" src=src loading="lazy" /> })}
+				<a class="font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
+				<span class="opacity-60 truncate at-hdl">{handle}</span>
 				<span class="opacity-60">"·"</span>
-				<span class="opacity-60" title=c.time.clone()>{when}</span>
+				<span class="opacity-60 at-date" title=c.time.clone()>{when}</span>
 				<span class="flex-1"></span>
 				{app_chip}
 			</header>
-			<CardBody c=c.clone() />
-			{add.map(|f| {
-				let c = c.clone();
-				view! {
-					<div class="flex justify-end">
-						<button class="btn btn-xs btn-ghost" on:click=move |_| f.run(c.clone())>"Add to page…"</button>
-					</div>
-				}
-			})}
+			<CardBody c=c add=add />
 		</article>
 	}
 }
 
 /// What a card shows below its header (also used for record entries on pages).
 #[component]
-pub fn CardBody(c: CardView) -> impl IntoView {
+pub fn CardBody(
+	c: CardView,
+	/// "Add to page…", on the link's line.
+	#[prop(default = None)] add: Option<Callback<CardView>>,
+) -> impl IntoView {
 	let image = c.image.clone().map(|src| {
-		view! { <img class="rounded max-h-64 object-cover w-full" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
+		view! { <img class="rounded block mx-auto max-w-full h-auto max-h-[70vh] object-contain at-image" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
 	});
-	let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70">{c.meta.join(" · ")}</div> });
+	let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
 	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
-		view! { <a class="link link-primary text-sm" href=href target="_blank" rel="noopener noreferrer">{label}</a> }
+		view! { <a class="link link-primary text-sm at-title-link" href=href target="_blank" rel="noopener noreferrer">{label}</a> }
 	});
+	let add = add.map(|f| {
+		let c = c.clone();
+		view! { <button class="btn btn-xs btn-ghost ml-auto" on:click=move |_| f.run(c.clone())>"Add to page…"</button> }
+	});
+	let footer = (link.is_some() || add.is_some()).then(|| view! { <div class="flex items-center gap-2">{link}{add}</div> });
 	view! {
-		{c.title.clone().map(|t| view! { <h3 class="font-bold">{t}</h3> })}
+		{c.title.clone().map(|t| view! { <h3 class="font-bold at-title">{t}</h3> })}
 		{meta}
-		{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line">{t}</p> })}
+		{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line at-ctn">{t}</p> })}
 		{image}
-		{link}
+		{footer}
 	}
 }

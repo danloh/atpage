@@ -14,7 +14,7 @@ use crate::feed::custom::{self, MAX_CUSTOM_APPS};
 use crate::feed::directory::Directory;
 use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
 use crate::feed::prefs;
-use crate::pages::feed::Card;
+use crate::pages::feed::{AppChips, Card};
 use crate::resources::auth::ProfileRes;
 
 /// The account's app directory and the apps it shows.
@@ -120,32 +120,21 @@ pub fn PublicFeed(
 		}
 	});
 
-	let chips = move || {
+	let chip_apps = Signal::derive(move || {
 		let Some(d) = dir.get() else { return Vec::new() };
 		let list = enabled.get();
+		// One app: nothing to filter.
 		if list.len() < 2 {
 			return Vec::new();
 		}
-		list.into_iter()
-			.filter_map(|id| d.get_app(&id).map(|a| (id.clone(), a.name.clone())))
-			.map(|(id, name)| {
-				let id2 = id.clone();
-				let on = move || filter.with(|f| f.contains(&id2));
-				view! {
-					<button
-						class=move || if on() { "btn btn-xs btn-primary at-app-chip" } else { "btn btn-xs btn-outline at-app-chip" }
-						on:click=move |_| filter.update(|f| { if !f.remove(&id) { f.insert(id.clone()); } })
-					>
-						{name}
-					</button>
-				}
-			})
-			.collect()
-	};
+		list.into_iter().filter_map(|id| d.get_app(&id).map(|a| (id.clone(), a.name.clone()))).collect()
+	});
 
 	view! {
 		<div class="w-full flex flex-col gap-2 at-box at-feed">
-			<div class="flex flex-wrap justify-center gap-1 at-app-chips">{chips}</div>
+			<Show when=move || chip_apps.with(|a| !a.is_empty())>
+				<AppChips apps=chip_apps filter=filter />
+			</Show>
 			{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
 			<For each=move || cards.get() key=|c| c.uri.clone() let:c>
 				<Card c=c profiles=profiles filter=filter />
