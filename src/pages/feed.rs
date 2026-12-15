@@ -1,11 +1,15 @@
 //! `/feed`: what the viewer and the accounts they follow publish in other
-//! atproto apps (Following), or the viewer's own records (Mine).
+//! atproto apps (Following), the viewer's own records (Mine), or one other
+//! account's records (a tab opened from a card's handle, kept in the URL as
+//! `?h=handle` so it survives a reload).
 
 use std::collections::{BTreeSet, HashMap};
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
+use leptos_router::NavigateOptions;
+use leptos_router::hooks::{use_navigate, use_query_map};
 
 use crate::feed::card::{CardView, time_ago};
 use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
@@ -13,13 +17,34 @@ use crate::feed::live::{self, LiveCount};
 use crate::feed::{self as feedmod};
 use crate::pages::nav::Nav;
 use crate::resources::auth::{ProfileRes, use_auth};
-use crate::xrpc::{graph, now_ms};
+use crate::xrpc::{graph, identity, now_ms};
+
+/// The Feed's tabs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tab {
+	Following,
+	Mine,
+	/// The account in `account`.
+	Account,
+}
 
 #[component]
 pub fn FeedPage() -> impl IntoView {
-	let auth = use_auth("/feed");
+	// `?h=`: the account tab to open (a handle or DID).
+	let initial = use_query_map()
+		.with_untracked(|q| q.get("h"))
+		.map(|h| h.trim().trim_start_matches('@').to_string())
+		.filter(|h| !h.is_empty());
+	let auth = use_auth(&match &initial {
+		Some(h) => format!("/feed?h={}", js_sys::encode_uri_component(h)),
+		None => "/feed".to_string(),
+	});
 	let st = feedmod::state();
-	let scope = RwSignal::new(Scope::Following);
+	let tab_on = RwSignal::new(if initial.is_some() { Tab::Account } else { Tab::Following });
+	// The account tab: (did, handle).
+	let account = RwSignal::new(None::<(String, String)>);
+	// `?h=` being resolved to a DID.
+	let resolving = RwSignal::new(initial.is_some());
 	let filter = RwSignal::new(BTreeSet::<String>::new());
 	let cards = RwSignal::new(Vec::<CardView>::new());
 	let cursor = RwSignal::new(None::<String>);
@@ -34,6 +59,19 @@ pub fn FeedPage() -> impl IntoView {
 	let live_count = RwSignal::new(None::<ReadSignal<usize>>);
 	let add_target = RwSignal::new(None::<CardView>);
 	let add = Callback::new(move |c: CardView| add_target.set(Some(c)));
+	let open_account = Callback::new(move |(did, handle): (String, String)| {
+		if did == auth.get_untracked().did {
+			tab_on.set(Tab::Mine);
+			return;
+		}
+		if account.with_untracked(|a| a.as_ref().map(|(d, _)| d) != Some(&did)) {
+			account.set(Some((did, handle)));
+		}
+		tab_on.set(Tab::Account);
+		if let Some(w) = web_sys::window() {
+			w.scroll_to_with_x_and_y(0.0, 0.0);
+		}
+	});
 
 	// Apps shown: the enabled ones, narrowed by the chips.
 	let shown = Memo::new(move |_| {
@@ -84,9 +122,16 @@ pub fn FeedPage() -> impl IntoView {
 			info.set(String::new());
 			return;
 		}
-		let scope_now = scope.get_untracked();
+		let tab_now = tab_on.get_untracked();
+		let scope_now = if tab_now == Tab::Following { Scope::Following } else { Scope::Mine };
+		// Whose records Mine reads: the viewer's, or the account tab's.
+		let source = match (tab_now, account.get_untracked()) {
+			(Tab::Account, Some((did, _))) => did,
+			(Tab::Account, None) => return,
+			_ => a.did.clone(),
+		};
 		let req = FeedRequest {
-			viewer: a.did.clone(),
+			viewer: source.clone(),
 			scope: scope_now,
 			collections: specs.clone(),
 			cursor: if reset { None } else { cursor.get_untracked() },
@@ -139,6 +184,7 @@ pub fn FeedPage() -> impl IntoView {
 				// The saved source list spares reading follows: read them now,
 				// after the first page is shown.
 				let follows = match graph::cached_follows(&a.did) {
+					_ if scope_now == Scope::Mine => Vec::new(),
 					Some(f) => f,
 					None if scope_now == Scope::Following => graph::follows(&a.did, false).await.unwrap_or_default(),
 					None => Vec::new(),
@@ -146,12 +192,47 @@ pub fn FeedPage() -> impl IntoView {
 				if generation.try_get_value() != Some(generation_now) {
 					return;
 				}
-				let lc = live::start(&a.did, scope_now, &follows, &specs);
+				let lc = live::start(&source, scope_now, &follows, &specs);
 				live_count.set(Some(lc.count));
 				live.set_value(Some(lc));
 			}
 		});
 	};
+
+	if let Some(h) = initial {
+		spawn_local(async move {
+			match identity::resolve_actor(&h).await {
+				Ok(did) => {
+					// A DID in the URL: show its handle on the tab when known.
+					let handle = if h.starts_with("did:") { identity::handle_for(&did).await.unwrap_or(h) } else { h };
+					if did == auth.get_untracked().did {
+						let _ = tab_on.try_set(Tab::Mine);
+					} else {
+						let _ = account.try_set(Some((did, handle)));
+					}
+				}
+				Err(e) => {
+					let _ = error.try_set(Some(format!("Could not find @{h}: {e}")));
+					let _ = tab_on.try_set(Tab::Following);
+				}
+			}
+			let _ = resolving.try_set(false);
+		});
+	}
+	// The URL follows the account tab (replacing the history entry).
+	let navigate = StoredValue::new_local(use_navigate());
+	Effect::new(move |_| {
+		let handle = account.with(|a| a.as_ref().map(|(_, h)| h.clone()));
+		if resolving.get() {
+			return;
+		}
+		let search = handle.map(|h| format!("?h={}", js_sys::encode_uri_component(&h))).unwrap_or_default();
+		let now = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
+		if now != search {
+			let opts = NavigateOptions { replace: true, scroll: false, ..Default::default() };
+			navigate.try_with_value(|n| n(&format!("/feed{search}"), opts));
+		}
+	});
 
 	// Settings and custom apps first, then the first page.
 	Effect::new(move |_| {
@@ -165,7 +246,8 @@ pub fn FeedPage() -> impl IntoView {
 		});
 	});
 	Effect::new(move |_| {
-		scope.track();
+		tab_on.track();
+		account.track();
 		shown.track();
 		if ready.get() {
 			load(true, false);
@@ -177,16 +259,38 @@ pub fn FeedPage() -> impl IntoView {
 		st.prefs().enabled_apps.into_iter().filter_map(|id| dir.get_app(&id).map(|a| (id.clone(), a.name.clone()))).collect()
 	});
 
-	let tab = move |s: Scope, label: &'static str| {
+	let tab = move |t: Tab, label: &'static str| {
 		view! {
 			<a
 				role="tab"
-				class=move || if scope.get() == s { "tab tab-active" } else { "tab" }
-				on:click=move |_| scope.set(s)
+				class=move || if tab_on.get() == t { "tab tab-active" } else { "tab" }
+				on:click=move |_| tab_on.set(t)
 			>
 				{label}
 			</a>
 		}
+	};
+	let account_tab = move || {
+		account.get().map(|(_, handle)| {
+			let close = move |ev: leptos::ev::MouseEvent| {
+				ev.stop_propagation();
+				if tab_on.get_untracked() == Tab::Account {
+					tab_on.set(Tab::Following);
+				}
+				account.set(None);
+			};
+			view! {
+				<a
+					role="tab"
+					class=move || if tab_on.get() == Tab::Account { "tab tab-active gap-1" } else { "tab gap-1" }
+					title=format!("@{handle}")
+					on:click=move |_| tab_on.set(Tab::Account)
+				>
+					<span class="max-w-40 truncate">{format!("@{handle}")}</span>
+					<span class="opacity-60 hover:opacity-100" title="Close" on:click=close>"✕"</span>
+				</a>
+			}
+		})
 	};
 
 	view! {
@@ -195,8 +299,9 @@ pub fn FeedPage() -> impl IntoView {
 		<div class="flex flex-col gap-3 p-2 mx-auto max-w-2xl w-full">
 			<div class="flex items-center gap-2">
 				<div role="tablist" class="tabs tabs-box tabs-sm">
-					{tab(Scope::Following, "Following")}
-					{tab(Scope::Mine, "Mine")}
+					{tab(Tab::Following, "Following")}
+					{tab(Tab::Mine, "Mine")}
+					{account_tab}
 				</div>
 				<span class="flex-1"></span>
 				{move || {
@@ -224,13 +329,13 @@ pub fn FeedPage() -> impl IntoView {
 			</Show>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			<For each=move || cards.get() key=|c| c.uri.clone() let:c>
-				<Card c=c profiles=profiles filter=filter add=add />
+				<Card c=c profiles=profiles filter=filter add=add on_handle=open_account />
 			</For>
 			<div class="flex flex-col items-center gap-1 py-4 text-sm opacity-70">
-				<Show when=move || !ready.get() || loading.get()>
+				<Show when=move || !ready.get() || loading.get() || resolving.get()>
 					<span class="loading loading-dots"></span>
 				</Show>
-				<Show when=move || ready.get() && !loading.get() && !done.get()>
+				<Show when=move || ready.get() && !loading.get() && !resolving.get() && !done.get()>
 					<button class="btn btn-sm" on:click=move |_| load(false, false)>"Load more"</button>
 				</Show>
 				<Show when=move || ready.get() && !loading.get() && done.get() && !shown.with(|s| s.is_empty())>
@@ -285,6 +390,9 @@ pub fn Card(
 	#[prop(optional)] filter: Option<RwSignal<BTreeSet<String>>>,
 	/// "Add to page…" (signed-in Feed).
 	#[prop(optional)] add: Option<Callback<CardView>>,
+	/// Makes the handle a button that shows this account's records:
+	/// `(did, handle)` (signed-in Feed).
+	#[prop(optional)] on_handle: Option<Callback<(String, String)>>,
 ) -> impl IntoView {
 	let did = c.did.clone();
 	let did2 = did.clone();
@@ -292,6 +400,24 @@ pub fn Card(
 	let name = move || profile.get().map(|p| p.name()).unwrap_or_else(|| did2.clone());
 	let handle = move || profile.get().map(|p| format!("@{}", p.handle)).unwrap_or_default();
 	let avatar = move || profile.get().and_then(|p| p.avatar);
+	let bsky_href = format!("https://bsky.app/profile/{}", c.did);
+	let did4 = c.did.clone();
+	let handle_el = move || match (on_handle, profile.get()) {
+		(Some(f), Some(p)) => {
+			let (did, h) = (did4.clone(), p.handle.clone());
+			view! {
+				<button
+					class="opacity-60 truncate link link-hover at-hdl"
+					title=format!("Show @{h}'s Feed")
+					on:click=move |_| f.run((did.clone(), h.clone()))
+				>
+					{format!("@{}", p.handle)}
+				</button>
+			}
+			.into_any()
+		}
+		_ => view! { <span class="opacity-60 truncate at-hdl">{handle}</span> }.into_any(),
+	};
 	let did3 = c.did.clone();
 	let profile_href = move || crate::helper::base::href(&format!("/{}", profile.get().map(|p| p.handle).unwrap_or_else(|| did3.clone())));
 	let when = time_ago(&c.time, now_ms());
@@ -312,9 +438,17 @@ pub fn Card(
 	view! {
 		<article class=card_class>
 			<header class="flex items-center gap-2 text-sm at-meta">
-				{move || avatar().map(|src| view! { <img class="w-6 h-6 rounded-full at-ava" src=src loading="lazy" /> })}
+				{move || {
+					avatar().map(|src| {
+						view! {
+							<a class="shrink-0" href=bsky_href.clone() target="_blank" rel="noopener noreferrer" title="Bluesky profile">
+								<img class="w-6 h-6 rounded-full at-ava" src=src loading="lazy" />
+							</a>
+						}
+					})
+				}}
 				<a class="font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
-				<span class="opacity-60 truncate at-hdl">{handle}</span>
+				{handle_el}
 				<span class="opacity-60">"·"</span>
 				<span class="opacity-60 at-date" title=c.time.clone()>{when}</span>
 				<span class="flex-1"></span>
