@@ -26,6 +26,13 @@ Besides `one.atpage.page`, atpage reads and writes these records in your repo (l
 
 Automation secrets, run logs and per-device state stay in your browser (IndexedDB) and are never written to your repo.
 
+## Sign in
+
+atpage signs in with **atproto OAuth**, entirely in the browser (no backend): a public client using PAR, PKCE and DPoP-bound tokens. The DPoP key is a non-extractable WebCrypto key kept in IndexedDB; tokens stay in localStorage. App passwords still work as a fallback on the sign-in page.
+
+- **Local** (`trunk serve` on `http://127.0.0.1:3001`): uses atproto's loopback development client; nothing to set up. Open `127.0.0.1`, not `localhost` (the login page switches over).
+- **Deployed**: the OAuth `client_id` is `<origin><base>/oauth-client-metadata.json`, written at build time by [scripts/oauth-metadata.sh](scripts/oauth-metadata.sh) from `ATPAGE_ORIGIN` (e.g. `https://danloh.github.io`) and `ATPAGE_BASE` (e.g. `/atpage`). The GitHub Pages workflow sets both; for a custom domain set the repository variable `PAGES_ORIGIN`. On other hosts (e.g. Vercel) set `ATPAGE_ORIGIN` in the build environment.
+
 ## Apps supported
 
 The Feed and your page read the apps in the bundled app directory ([src/feed/catalog.json](src/feed/catalog.json)), such as Leaflet, Standard.site, PinkSea, Popfeed, Semble and NeoDB, plus any custom apps you add in `/apps`.

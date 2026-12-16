@@ -59,6 +59,17 @@ jobs:
           echo "PUBLIC_URL=$base/" >> "$GITHUB_ENV"
           echo "Serving under '$base/'"
 
+      - name: Resolve origin (OAuth client id)
+        env:
+          VAR: ${{ vars.PAGES_ORIGIN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          # A custom domain: set the repository variable PAGES_ORIGIN (https://example.com).
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          origin="${VAR:-https://$owner.github.io}"
+          echo "ATPAGE_ORIGIN=${origin%/}" >> "$GITHUB_ENV"
+          echo "OAuth client id: ${origin%/}$ATPAGE_BASE/oauth-client-metadata.json"
+
       - name: Build
         run: trunk build --release --public-url "$PUBLIC_URL"
 

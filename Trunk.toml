@@ -3,6 +3,12 @@ stage = "pre_build"
 command = "sh"
 command_arguments = ["-c", "npx @tailwindcss/cli -i input.css -o asset/main.css"]
 
+# OAuth client metadata for a deployed origin (see the script).
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["scripts/oauth-metadata.sh"]
+
 [build]
 release = true
 dist = "dist"
@@ -12,7 +18,7 @@ minify = "always"
 
 [watch]
 watch = []
-ignore = ["./asset", "./shared", "./devlog.md", "./README.md"]
+ignore = ["./asset", "./shared", "./scripts", "./devlog.md", "./README.md"]
 
 [serve]
 address = "127.0.0.1"

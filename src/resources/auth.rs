@@ -1,5 +1,6 @@
-//! App-password sessions (`com.atproto.server.createSession`), kept in
-//! localStorage under `auth` and shared by every screen through one signal.
+//! Sessions, kept in localStorage under `auth` and shared by every screen
+//! through one signal: OAuth (see [`super::oauth`]) or app-password
+//! (`com.atproto.server.createSession`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,6 +11,7 @@ use leptos::{prelude::*, task::spawn_local};
 use leptos_use_storage::use_local_storage;
 use serde::{Deserialize, Serialize};
 
+use super::oauth::OAuthSession;
 use crate::xrpc::{self, identity, XrpcError, APPVIEW};
 
 #[derive(Deserialize)]
@@ -31,6 +33,9 @@ pub struct AuthData {
 	pub refresh: String,
 	/// The account's PDS (`https://…`), where its repo is written.
 	pub service: String,
+	/// Set for OAuth sessions (DPoP-bound tokens); `None` for app passwords.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub oauth: Option<OAuthSession>,
 }
 
 impl AuthData {
@@ -55,6 +60,7 @@ impl AuthData {
 			access: json.accessJwt,
 			refresh: json.refreshJwt,
 			service,
+			oauth: None,
 		})
 	}
 }
@@ -93,7 +99,7 @@ pub fn current_session() -> AuthData {
 	session().get_untracked()
 }
 
-fn set_session(data: AuthData) {
+pub(crate) fn set_session(data: AuthData) {
 	provide_session();
 	STORE.with(|s| {
 		if let Some(s) = s.borrow().as_ref() {
@@ -102,9 +108,13 @@ fn set_session(data: AuthData) {
 	});
 }
 
-/// Signs out on this device.
+/// Signs out on this device (and revokes an OAuth session's tokens).
 pub fn logout() {
 	provide_session();
+	let auth = current_session();
+	if auth.oauth.is_some() {
+		spawn_local(async move { super::oauth::revoke(&auth).await });
+	}
 	STORE.with(|s| {
 		if let Some(s) = s.borrow().as_ref() {
 			(s.del_auth)();
@@ -213,6 +223,23 @@ pub async fn refresh_session(stale: &AuthData) -> Result<AuthData, XrpcError> {
 }
 
 async fn do_refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
+	if stale.oauth.is_some() {
+		return match super::oauth::refresh(stale).await {
+			Ok(fresh) => {
+				set_session(fresh.clone());
+				Ok(fresh)
+			}
+			// Another tab may have used the (single-use) refresh token first.
+			Err(e) => {
+				let stored = current_session();
+				if !stored.is_null() && stored.did == stale.did && stored.refresh != stale.refresh {
+					Ok(stored)
+				} else {
+					Err(e)
+				}
+			}
+		};
+	}
 	let url = format!("https://{}/xrpc/com.atproto.server.refreshSession", stale.host);
 	let text = xrpc::send_text(xrpc::client().post(url).bearer_auth(&stale.refresh)).await?;
 	let fresh = AuthData::new(&stale.host, &text)

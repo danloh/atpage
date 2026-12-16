@@ -231,22 +231,11 @@ struct BlobOut {
 /// put in a record.
 pub async fn upload_blob(auth: &AuthData, bytes: Vec<u8>, mime: &str) -> Result<Value, XrpcError> {
 	let url = super::endpoint(&auth.service, "com.atproto.repo.uploadBlob");
-	let send = |token: String, bytes: Vec<u8>| {
-		super::send::<BlobOut>(
-			super::client()
-				.post(url.clone())
-				.header("Content-Type", mime)
-				.bearer_auth(token)
-				.body(bytes),
-		)
-	};
-	let out = match send(auth.access.clone(), bytes.clone()).await {
-		Err(e) if e.is_expired_token() => {
-			let fresh = crate::resources::auth::refresh_session(auth).await?;
-			send(fresh.access, bytes).await?
-		}
-		other => other?,
-	};
+	let text = super::auth_send_text(auth, reqwest::Method::POST, &url, |r| {
+		r.header("Content-Type", mime).body(bytes.clone())
+	})
+	.await?;
+	let out: BlobOut = serde_json::from_str(&text).map_err(|e| XrpcError::decode(e.to_string()))?;
 	Ok(out.blob)
 }
 

@@ -29,6 +29,7 @@ fn App() -> impl IntoView {
 			<Routes fallback=|| "Not found">
 			  <Route path=path!("/") view=move || view! { <Home /> } />
 				<Route path=path!("/login") view=move || view! { <LogIn /> } />
+				<Route path=path!("/oauth/callback") view=move || view! { <pages::auth::OAuthCallback /> } />
 				<Route path=path!("/setup") view=move || view! { <SetupPage /> } />
 				<Route path=path!("/feed") view=move || view! { <pages::feed::FeedPage /> } />
 				<Route path=path!("/apps") view=move || view! { <pages::apps::AppsPage /> } />

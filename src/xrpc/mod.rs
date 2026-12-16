@@ -20,6 +20,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::resources::auth::{refresh_session, AuthData};
+use crate::resources::oauth;
 
 /// Public Bluesky AppView (CORS-enabled, no auth).
 pub const APPVIEW: &str = "https://public.api.bsky.app";
@@ -88,6 +89,9 @@ struct ErrorBody {
 	error: Option<String>,
 	#[serde(default)]
 	message: Option<String>,
+	/// OAuth servers say `error_description` instead of `message`.
+	#[serde(default)]
+	error_description: Option<String>,
 }
 
 thread_local! {
@@ -111,21 +115,44 @@ pub async fn send<T: DeserializeOwned>(req: reqwest::RequestBuilder) -> Result<T
 
 /// Like [`send`], returning the body as text.
 pub async fn send_text(req: reqwest::RequestBuilder) -> Result<String, XrpcError> {
+	into_result(send_raw(req).await?)
+}
+
+/// An answer with the headers OAuth needs; only network failures are errors.
+#[derive(Debug, Clone)]
+pub struct RawResponse {
+	pub status: u16,
+	pub dpop_nonce: Option<String>,
+	pub www_authenticate: Option<String>,
+	pub text: String,
+}
+
+/// Sends a request and reads the whole answer, whatever its status.
+pub async fn send_raw(req: reqwest::RequestBuilder) -> Result<RawResponse, XrpcError> {
 	let res = req
 		.timeout(REQUEST_TIMEOUT)
 		.send()
 		.await
 		.map_err(|e| XrpcError::network(e.to_string()))?;
 	let status = res.status().as_u16();
+	let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+	let dpop_nonce = header("dpop-nonce");
+	let www_authenticate = header("www-authenticate");
 	let text = res.text().await.map_err(|e| XrpcError::network(e.to_string()))?;
-	if (200..300).contains(&status) {
-		return Ok(text);
+	Ok(RawResponse { status, dpop_nonce, www_authenticate, text })
+}
+
+/// The body of a 2xx answer, else the XRPC (or OAuth) error it carries.
+pub fn into_result(raw: RawResponse) -> Result<String, XrpcError> {
+	if (200..300).contains(&raw.status) {
+		return Ok(raw.text);
 	}
-	let body: ErrorBody = serde_json::from_str(&text).unwrap_or_default();
+	let status = raw.status;
+	let body: ErrorBody = serde_json::from_str(&raw.text).unwrap_or_default();
 	Err(XrpcError {
 		status,
 		error: body.error.unwrap_or_else(|| format!("Http{status}")),
-		message: body.message.unwrap_or_default(),
+		message: body.message.or(body.error_description).unwrap_or_default(),
 	})
 }
 
@@ -138,22 +165,55 @@ pub async fn query<T: DeserializeOwned, P: Serialize + ?Sized>(
 	send(client().get(endpoint(base, nsid)).query(params)).await
 }
 
+/// An authenticated request to `url`: adds the session's credentials
+/// (Bearer, or DPoP for OAuth), retries once with a new DPoP nonce, and
+/// refreshes the session once when the access token is expired.
+pub async fn auth_send_text(
+	auth: &AuthData,
+	method: reqwest::Method,
+	url: &str,
+	build: impl Fn(reqwest::RequestBuilder) -> reqwest::RequestBuilder,
+) -> Result<String, XrpcError> {
+	let mut auth = auth.clone();
+	let mut refreshed = false;
+	if auth.oauth.as_ref().is_some_and(|o| o.expiring()) {
+		auth = refresh_session(&auth).await?;
+		refreshed = true;
+	}
+	let mut nonce_retried = false;
+	loop {
+		let req = build(client().request(method.clone(), url));
+		let req = oauth::authorize(req, &auth, method.as_str(), url).await?;
+		let raw = send_raw(req).await?;
+		let is_oauth = auth.oauth.is_some();
+		if is_oauth {
+			oauth::remember_nonce(url, &raw);
+			if !nonce_retried && oauth::wants_nonce(&raw) {
+				nonce_retried = true;
+				continue;
+			}
+		}
+		match into_result(raw) {
+			Err(e) if !refreshed && (e.is_expired_token() || (is_oauth && e.status == 401)) => {
+				auth = refresh_session(&auth).await?;
+				refreshed = true;
+				nonce_retried = false;
+			}
+			other => return other,
+		}
+	}
+}
+
 /// An authenticated query against the signed-in account's PDS (which proxies
-/// `app.bsky.*` to the AppView). Refreshes the session once if it expired.
+/// `app.bsky.*` to the AppView).
 pub async fn auth_query<T: DeserializeOwned, P: Serialize + ?Sized>(
 	auth: &AuthData,
 	nsid: &str,
 	params: &P,
 ) -> Result<T, XrpcError> {
 	let url = endpoint(&auth.service, nsid);
-	let first = send(client().get(&url).query(params).bearer_auth(&auth.access)).await;
-	match first {
-		Err(e) if e.is_expired_token() => {
-			let fresh = refresh_session(auth).await?;
-			send(client().get(&url).query(params).bearer_auth(&fresh.access)).await
-		}
-		other => other,
-	}
+	let text = auth_send_text(auth, reqwest::Method::GET, &url, |r| r.query(params)).await?;
+	serde_json::from_str::<T>(&text).map_err(|e| XrpcError::decode(e.to_string()))
 }
 
 /// An authenticated procedure (JSON body) against the signed-in account's PDS.
@@ -163,14 +223,8 @@ pub async fn auth_procedure<T: DeserializeOwned, B: Serialize + ?Sized>(
 	body: &B,
 ) -> Result<T, XrpcError> {
 	let url = endpoint(&auth.service, nsid);
-	let first = send(client().post(&url).json(body).bearer_auth(&auth.access)).await;
-	match first {
-		Err(e) if e.is_expired_token() => {
-			let fresh = refresh_session(auth).await?;
-			send(client().post(&url).json(body).bearer_auth(&fresh.access)).await
-		}
-		other => other,
-	}
+	let text = auth_send_text(auth, reqwest::Method::POST, &url, |r| r.json(body)).await?;
+	serde_json::from_str::<T>(&text).map_err(|e| XrpcError::decode(e.to_string()))
 }
 
 /// Current time in UTC epoch milliseconds (browser clock).
