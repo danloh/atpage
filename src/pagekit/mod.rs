@@ -4,6 +4,7 @@
 //! shown like `editors` pages (suggestions are not read).
 //!
 //! - `gather`: the records a page is assembled from;
+//! - `layout`: list, timeline, Q&A and board layouts;
 //! - `load`: gather → assemble (`core::page`) → hydrate subjects;
 //! - `writes`: page, entry, review and follow records;
 //! - `positions`: manual order keys;
@@ -11,6 +12,7 @@
 //! - `mine`: the account's pages and their updates.
 
 pub mod gather;
+pub mod layout;
 pub mod load;
 pub mod mine;
 pub mod positions;

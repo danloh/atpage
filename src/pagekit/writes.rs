@@ -1,8 +1,9 @@
 //! Page record writes with the signed-in account. Every record is checked with
 //! core's validation and the lexicon's lengths before it is written; edits use
 //! `putRecord` with `swapRecord`, so an edit made elsewhere in the meantime
-//! fails instead of being overwritten. Fields this client does not edit
-//! (date notes, languages, fork origin, …) are kept as they are.
+//! fails instead of being overwritten. Fields the page editor does not edit
+//! (date notes, which the timeline edits, languages, fork origin, …) are
+//! kept as they are.
 
 use serde_json::{Map, Value, json};
 
@@ -208,6 +209,64 @@ pub async fn save_page(
 	let rkey = current.uri.rsplit('/').next().unwrap_or_default();
 	let created = str_of(&current.value, "createdAt").map(str::to_string).unwrap_or_else(now_iso);
 	let record = page_record(Some(&current.value), edit, &created, &now_iso());
+	update_page(auth, rkey, &record, &current.cid).await
+}
+
+/// Date notes a page holds at most (lexicon `dateNotes` maxLength).
+pub const MAX_DATE_NOTES: usize = 500;
+/// A date note's length (lexicon `dateNote.description` maxGraphemes).
+pub const MAX_DATE_NOTE: usize = 3000;
+
+/// The page record `value` with the note on `date` set to `description`
+/// (empty removes it). Notes another client wrote malformed or twice for a
+/// day would fail validation and block every save, so only well-formed ones
+/// stay; the list is sorted by date.
+pub fn with_date_note(value: &Value, date: &str, description: &str) -> Result<Value, XrpcError> {
+	use super::layout::is_day;
+	if !is_day(date) {
+		return Err(bad(format!("{date} is not a day")));
+	}
+	check_len("note", Some(description), MAX_DATE_NOTE)?;
+	let mut seen = std::collections::HashSet::from([date.to_string()]);
+	let mut notes: Vec<(String, String)> = value
+		.get("dateNotes")
+		.and_then(Value::as_array)
+		.into_iter()
+		.flatten()
+		.filter_map(|n| {
+			let d = str_of(n, "date").filter(|d| is_day(d))?;
+			let t = str_of(n, "description").filter(|t| !t.is_empty())?;
+			seen.insert(d.to_string()).then(|| (d.to_string(), t.to_string()))
+		})
+		.collect();
+	let description = description.trim();
+	if !description.is_empty() {
+		notes.push((date.to_string(), description.to_string()));
+	}
+	notes.sort();
+	if notes.len() > MAX_DATE_NOTES {
+		return Err(bad(format!("a page can have up to {MAX_DATE_NOTES} date notes")));
+	}
+	let mut m = value.as_object().cloned().unwrap_or_default();
+	if notes.is_empty() {
+		m.remove("dateNotes");
+	} else {
+		let list = notes.into_iter().map(|(d, t)| json!({"date": d, "description": t})).collect();
+		m.insert("dateNotes".into(), Value::Array(list));
+	}
+	m.insert("updatedAt".into(), json!(now_iso()));
+	Ok(Value::Object(m))
+}
+
+/// Sets (or, with an empty `description`, removes) the owner's note on `date`.
+pub async fn save_date_note(
+	auth: &AuthData,
+	current: &RawRecord,
+	date: &str,
+	description: &str,
+) -> Result<repo::WriteOut, XrpcError> {
+	let rkey = current.uri.rsplit('/').next().unwrap_or_default();
+	let record = with_date_note(&current.value, date, description)?;
 	update_page(auth, rkey, &record, &current.cid).await
 }
 
@@ -574,6 +633,34 @@ mod tests {
 		let empty = PageEdit { title: " ".into(), ..edit };
 		let r = page_record(None, &empty, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
 		assert!(check_page(&r, "3l2aaaaaaaaaa").is_err());
+	}
+
+	#[test]
+	fn date_notes() {
+		let base = json!({"title": "t", "createdAt": "2026-01-01T00:00:00.000Z", "dateNotes": [
+			{"date": "2026-03-01", "description": "march"},
+			{"date": "2026-03-01", "description": "twice"},
+			{"date": "nope", "description": "bad"},
+			{"date": "2026-01-01", "description": "january"},
+		]});
+		let r = with_date_note(&base, "2026-02-01", " february ").unwrap();
+		assert_eq!(
+			r["dateNotes"],
+			json!([
+				{"date": "2026-01-01", "description": "january"},
+				{"date": "2026-02-01", "description": "february"},
+				{"date": "2026-03-01", "description": "march"},
+			])
+		);
+		check_page(&r, "3l2aaaaaaaaaa").unwrap();
+		let r = with_date_note(&r, "2026-03-01", "edited").unwrap();
+		assert_eq!(r["dateNotes"][2]["description"], "edited");
+		let r = with_date_note(&base, "2026-01-01", "").unwrap();
+		assert_eq!(r["dateNotes"], json!([{"date": "2026-03-01", "description": "march"}]));
+		let one = json!({"title": "t", "dateNotes": [{"date": "2026-01-01", "description": "x"}]});
+		assert!(with_date_note(&one, "2026-01-01", "").unwrap().get("dateNotes").is_none());
+		assert!(with_date_note(&base, "2026-1-1", "x").is_err());
+		assert!(with_date_note(&base, "2026-01-02", &"x".repeat(3001)).is_err());
 	}
 
 	#[test]

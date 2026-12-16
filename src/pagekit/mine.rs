@@ -153,7 +153,7 @@ pub fn update_sources(pages: &[MyPage]) -> Vec<String> {
 /// The latest entries of `pages`, newest collected first.
 pub async fn updates(viewer: &str, pages: &[String]) -> Vec<Update> {
 	let loaded = pool(pages.to_vec(), 4, |u| async move {
-		load_page(&u, Some(viewer), None, Some(UPDATES_PER_PAGE)).await.ok()
+		load_page(&u, Some(viewer), None, None, Some(UPDATES_PER_PAGE)).await.ok()
 	})
 	.await;
 	let mut out: Vec<Update> = loaded

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::gather::{Gathered, gather_page};
+use super::layout::{layout_of, layout_view};
 use crate::core::feed::{FeedItem, RawRecord};
 use crate::core::lexicon::{Page, ViewPrefs};
 use crate::core::page::{PageAssembleRequest, PageAssembly, PageEntry, SubjectTime, page_assemble};
@@ -52,6 +53,8 @@ pub struct LoadedPage {
 	/// The page record as read.
 	pub value: Value,
 	pub page: Page,
+	/// The layout shown (`list` | `timeline` | `qa` | `board`), see [`layout_of`].
+	pub layout: &'static str,
 	pub gathered: Gathered,
 	pub assembly: PageAssembly,
 	/// Subject key → what it shows.
@@ -146,17 +149,21 @@ fn link_view(subject: &Value, collector: &str) -> SubjectView {
 	}
 }
 
-/// Loads the page at `uri` for `viewer` (`None`: signed out). `latest`: only
+/// Loads the page at `uri` for `viewer` (`None`: signed out), laid out as
+/// `layout` (the viewer's choice; `None`: the page's). `latest`: only
 /// hydrate the most recently collected entries (Updates).
 pub async fn load_page(
 	uri: &str,
 	viewer: Option<&str>,
 	view: Option<ViewPrefs>,
+	layout: Option<&str>,
 	latest: Option<usize>,
 ) -> Result<LoadedPage, XrpcError> {
 	let gathered = gather_page(uri).await?;
 	let page: Page = serde_json::from_value(gathered.page.value.clone())
 		.map_err(|e| XrpcError::local("InvalidPage", format!("unusable page record: {e}")))?;
+	let layout = layout_of(&page, layout);
+	let view = layout_view(layout, view);
 	let now = now_ms();
 	let mut hidden: BTreeSet<String> = BTreeSet::new();
 	let mut times: HashMap<String, String> = HashMap::new();
@@ -362,6 +369,7 @@ pub async fn load_page(
 		cid: gathered.page.cid.clone(),
 		value: gathered.page.value.clone(),
 		page,
+		layout,
 		gathered,
 		assembly,
 		subjects,
