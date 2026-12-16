@@ -36,6 +36,89 @@ pub struct CardView {
 	pub link: Option<String>,
 	/// The app's name when the link goes to its own site, else the link's host.
 	pub link_label: Option<String>,
+	/// The author's self-labels (`porn`, `nudity`, `!warn`…): the body stays
+	/// covered until the viewer asks to see it.
+	pub labels: Vec<String>,
+	/// Labelled `!no-unauthenticated`: not shown to signed-out viewers.
+	pub signed_in_only: bool,
+}
+
+/// A record's self-label values, `!no-unauthenticated` included.
+fn label_values(value: &Value) -> impl Iterator<Item = &str> {
+	// Only that shape: a bare `labels` array is often an app's own tags.
+	value
+		.get("labels")
+		.and_then(|l| l.get("values"))
+		.and_then(Value::as_array)
+		.into_iter()
+		.flatten()
+		.filter_map(|l| l.get("val").and_then(Value::as_str))
+		.map(str::trim)
+}
+
+/// The author asked that signed-out viewers not see this record.
+pub fn is_signed_in_only(value: &Value) -> bool {
+	label_values(value).any(|v| v == "!no-unauthenticated")
+}
+
+/// Values of a record's self-labels (`labels.values[].val`, as in
+/// `com.atproto.label.defs#selfLabels`). `!no-unauthenticated` is about who
+/// may see the record, not a warning on its content: see [`is_signed_in_only`].
+pub fn self_labels(value: &Value) -> Vec<String> {
+	let mut out: Vec<String> = label_values(value)
+		.filter(|v| !v.is_empty() && *v != "!no-unauthenticated")
+		.map(str::to_string)
+		.collect();
+	out.dedup();
+	out
+}
+
+/// Content labels of a Bluesky post view (`post.labels`: the author's own
+/// and those of moderation services), with whether the author applied all of
+/// them. A label negated (`neg`) by the same source is dropped;
+/// `!no-unauthenticated` is left out, as in [`self_labels`].
+pub fn post_labels(post: &Value) -> (Vec<String>, bool) {
+	let author = post.get("author").and_then(|a| a.get("did")).and_then(Value::as_str);
+	let list = post.get("labels").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+	let field = |l: &Value, k: &str| l.get(k).and_then(Value::as_str).map(str::to_string);
+	let negated: Vec<(Option<String>, Option<String>)> = list
+		.iter()
+		.filter(|l| l.get("neg").and_then(Value::as_bool) == Some(true))
+		.map(|l| (field(l, "src"), field(l, "val")))
+		.collect();
+	let mut vals = Vec::new();
+	let mut by_author = true;
+	for l in list {
+		if l.get("neg").and_then(Value::as_bool) == Some(true) || negated.contains(&(field(l, "src"), field(l, "val"))) {
+			continue;
+		}
+		let Some(val) = field(l, "val").map(|v| v.trim().to_string()) else { continue };
+		if val.is_empty() || val == "!no-unauthenticated" {
+			continue;
+		}
+		by_author &= author.is_some() && field(l, "src").as_deref() == author;
+		if !vals.contains(&val) {
+			vals.push(val);
+		}
+	}
+	(vals, by_author)
+}
+
+/// The warning shown over a labelled card: the most serious kind, then the
+/// labels themselves (`"Adult content: porn, nudity"`).
+pub fn label_warning(labels: &[String]) -> String {
+	let has = |set: &[&str]| labels.iter().any(|l| set.contains(&l.to_ascii_lowercase().as_str()));
+	let kind = if has(&["porn", "sexual", "nudity", "nsfw"]) {
+		"Adult content"
+	} else if has(&["graphic-media", "gore"]) {
+		"Graphic media"
+	} else if has(&["!hide"]) {
+		"Hidden by the author"
+	} else {
+		"Content warning"
+	};
+	let shown: Vec<&str> = labels.iter().map(String::as_str).filter(|l| !l.starts_with('!')).collect();
+	if shown.is_empty() { kind.to_string() } else { format!("{kind}: {}", shown.join(", ")) }
 }
 
 /// Referenced records as read (`uri → Some(value)`; `None`: unreadable).
@@ -90,6 +173,8 @@ pub fn card_view(
 		time: item.sort_at.clone(),
 		app_id: app.map(|a| a.id.clone()),
 		app_name: app.map(|a| a.name.clone()),
+		labels: self_labels(v),
+		signed_in_only: is_signed_in_only(v),
 		..Default::default()
 	};
 	let image_of = |blob: Option<(Value, String)>| blob.and_then(|(b, repo)| blob_thumb_url(&repo, &b));
@@ -267,5 +352,40 @@ mod tests {
 		assert_eq!((c.title.as_deref(), c.text.as_deref()), (Some("N"), Some("D")));
 		assert_eq!(c.link.as_deref(), Some("https://e.com/a"));
 		assert_eq!(time_ago("2026-01-01T00:00:00.000Z", 1_767_225_600_000 + 7_200_000), "2h");
+	}
+
+	#[test]
+	fn self_labels_and_warning() {
+		let i = item(
+			"x.y.z",
+			json!({"name": "N", "labels": {"$type": "com.atproto.label.defs#selfLabels", "values": [
+				{"val": "!warn"}, {"val": "porn"}, {"val": "!no-unauthenticated"}
+			]}}),
+		);
+		let c = card_view(&i, None, None, &NoRefs, &HashMap::new());
+		assert_eq!(c.labels, vec!["!warn", "porn"]);
+		assert!(c.signed_in_only);
+		assert!(!card_view(&item("x.y.z", json!({"name": "N"})), None, None, &NoRefs, &HashMap::new()).signed_in_only);
+		assert_eq!(label_warning(&c.labels), "Adult content: porn");
+		assert_eq!(label_warning(&["graphic-media".into()]), "Graphic media: graphic-media");
+		assert_eq!(label_warning(&["!warn".into()]), "Content warning");
+		assert_eq!(label_warning(&["spoiler".into()]), "Content warning: spoiler");
+		assert!(self_labels(&json!({"labels": {"values": [{"val": "!no-unauthenticated"}]}})).is_empty());
+		assert!(self_labels(&json!({"name": "N"})).is_empty());
+		assert!(self_labels(&json!({"labels": ["work", "home"]})).is_empty());
+	}
+
+	#[test]
+	fn post_view_labels() {
+		let a = "did:plc:a";
+		let m = "did:plc:mod";
+		let post = |labels: Value| json!({"author": {"did": a}, "labels": labels});
+		let l = |src: &str, val: &str| json!({"src": src, "uri": "at://x", "val": val});
+		assert_eq!(post_labels(&post(json!([l(a, "porn"), l(a, "!no-unauthenticated")]))), (vec!["porn".to_string()], true));
+		assert_eq!(post_labels(&post(json!([l(a, "nudity"), l(m, "graphic-media")]))).1, false);
+		let mut neg = l(m, "porn");
+		neg["neg"] = json!(true);
+		assert_eq!(post_labels(&post(json!([l(m, "porn"), neg]))).0, Vec::<String>::new());
+		assert_eq!(post_labels(&json!({"author": {"did": a}})).0, Vec::<String>::new());
 	}
 }

@@ -5,7 +5,8 @@ use leptos::prelude::*;
 use serde_json::Value;
 
 use crate::feed::text::host_of;
-use crate::pages::feed::CardBody;
+use crate::feed::card::{label_warning, post_labels};
+use crate::pages::feed::{CardBody, LabelCover};
 use crate::pagekit::load::SubjectView;
 
 fn s<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
@@ -48,20 +49,20 @@ pub fn PostView(post: Value) -> impl IntoView {
 		})
 		.unwrap_or_default();
 	let external = embed.get("external").or_else(|| embed.get("media").and_then(|m| m.get("external"))).cloned();
-	view! {
-		<div class="flex flex-col gap-2">
-			<div class="flex items-center gap-2 text-sm">
-				{avatar.map(|a| view! { <img class="w-5 h-5 rounded-full" src=a loading="lazy" /> })}
-				<span class="font-semibold">{name}</span>
-				<span class="opacity-60">{handle}</span>
-			</div>
-			<p class="whitespace-pre-line break-words">{text}</p>
+	// A labelled post (`porn`, `!warn`…) stays behind a cover until clicked;
+	// its images aren't fetched until then.
+	let (labels, by_author) = post_labels(&post);
+	let warning = (!labels.is_empty()).then(|| label_warning(&labels));
+	let revealed = RwSignal::new(warning.is_none());
+	let content = move || {
+		view! {
+			<p class="whitespace-pre-line break-words">{text.clone()}</p>
 			{(!images.is_empty()).then(|| view! {
 				<div class="grid grid-cols-2 gap-1">
-					{images.into_iter().map(|(src, alt)| view! { <img class="rounded w-full object-cover max-h-60" src=src alt=alt loading="lazy" /> }).collect_view()}
+					{images.iter().cloned().map(|(src, alt)| view! { <img class="rounded w-full object-cover max-h-60" src=src alt=alt loading="lazy" /> }).collect_view()}
 				</div>
 			})}
-			{external.map(|e| {
+			{external.clone().map(|e| {
 				let uri = s(&e, &["uri"]).unwrap_or_default().to_string();
 				view! {
 					<LinkView
@@ -73,6 +74,17 @@ pub fn PostView(post: Value) -> impl IntoView {
 					/>
 				}
 			})}
+		}
+	};
+	let cover = move || view! { <LabelCover warning=warning.clone().unwrap_or_default() by_author=by_author revealed=revealed /> };
+	view! {
+		<div class="flex flex-col gap-2">
+			<div class="flex items-center gap-2 text-sm">
+				{avatar.map(|a| view! { <img class="w-5 h-5 rounded-full" src=a loading="lazy" /> })}
+				<span class="font-semibold">{name}</span>
+				<span class="opacity-60">{handle}</span>
+			</div>
+			<Show when=move || revealed.get() fallback=cover>{content.clone()}</Show>
 			{url.map(|u| view! { <a class="link link-primary text-sm" href=u target="_blank" rel="noopener noreferrer">"Open on Bluesky"</a> })}
 		</div>
 	}

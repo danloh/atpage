@@ -15,7 +15,7 @@ use crate::feed::directory::Directory;
 use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
 use crate::feed::prefs;
 use crate::pages::feed::{AppChips, Card};
-use crate::resources::auth::ProfileRes;
+use crate::resources::auth::{AuthData, ProfileRes, session};
 
 /// The account's app directory and the apps it shows.
 async fn directory_of(did: &str) -> (Directory, Vec<String>) {
@@ -38,6 +38,12 @@ pub fn PublicFeed(
 	only: Option<String>,
 ) -> impl IntoView {
 	let did = profile.did.clone();
+	// `!no-unauthenticated`: the account (all of its Feed) or a record asked
+	// not to be shown to signed-out viewers.
+	let account_hidden = profile.no_unauthenticated();
+	let auth = session();
+	let signed_out = move || auth.with(AuthData::is_null);
+	let hidden = move || account_hidden && signed_out();
 	let dir = RwSignal::new(None::<Directory>);
 	let enabled = RwSignal::new(Vec::<String>::new());
 	let filter = RwSignal::new(only.into_iter().filter(|f| !f.trim().is_empty()).collect::<BTreeSet<String>>());
@@ -115,7 +121,7 @@ pub fn PublicFeed(
 	});
 	Effect::new(move |_| {
 		shown.track();
-		if dir.with(Option::is_some) {
+		if !hidden() && dir.with(Option::is_some) {
 			load(true);
 		}
 	});
@@ -130,26 +136,33 @@ pub fn PublicFeed(
 		list.into_iter().filter_map(|id| d.get_app(&id).map(|a| (id.clone(), a.name.clone()))).collect()
 	});
 
+	let visible = move || {
+		let out = signed_out();
+		cards.get().into_iter().filter(|c| !(out && c.signed_in_only)).collect::<Vec<_>>()
+	};
+	let notice = || view! { <p class="text-sm opacity-70 text-center py-2">"This account's Feed is shown only to signed-in users."</p> };
 	view! {
-		<div class="w-full flex flex-col gap-2 at-box at-feed">
-			<Show when=move || chip_apps.with(|a| !a.is_empty())>
-				<AppChips apps=chip_apps filter=filter />
-			</Show>
-			{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
-			<For each=move || cards.get() key=|c| c.uri.clone() let:c>
-				<Card c=c profiles=profiles filter=filter />
-			</For>
-			<div class="flex flex-col items-center gap-1 py-2 text-sm opacity-70">
-				<Show when=move || loading.get()>
-					<span class="loading loading-dots"></span>
+		<Show when=move || !hidden() fallback=notice>
+			<div class="w-full flex flex-col gap-2 at-box at-feed">
+				<Show when=move || chip_apps.with(|a| !a.is_empty())>
+					<AppChips apps=chip_apps filter=filter />
 				</Show>
-				<Show when=move || !loading.get() && !done.get()>
-					<button class="btn btn-sm" on:click=move |_| load(false)>"Load more"</button>
-				</Show>
-				<Show when=move || !loading.get() && done.get() && cards.with(Vec::is_empty)>
-					<span>"Nothing here yet."</span>
-				</Show>
+				{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
+				<For each=visible key=|c| c.uri.clone() let:c>
+					<Card c=c profiles=profiles filter=filter />
+				</For>
+				<div class="flex flex-col items-center gap-1 py-2 text-sm opacity-70">
+					<Show when=move || loading.get()>
+						<span class="loading loading-dots"></span>
+					</Show>
+					<Show when=move || !loading.get() && !done.get()>
+						<button class="btn btn-sm" on:click=move |_| load(false)>"Load more"</button>
+					</Show>
+					<Show when=move || !loading.get() && done.get() && visible().is_empty()>
+						<span>"Nothing here yet."</span>
+					</Show>
+				</div>
 			</div>
-		</div>
+		</Show>
 	}
 }

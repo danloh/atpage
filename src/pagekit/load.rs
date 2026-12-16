@@ -1,7 +1,7 @@
 //! Loads a page for one viewer (without moderation labels): gather → assemble (core) → hydrate what the
 //! page shows → assemble again with what this viewer must not see (deleted
-//! subjects; for signed-out viewers, accounts that asked not to be shown to
-//! them). Hiding an entry can let a duplicate take its place, so this repeats
+//! subjects; for signed-out viewers, accounts, posts and records labelled
+//! `!no-unauthenticated`). Hiding an entry can let a duplicate take its place, so this repeats
 //! until nothing new appears (a few rounds at most).
 
 use std::collections::{BTreeSet, HashMap};
@@ -229,10 +229,19 @@ pub async fn load_page(
 		for u in &post_uris {
 			match got.get(u) {
 				Some(p) => {
+					// The author's account, or the post itself, asked not to be
+					// shown to signed-out viewers.
+					let signed_in_only = |labels: Option<&Value>| {
+						labels.and_then(Value::as_array).is_some_and(|l| {
+							l.iter().any(|x| {
+								x.get("val").and_then(Value::as_str) == Some("!no-unauthenticated")
+									&& x.get("neg").and_then(Value::as_bool) != Some(true)
+							})
+						})
+					};
 					let author_hidden = signed_out
-						&& p.get("author").and_then(|a| a.get("labels")).and_then(Value::as_array).is_some_and(|l| {
-							l.iter().any(|x| x.get("val").and_then(Value::as_str) == Some("!no-unauthenticated"))
-						});
+						&& (signed_in_only(p.get("author").and_then(|a| a.get("labels")))
+							|| signed_in_only(p.get("labels")));
 					if author_hidden {
 						hidden.insert(u.clone());
 						continue;
@@ -259,12 +268,16 @@ pub async fn load_page(
 		for u in &record_uris {
 			match records.get(u).cloned().flatten() {
 				Some(v) => {
-					if let Some(t) = v.get("createdAt").and_then(Value::as_str) {
-						times.insert(u.clone(), t.to_string());
-					}
 					let cid = cids.get(u).cloned().unwrap_or_default();
+					let created = v.get("createdAt").and_then(Value::as_str).map(str::to_string);
 					match record_card(u, &cid, v).await {
+						Some(c) if signed_out && c.signed_in_only => {
+							hidden.insert(u.clone());
+						}
 						Some(c) => {
+							if let Some(t) = created {
+								times.insert(u.clone(), t);
+							}
 							subjects.insert(u.clone(), SubjectView::Record(c));
 						}
 						None => {

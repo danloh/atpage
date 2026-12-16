@@ -12,7 +12,7 @@ use leptos_meta::Title;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
 
-use crate::feed::card::{CardView, time_ago};
+use crate::feed::card::{CardView, label_warning, time_ago};
 use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
 use crate::feed::live::{self, LiveCount};
 use crate::feed::{self as feedmod};
@@ -510,10 +510,6 @@ pub fn CardBody(
 	/// "Add to page", on the link's line.
 	#[prop(default = None)] add: Option<Callback<CardView>>,
 ) -> impl IntoView {
-	let image = c.image.clone().map(|src| {
-		view! { <img class="rounded block mx-auto max-w-full h-auto max-h-[70vh] object-contain at-image" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
-	});
-	let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
 	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
 		view! {
 			<a class="min-w-0 truncate link link-primary text-sm at-title-link" href=href.clone() title=href target="_blank" rel="noopener noreferrer">{label}</a>
@@ -524,11 +520,50 @@ pub fn CardBody(
 		view! { <button class="btn btn-xs btn-ghost shrink-0 ml-auto" on:click=move |_| f.run(c.clone())>"Add to page"</button> }
 	});
 	let footer = (link.is_some() || add.is_some()).then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}</div> });
+	// A labelled record (`porn`, `!warn`…) stays behind a cover until the
+	// viewer clicks it; its image isn't fetched until then.
+	let warning = (!c.labels.is_empty()).then(|| label_warning(&c.labels));
+	let revealed = RwSignal::new(warning.is_none());
+	let content = move || {
+		let image = c.image.clone().map(|src| {
+			view! { <img class="rounded block mx-auto max-w-full h-auto max-h-[70vh] object-contain at-image" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
+		});
+		let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
+		view! {
+			{c.title.clone().map(|t| view! { <h3 class="font-bold at-title">{t}</h3> })}
+			{meta}
+			{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line at-ctn">{t}</p> })}
+			{image}
+		}
+	};
+	let cover = move || {
+		view! { <LabelCover warning=warning.clone().unwrap_or_default() by_author=true revealed=revealed /> }
+	};
 	view! {
-		{c.title.clone().map(|t| view! { <h3 class="font-bold at-title">{t}</h3> })}
-		{meta}
-		{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line at-ctn">{t}</p> })}
-		{image}
+		<Show when=move || revealed.get() fallback=cover>{content.clone()}</Show>
 		{footer}
+	}
+}
+
+/// What stands in for labelled content (`porn`, `!warn`…) until the viewer
+/// clicks it, which sets `revealed`.
+#[component]
+pub fn LabelCover(
+	/// From [`label_warning`].
+	warning: String,
+	/// Whether only the author applied the labels.
+	by_author: bool,
+	revealed: RwSignal<bool>,
+) -> impl IntoView {
+	let note = if by_author { "Labelled by the author · click to show" } else { "Labelled · click to show" };
+	view! {
+		<button
+			class="w-full rounded bg-base-200 px-3 py-6 flex flex-col items-center gap-1 text-sm hover:bg-base-300 at-cover"
+			title="Show the content"
+			on:click=move |_| revealed.set(true)
+		>
+			<span class="font-semibold">{warning}</span>
+			<span class="opacity-60">{note}</span>
+		</button>
 	}
 }
