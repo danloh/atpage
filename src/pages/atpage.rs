@@ -1,4 +1,3 @@
-use itertools::Itertools;
 use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::hooks::{use_params_map, use_query_map};
@@ -11,7 +10,7 @@ use crate::helper::md::md2html;
 use crate::helper::utils::get_ico;
 use crate::pages::home::DEFAULT_STYLE;
 use crate::pages::public_feed::PublicFeed;
-use crate::resources::atpage::{fetch_atpage, links_to_map, LinkEntry};
+use crate::resources::atpage::{fetch_atpage, group_links, LinkEntry, LinkGroups};
 use crate::resources::auth::{get_profile, ProfileRes};
 
 /// endpoint `/:handle`
@@ -88,28 +87,32 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 											inner_html={md2html(&res.description.unwrap_or_default()).html}
 										/>
 										<div class="w-full flex flex-col items-center justify-center gap-2 at-links">
-											{links_to_map(res.links)
-												.into_iter()
-												.sorted_by(|a, b| Ord::cmp(&a.0, &b.0))
-												.map(|(category, links)| {
-													let is_category = !category.trim().is_empty();
-												  view! {
-														<div class="w-full flex flex-wrap items-center justify-center gap-2">
-															<Show when=move || { is_category }>
-																<span class=format!("at-cat at-cat-{}", category.replace(" ", ""))>
-																  {category.clone()}
-																</span>
-															</Show>
-															{links
-																.into_iter()
-																.sorted_by(|a, b| Ord::cmp(&a.style, &b.style))
-																.map(|link| view! { <LinkCard link /> })
-																.collect_view()
-															}
+											{
+												let LinkGroups { icons, cards } = group_links(res.links);
+												view! {
+													{(!icons.is_empty()).then(|| view! {
+														<div class="w-full flex flex-wrap items-center justify-center gap-2 at-links-icons">
+															{icons.into_iter().map(|link| view! { <LinkCard link /> }).collect_view()}
 														</div>
+													})}
+													{cards
+														.into_iter()
+														.map(|(category, links)| {
+															let is_category = !category.is_empty();
+															view! {
+																<div class="w-full flex flex-wrap items-center justify-center gap-2 at-links-cards">
+																	<Show when=move || { is_category }>
+																		<span class=format!("at-cat at-cat-{}", category.replace(" ", ""))>
+																			{category.clone()}
+																		</span>
+																	</Show>
+																	{links.into_iter().map(|link| view! { <LinkCard link /> }).collect_view()}
+																</div>
+															}
+														})
+														.collect_view()
 													}
-												})
-						            .collect_view()
+												}
 											}
 										</div>
 

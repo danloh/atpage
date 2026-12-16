@@ -5,7 +5,7 @@ use leptos_meta::Title;
 use leptos_use_textarea_autosize::{use_textarea_autosize, UseTextareaAutosizeReturn};
 
 use crate::helper::utils::go_to;
-use crate::resources::atpage::{fetch_atpage, put_atpage_record, AtPageValue, LinkEntry};
+use crate::resources::atpage::{fetch_atpage, put_atpage_record, sorted_links, AtPageValue, LinkEntry};
 use crate::resources::auth::{get_profile, use_auth};
 
 /// endpoint `/`
@@ -162,8 +162,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 	let style_ref = NodeRef::<Textarea>::new();
 	let script_ref = NodeRef::<Textarea>::new();
 
-	let links: RwSignal<Vec<LinkEntry>> = RwSignal::new(val.links);
-	let services: RwSignal<Vec<String>> = RwSignal::new(val.services);
+	let links: RwSignal<Vec<LinkEntry>> = RwSignal::new(sorted_links(val.links));
 	let disable_btn = RwSignal::new(false);
 	let show_add = RwSignal::new(false);
 	let link_form: RwSignal<LinkEntry> = RwSignal::new(LinkEntry::default());
@@ -222,14 +221,17 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 				<LinkForm links link=link_form.get() show=show_add />
 			</Show>
 			<div class="flex flex-col items-center justify-center gap-2 w-full">
-				{move || links
-					.get()
-					.iter()
-					.map(|link| {
-						view! { <LinkBox links link=link.clone() link_form show_add /> }
-					})
-					.collect_view()
-				}
+				{move || {
+					let lnks = links.get();
+					let n = lnks.len();
+					lnks
+						.into_iter()
+						.enumerate()
+						.map(|(i, link)| {
+							view! { <LinkBox links link idx=i count=n link_form show_add /> }
+						})
+						.collect_view()
+				}}
 			</div>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 			  <b class="text-start">"Customize styles of my atpage(Optional)"</b>
@@ -287,9 +289,15 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 					event.prevent_default();
 					spawn_local(async move {
 						disable_btn.set(true);
+						// the list order is the display order
+						let ordered = links
+							.get()
+							.into_iter()
+							.enumerate()
+							.map(|(i, l)| LinkEntry { order: i as i32, ..l })
+							.collect();
 						let new_data = AtPageValue {
-							services: services.get(),
-							links: links.get(),
+							links: ordered,
 							title: title_ref.get().map(|t| t.value()),
 							description: desc_ref.get().map(|d| d.value()),
 							style: style_ref.get().map(|s| s.value()),
@@ -329,6 +337,9 @@ pub fn LinkForm(
 
 	let disable_btn = RwSignal::new(false);
 	let more_option = RwSignal::new(false);
+	// set when editing an existing link: its url (which may change) and createdAt
+	let orig_url = link.url.clone();
+	let orig_created = link.createdAt;
 
 	view! {
 		<div class="card w-full h-full mb-4">
@@ -415,6 +426,7 @@ pub fn LinkForm(
 					disabled={disable_btn}
 					on:click=move |event| {
 						event.prevent_default();
+						let orig_url = orig_url.clone();
 						spawn_local(async move {
 							disable_btn.set(true);
 							links.update(|lnks| {
@@ -426,10 +438,31 @@ pub fn LinkForm(
 									category: category_ref.get().map(|d| d.value()),
 									style: style_ref.get().map(|s| s.value()),
 									icon: icon_ref.get().map(|s| s.value()),
+									createdAt: if orig_created > 0 {
+										orig_created
+									} else {
+										(js_sys::Date::now() / 1000.0) as i64
+									},
 									..Default::default()
 								};
-								lnks.retain(|l| l.url != url);
-								lnks.push(new_link);
+								// an edited link keeps its place, a new one goes last;
+								// any other link with the same url is dropped
+								let key = if orig_url.is_empty() { url.clone() } else { orig_url.clone() };
+								match lnks.iter().position(|l| l.url == key) {
+									Some(i) => {
+										lnks[i] = new_link;
+										let mut k = 0;
+										lnks.retain(|l| {
+											let keep = k == i || l.url != url;
+											k += 1;
+											keep
+										});
+									}
+									None => {
+										lnks.retain(|l| l.url != url);
+										lnks.push(new_link);
+									}
+								}
 							});
 							disable_btn.set(false);
 							show.set(false);
@@ -447,11 +480,21 @@ pub fn LinkForm(
 pub fn LinkBox(
 	links: RwSignal<Vec<LinkEntry>>,
 	link: LinkEntry,
+	/// position in the list, and the list's length
+	idx: usize,
+	count: usize,
 	link_form: RwSignal<LinkEntry>,
 	show_add: RwSignal<bool>,
 ) -> impl IntoView {
 	let url = link.url.clone();
 	let link0 = link.clone();
+	let shift = move |by: isize| {
+		let j = idx as isize + by;
+		if j < 0 || j as usize >= count {
+			return;
+		}
+		links.update(|lnks| lnks.swap(idx, j as usize));
+	};
 	view! {
 		<div class="w-full flex flex-col items-center justify-center p-2 bg-base-300 rounded">
 			<div class="w-full flex flex-wrap items-center justify-between gap-2">
@@ -488,6 +531,10 @@ pub fn LinkBox(
 				>
 					"X"
 				</button>
+				<div class="flex flex-col">
+					<button class="btn btn-xs btn-ghost" title="Move up" disabled=idx == 0 on:click=move |_| shift(-1)>"▲"</button>
+					<button class="btn btn-xs btn-ghost" title="Move down" disabled=idx + 1 == count on:click=move |_| shift(1)>"▼"</button>
+				</div>
 			</div>
 			<div class="w-full flex flex-wrap gap-2 text-xs opacity-75">
 			  <span class="text-primary">{link.category}</span><span>{link.description}</span>

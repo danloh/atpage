@@ -7,7 +7,7 @@
       "key": "literal:self",
       "record": {
         "type": "object",
-        "required": ["links", "services"],
+        "required": ["links"],
         "properties": {
           "title": {
             "type": "string",
@@ -23,15 +23,7 @@
           },
           "script": {
             "type": "string",
-            "description": "Injected JaveScript of the atpage"
-          },
-          "services": {
-            "type": "array",
-            "description": "list of atproto services to display",
-            "items": {
-              "type": "string",
-              "description": "name of the atproto service"
-            }
+            "description": "Injected JavaScript of the atpage"
           },
           "links": {
             "type": "array",
@@ -40,14 +32,6 @@
               "type": "ref",
               "ref": "#link"
             }
-          },
-          "follows": {
-            "type": "array",
-            "description": "list of follows to display (TODO)",
-            "items": {
-              "type": "ref",
-              "ref": "#follow"
-            }
           }
         }
       }
@@ -55,7 +39,7 @@
     "link": {
       "type": "object",
       "description": "Represents a single link",
-      "required": ["url", "name"],
+      "required": ["url", "name", "order", "createdAt"],
       "properties": {
         "url": {
           "type": "string"
@@ -82,21 +66,7 @@
         },
         "createdAt": {
           "type": "integer",
-          "format": "timestamp(sec)"
-        }
-      }
-    },
-    "follow": {
-      "type": "object",
-      "description": "Represents a single follow",
-      "required": ["did", "createdAt"],
-      "properties": {
-        "did": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "integer",
-          "format": "timestamp(sec)"
+          "description": "creation time, in Unix seconds"
         }
       }
     }
