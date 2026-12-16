@@ -68,7 +68,7 @@ pub fn md2html(input: &str) -> HTMLOutput {
 				if let Some(heading) = current_heading.take() {
 					let tag = format!("h{}", heading.level as i32);
 					let markup = &heading.markup;
-					let anchor = heading.frag.unwrap_or_else(|| slug::slugify(&heading.plain_text));
+					let anchor = heading.frag.unwrap_or_else(|| anchor_slug(&heading.plain_text));
 					let class = format!("anchor {}", heading.class.join(" "));
 					let mut style = String::new();
 					for attr in heading.attrs {
@@ -145,4 +145,23 @@ struct Heading {
 	attrs: Vec<(String, Option<String>)>,
 	markup: String,
 	plain_text: String,
+}
+
+/// A heading anchor: lowercase, alphanumerics kept (any script, so CJK
+/// headings stay readable), every other run collapsed to one `-`.
+fn anchor_slug(text: &str) -> String {
+	let mut out = String::new();
+	let mut dash = false;
+	for c in text.chars().flat_map(char::to_lowercase) {
+		if c.is_alphanumeric() {
+			if dash && !out.is_empty() {
+				out.push('-');
+			}
+			dash = false;
+			out.push(c);
+		} else {
+			dash = true;
+		}
+	}
+	out
 }
