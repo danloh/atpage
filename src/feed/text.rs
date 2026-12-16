@@ -80,7 +80,10 @@ fn strip_list_marker(line: &str) -> &str {
 
 fn is_rule(line: &str) -> bool {
 	let t: String = line.chars().filter(|c| !c.is_whitespace()).collect();
-	t.len() >= 3 && (t.chars().all(|c| c == '-') || t.chars().all(|c| c == '*') || t.chars().all(|c| c == '_'))
+	t.len() >= 3
+		&& (t.chars().all(|c| c == '-')
+			|| t.chars().all(|c| c == '*')
+			|| t.chars().all(|c| c == '_'))
 }
 
 /// Inline Markdown removed: images dropped, links to their text, tags
@@ -133,8 +136,10 @@ pub fn markdown_to_plain(md: &str) -> String {
 		Some((i, _)) => &md[..i],
 		None => md,
 	};
-	let has_body =
-		capped.lines().filter(|l| !is_heading(l)).any(|l| l.chars().any(|c| !c.is_whitespace() && c != '#'));
+	let has_body = capped
+		.lines()
+		.filter(|l| !is_heading(l))
+		.any(|l| l.chars().any(|c| !c.is_whitespace() && c != '#'));
 	let mut out: Vec<String> = Vec::new();
 	for line in capped.lines() {
 		if line.trim_start().starts_with("```") {
@@ -163,7 +168,11 @@ fn leaflet_pages(value: &Value) -> &[Value] {
 	if let Some(p) = value.get("pages").and_then(Value::as_array) {
 		return p;
 	}
-	value.get("content").and_then(|c| c.get("pages")).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+	value
+		.get("content")
+		.and_then(|c| c.get("pages"))
+		.and_then(Value::as_array)
+		.map_or(&[], Vec::as_slice)
 }
 
 /// Text of a Leaflet document: the plaintext of its page blocks in order.
@@ -197,7 +206,10 @@ pub fn leaflet_text(value: &Value) -> String {
 			}
 			let Some(block) = b.get("block").filter(|x| x.is_object()) else { continue };
 			match text_of(block.get("plaintext")) {
-				Some(t) if block.get("$type").and_then(Value::as_str) == Some("pub.leaflet.blocks.header") => {
+				Some(t)
+					if block.get("$type").and_then(Value::as_str)
+						== Some("pub.leaflet.blocks.header") =>
+				{
 					if header_len < LEAFLET_MAX_TEXT {
 						header_len += t.len();
 						headers.push(t);
@@ -237,7 +249,9 @@ pub fn leaflet_image(value: &Value) -> Option<Value> {
 
 fn is_cid(s: &str) -> bool {
 	let b = s.as_bytes();
-	b.len() >= 9 && b[0] == b'b' && b[1..].iter().all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(c))
+	b.len() >= 9
+		&& b[0] == b'b'
+		&& b[1..].iter().all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(c))
 }
 
 /// CID of an image blob ref (`{ref: {$link}}` or the legacy `{cid}`).
@@ -263,7 +277,8 @@ pub fn is_url_safe_did(did: &str) -> bool {
 /// Thumbnail URL of an image blob in `did`'s repo via Bluesky's image CDN.
 pub fn blob_thumb_url(did: &str, blob: &Value) -> Option<String> {
 	let cid = blob_cid(blob)?;
-	is_url_safe_did(did).then(|| format!("https://cdn.bsky.app/img/feed_thumbnail/plain/{did}/{cid}@jpeg"))
+	is_url_safe_did(did)
+		.then(|| format!("https://cdn.bsky.app/img/feed_thumbnail/plain/{did}/{cid}@jpeg"))
 }
 
 /// Host (with non-default port) of an http(s) URL, for showing where a link goes.
@@ -272,7 +287,8 @@ pub fn host_of(url: &str) -> Option<String> {
 		return None;
 	}
 	let u = url::Url::parse(url).ok()?;
-	if !matches!(u.scheme(), "https" | "http") || !u.username().is_empty() || u.password().is_some() {
+	if !matches!(u.scheme(), "https" | "http") || !u.username().is_empty() || u.password().is_some()
+	{
 		return None;
 	}
 	let host = u.host_str()?;
@@ -299,8 +315,18 @@ pub struct GuessedCard {
 
 const TITLE_KEYS: [&str; 4] = ["title", "name", "subject", "displayName"];
 const TEXT_KEYS: [&str; 6] = ["text", "description", "summary", "content", "body", "textContent"];
-const IMAGE_KEYS: [&str; 10] =
-	["image", "images", "thumb", "thumbnail", "cover", "coverImage", "banner", "media", "embed", "avatar"];
+const IMAGE_KEYS: [&str; 10] = [
+	"image",
+	"images",
+	"thumb",
+	"thumbnail",
+	"cover",
+	"coverImage",
+	"banner",
+	"media",
+	"embed",
+	"avatar",
+];
 
 fn find_image(v: &Value, depth: usize) -> Option<Value> {
 	if depth > 3 {
@@ -325,7 +351,8 @@ pub fn guess_card(value: &Value) -> GuessedCard {
 		return GuessedCard::default();
 	}
 	let title = TITLE_KEYS.iter().find_map(|k| text_of(value.get(*k)));
-	let text = TEXT_KEYS.iter().filter_map(|k| text_of(value.get(*k))).find(|t| Some(t) != title.as_ref());
+	let text =
+		TEXT_KEYS.iter().filter_map(|k| text_of(value.get(*k))).find(|t| Some(t) != title.as_ref());
 	let url = ["url", "uri", "link", "href"].iter().find_map(|k| safe_http_url(value.get(*k)));
 	GuessedCard { title, text, image: find_image(value, 0), url }
 }
@@ -373,7 +400,8 @@ pub fn semble_card_url(value: &Value) -> Option<String> {
 /// Link of a NeoDB mark or review: `fediverseUri`, else `subject.uri`; https only.
 pub fn neodb_url(value: &Value) -> Option<String> {
 	let https = |v: Option<&Value>| safe_http_url(v).filter(|u| u.starts_with("https://"));
-	https(value.get("fediverseUri")).or_else(|| https(value.get("subject").and_then(|s| s.get("uri"))))
+	https(value.get("fediverseUri"))
+		.or_else(|| https(value.get("subject").and_then(|s| s.get("uri"))))
 }
 
 /// Work title, category, status, rating (value, max).
@@ -437,7 +465,9 @@ mod tests {
 		assert_eq!(blob_cid(&b).as_deref(), Some("bafkreiabcdefghij"));
 		assert_eq!(
 			blob_thumb_url("did:plc:abc", &b).as_deref(),
-			Some("https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/bafkreiabcdefghij@jpeg")
+			Some(
+				"https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/bafkreiabcdefghij@jpeg"
+			)
 		);
 		let video = json!({"ref": {"$link": "bafkreiabcdefghij"}, "mimeType": "video/mp4"});
 		assert_eq!(blob_cid(&video), None);
@@ -452,7 +482,10 @@ mod tests {
 			standard_doc_url(Some(&json!("https://blog.example")), Some(&json!("/p/1"))).as_deref(),
 			Some("https://blog.example/p/1")
 		);
-		assert_eq!(standard_doc_url(Some(&json!("https://blog.example")), Some(&json!("/a b"))), None);
+		assert_eq!(
+			standard_doc_url(Some(&json!("https://blog.example")), Some(&json!("/a b"))),
+			None
+		);
 	}
 
 	#[test]

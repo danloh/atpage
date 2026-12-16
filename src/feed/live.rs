@@ -18,7 +18,13 @@ use crate::xrpc::jetstream::{LiveEvent, LiveOptions, LiveStream, MAX_WANTED_DIDS
 use crate::xrpc::now_ms;
 
 /// Whether core would show `record` as a Feed item right now.
-pub fn would_show(spec: &CollectionSpec, did: &str, rkey: &str, cid: &str, record: &serde_json::Value) -> bool {
+pub fn would_show(
+	spec: &CollectionSpec,
+	did: &str,
+	rkey: &str,
+	cid: &str,
+	record: &serde_json::Value,
+) -> bool {
 	if !accepts_record(spec, record, None) {
 		return false;
 	}
@@ -67,16 +73,26 @@ impl LiveCount {
 }
 
 /// Starts counting. `follows` is the viewer's follow list (unused for Mine).
-pub fn start(viewer: &str, scope: Scope, follows: &[String], specs: &[CollectionSpec]) -> LiveCount {
+pub fn start(
+	viewer: &str,
+	scope: Scope,
+	follows: &[String],
+	specs: &[CollectionSpec],
+) -> LiveCount {
 	let (count, set_count) = signal(0usize);
 	let mut dids: BTreeSet<String> = BTreeSet::from([viewer.to_string()]);
 	if scope == Scope::Following {
 		dids.extend(follows.iter().cloned());
 	}
-	let specs: BTreeMap<String, CollectionSpec> = specs.iter().map(|s| (s.nsid.clone(), s.clone())).collect();
+	let specs: BTreeMap<String, CollectionSpec> =
+		specs.iter().map(|s| (s.nsid.clone(), s.clone())).collect();
 	let options = LiveOptions {
 		wanted_collections: specs.keys().cloned().collect(),
-		wanted_dids: if dids.len() <= MAX_WANTED_DIDS { dids.iter().cloned().collect() } else { Vec::new() },
+		wanted_dids: if dids.len() <= MAX_WANTED_DIDS {
+			dids.iter().cloned().collect()
+		} else {
+			Vec::new()
+		},
 	};
 	let filter = Rc::new(RefCell::new(Filter {
 		since_us: now_ms() * 1000,
@@ -93,7 +109,9 @@ pub fn start(viewer: &str, scope: Scope, follows: &[String], specs: &[Collection
 		if f.dids.as_ref().is_some_and(|d| !d.contains(&c.did)) {
 			return;
 		}
-		let (Some(spec), Some(record)) = (f.specs.get(&c.collection), c.record.as_ref()) else { return };
+		let (Some(spec), Some(record)) = (f.specs.get(&c.collection), c.record.as_ref()) else {
+			return;
+		};
 		if !would_show(spec, &c.did, &c.rkey, c.cid.as_deref().unwrap_or(""), record) {
 			return;
 		}

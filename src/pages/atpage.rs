@@ -2,16 +2,15 @@ use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::hooks::{use_params_map, use_query_map};
 use phosphor_leptos::{
-	BUTTERFLY, COPY, FACEBOOK_LOGO, Icon, LINKEDIN_LOGO, SHARE_NETWORK,
-	THREADS_LOGO, TWITTER_LOGO
+	BUTTERFLY, COPY, FACEBOOK_LOGO, Icon, LINKEDIN_LOGO, SHARE_NETWORK, THREADS_LOGO, TWITTER_LOGO,
 };
 
 use crate::helper::md::md2html;
 use crate::helper::utils::get_ico;
 use crate::pages::home::DEFAULT_STYLE;
 use crate::pages::public_feed::PublicFeed;
-use crate::resources::atpage::{fetch_atpage, group_links, LinkEntry, LinkGroups};
-use crate::resources::auth::{get_profile, ProfileRes};
+use crate::resources::atpage::{LinkEntry, LinkGroups, fetch_atpage, group_links};
+use crate::resources::auth::{ProfileRes, get_profile};
 
 /// endpoint `/:handle`
 #[component]
@@ -158,20 +157,17 @@ pub fn LinkCard(link: LinkEntry) -> impl IntoView {
 
 	let (link_style, styled) = match link.style {
 		Some(s) if !s.trim().is_empty() => (s, true),
-		_ => (String::new(), false)
+		_ => (String::new(), false),
 	};
 	let link_icon = match link.icon {
 		Some(ico) if !ico.trim().is_empty() => ico,
-		_ => get_ico(&url)
+		_ => get_ico(&url),
 	};
 	// no space allowed in class name
 	let cname = name.replace(" ", "");
-	let link_card_class =
-		format!("w-full flex gap-2 at-link-card at-link-card-{cname}");
-	let link_class =
-		format!("w-full flex gap-2 link link-hover at-link at-link-{cname}");
-	let img_class =
-		format!("h-6 w-6 hover:scale-[108%] at-ico at-ico-{}", cname);
+	let link_card_class = format!("w-full flex gap-2 at-link-card at-link-card-{cname}");
+	let link_class = format!("w-full flex gap-2 link link-hover at-link at-link-{cname}");
+	let img_class = format!("h-6 w-6 hover:scale-[108%] at-ico at-ico-{}", cname);
 
 	if styled {
 		view! {
@@ -268,7 +264,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 					  <button
 						  class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
 							style="color: #AE2983;"
-	            on:click=move |_| {
+				on:click=move |_| {
 								let clipboard = window().navigator().clipboard();
 								let _ = clipboard.write_text(&txt.get());
 							}

@@ -44,9 +44,16 @@ pub struct LiveOptions {
 pub enum LiveEvent {
 	Commit(Commit),
 	/// Identity and account events (they only move the cursor).
-	Other { time_us: i64 },
-	Connected { endpoint: String },
-	Disconnected { reason: String, retry_in_ms: u32 },
+	Other {
+		time_us: i64,
+	},
+	Connected {
+		endpoint: String,
+	},
+	Disconnected {
+		reason: String,
+		retry_in_ms: u32,
+	},
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -170,10 +177,13 @@ impl LiveStream {
 		emit: impl Fn(LiveEvent) + 'static,
 	) -> Self {
 		let channel = channel.filter(|c| is_channel_name(c)).map(str::to_string);
-		let cursor = channel.as_ref().and_then(|c| LocalStorage::get::<i64>(cursor_key(c)).ok()).filter(|c| {
-			let age_ms = now_ms() - c / 1000;
-			(0..max_replay_ms).contains(&age_ms)
-		});
+		let cursor = channel
+			.as_ref()
+			.and_then(|c| LocalStorage::get::<i64>(cursor_key(c)).ok())
+			.filter(|c| {
+				let age_ms = now_ms() - c / 1000;
+				(0..max_replay_ms).contains(&age_ms)
+			});
 		let s = LiveStream {
 			inner: Rc::new(RefCell::new(Inner {
 				channel,
@@ -375,7 +385,10 @@ mod tests {
 
 	#[test]
 	fn urls_and_hello() {
-		let o = LiveOptions { wanted_collections: vec!["a.b.c".into()], wanted_dids: vec!["did:plc:x".into()] };
+		let o = LiveOptions {
+			wanted_collections: vec!["a.b.c".into()],
+			wanted_dids: vec!["did:plc:x".into()],
+		};
 		assert_eq!(
 			subscribe_url("wss://h/subscribe", &o, Some(5)),
 			"wss://h/subscribe?wantedCollections=a.b.c&requireHello=true&cursor=5"
@@ -396,7 +409,9 @@ mod tests {
 			other => panic!("{other:?}"),
 		}
 		assert_eq!(
-			parse_frame(r#"{"did":"did:plc:a","time_us":10,"kind":"account","account":{"active":true}}"#),
+			parse_frame(
+				r#"{"did":"did:plc:a","time_us":10,"kind":"account","account":{"active":true}}"#
+			),
 			Some(LiveEvent::Other { time_us: 10 })
 		);
 		assert_eq!(parse_frame(r#"{"did":"did:plc:a","time_us":-1,"kind":"commit"}"#), None);

@@ -30,16 +30,16 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 use super::effects::{WebEffects, list_notifications};
-use super::lease::{Claim, LEASE_MS, PdsLease, RENEW_MS, RETRY_MS, claim, device_id, release};
 use super::engine::limits::{MAX_CATCH_UP_MS, RateWindow, UsageKind, UsageWindow};
 use super::engine::matching::{
-	event_source_key, is_stale, matches_event, notification_event, notification_reasons, schedule_due, schedule_slot,
-	stream_wants,
+	event_source_key, is_stale, matches_event, notification_event, notification_reasons,
+	schedule_due, schedule_slot, stream_wants,
 };
 use super::engine::rkey::fnv1a;
 use super::engine::run::{RunInput, RunResult, RunSource, RunStatus, WriteOutcome, run_automation};
 use super::engine::types::{Automation, SourceEvent, Trigger};
 use super::engine::validate::{ValidateOptions, validate_record};
+use super::lease::{Claim, LEASE_MS, PdsLease, RENEW_MS, RETRY_MS, claim, device_id, release};
 use super::log::{self, RunLogEntry};
 use super::records;
 use super::state::store::{self, Shared};
@@ -323,7 +323,13 @@ impl Runner {
 	}
 
 	fn active(&self) -> Vec<Loaded> {
-		self.0.borrow().loaded.iter().filter(|l| l.idle.is_none() && l.automation.is_some()).cloned().collect()
+		self.0
+			.borrow()
+			.loaded
+			.iter()
+			.filter(|l| l.idle.is_none() && l.automation.is_some())
+			.cloned()
+			.collect()
 	}
 
 	// ---- The device switch and the tab lock ----
@@ -338,7 +344,11 @@ impl Runner {
 			i.store.borrow_mut().state.run_here = Some(on);
 			store::save_now(&i.store);
 		}
-		if on { self.acquire() } else { self.stop() }
+		if on {
+			self.acquire()
+		} else {
+			self.stop()
+		}
 		changed();
 	}
 
@@ -390,7 +400,9 @@ impl Runner {
 			let _ = js_sys::Reflect::set(&opts, &"signal".into(), &signal);
 		}
 		let name = format!("atpage-automations-{}", self.did());
-		let request = js_sys::Reflect::get(&locks, &"request".into()).ok().and_then(|f| f.dyn_into::<js_sys::Function>().ok());
+		let request = js_sys::Reflect::get(&locks, &"request".into())
+			.ok()
+			.and_then(|f| f.dyn_into::<js_sys::Function>().ok());
 		let Some(request) = request else { return };
 		let p = request.call3(&locks, &name.into(), &opts, &granted);
 		self.0.borrow_mut().lock_abort = controller;
@@ -602,7 +614,11 @@ impl Runner {
 						match validate_record(&r.value, Some(&rkey), &ValidateOptions::default()) {
 							Ok(a) => Loaded {
 								idle: idle_of(&a, &store, &r.uri, &r.cid),
-								disabled: store.borrow().state.disabled_for(&r.uri, &r.cid).cloned(),
+								disabled: store
+									.borrow()
+									.state
+									.disabled_for(&r.uri, &r.cid)
+									.cloned(),
 								uri: r.uri,
 								cid: r.cid,
 								value: r.value,
@@ -627,9 +643,13 @@ impl Runner {
 				store::save_soon(&store);
 				for uri in uris {
 					let st = store.borrow();
-					i.rates.entry(uri.clone()).or_insert_with(|| RateWindow::new(st.state.rate.get(&uri).map_or(&[], Vec::as_slice)));
+					i.rates.entry(uri.clone()).or_insert_with(|| {
+						RateWindow::new(st.state.rate.get(&uri).map_or(&[], Vec::as_slice))
+					});
 					let usage = st.state.usage.get(&uri);
-					let w = |k: &str| UsageWindow::new(&usage.and_then(|u| u.get(k)).cloned().unwrap_or_default());
+					let w = |k: &str| {
+						UsageWindow::new(&usage.and_then(|u| u.get(k)).cloned().unwrap_or_default())
+					};
 					i.usage.entry(uri.clone()).or_insert_with(|| (w("reads"), w("calls")));
 				}
 			}
@@ -657,36 +677,43 @@ impl Runner {
 					Some(s) => s.update_options(o),
 					None => {
 						let weak = self.weak();
-						let s = LiveStream::start(Some(&channel_name(&did)), o, MAX_CATCH_UP_MS, move |e| {
-							let Some(inner) = weak.upgrade() else { return };
-							let r = Runner(inner);
-							match e {
-								LiveEvent::Commit(c) => {
-									r.dispatch(SourceEvent {
-										did: c.did,
-										collection: c.collection,
-										rkey: c.rkey,
-										uri: c.uri,
-										cid: c.cid,
-										operation: c.operation,
-										record: c.record,
-										time_us: c.time_us,
-										reason: None,
-										reason_subject: None,
-									});
+						let s = LiveStream::start(
+							Some(&channel_name(&did)),
+							o,
+							MAX_CATCH_UP_MS,
+							move |e| {
+								let Some(inner) = weak.upgrade() else { return };
+								let r = Runner(inner);
+								match e {
+									LiveEvent::Commit(c) => {
+										r.dispatch(SourceEvent {
+											did: c.did,
+											collection: c.collection,
+											rkey: c.rkey,
+											uri: c.uri,
+											cid: c.cid,
+											operation: c.operation,
+											record: c.record,
+											time_us: c.time_us,
+											reason: None,
+											reason_subject: None,
+										});
+									}
+									LiveEvent::Connected { .. } => {
+										r.0.borrow_mut().stream_state = Some("connected".into());
+										changed();
+									}
+									LiveEvent::Disconnected { reason, retry_in_ms } => {
+										r.0.borrow_mut().stream_state = Some(format!(
+											"reconnecting in {}s ({reason})",
+											retry_in_ms / 1000
+										));
+										changed();
+									}
+									LiveEvent::Other { .. } => {}
 								}
-								LiveEvent::Connected { .. } => {
-									r.0.borrow_mut().stream_state = Some("connected".into());
-									changed();
-								}
-								LiveEvent::Disconnected { reason, retry_in_ms } => {
-									r.0.borrow_mut().stream_state =
-										Some(format!("reconnecting in {}s ({reason})", retry_in_ms / 1000));
-									changed();
-								}
-								LiveEvent::Other { .. } => {}
-							}
-						});
+							},
+						);
 						i.stream = Some(s);
 					}
 				}
@@ -737,14 +764,21 @@ impl Runner {
 		}
 	}
 
-	fn enqueue(&self, automation: &str, priority: bool, run: impl FnOnce() -> LocalBoxFuture<'static, ()> + 'static) -> bool {
+	fn enqueue(
+		&self,
+		automation: &str,
+		priority: bool,
+		run: impl FnOnce() -> LocalBoxFuture<'static, ()> + 'static,
+	) -> bool {
 		{
 			let mut i = self.0.borrow_mut();
 			if !priority && i.normal.len() >= MAX_QUEUE_DEPTH {
 				let now = now_ms();
 				if now - i.last_backpressure >= GATED_LOG_EVERY_MS {
 					i.last_backpressure = now;
-					leptos::logging::warn!("[atpage] automation queue full ({MAX_QUEUE_DEPTH} pending); dropping excess event");
+					leptos::logging::warn!(
+						"[atpage] automation queue full ({MAX_QUEUE_DEPTH} pending); dropping excess event"
+					);
 				}
 				return false;
 			}
@@ -757,7 +791,13 @@ impl Runner {
 
 	// ---- Runs ----
 
-	async fn execute(&self, l: &Loaded, source: RunSource, trigger: &str, resume: bool) -> Option<RunResult> {
+	async fn execute(
+		&self,
+		l: &Loaded,
+		source: RunSource,
+		trigger: &str,
+		resume: bool,
+	) -> Option<RunResult> {
 		let a = l.automation.clone()?;
 		let did = self.did();
 		let effects = WebEffects { did: did.clone() };
@@ -800,7 +840,13 @@ impl Runner {
 			}
 			w.add(now);
 			let snap = w.snapshot();
-			store.borrow_mut().state.usage.entry(uri.clone()).or_default().insert(kind.as_str().into(), snap);
+			store
+				.borrow_mut()
+				.state
+				.usage
+				.entry(uri.clone())
+				.or_default()
+				.insert(kind.as_str().into(), snap);
 			store::save_soon(&store);
 			None
 		};
@@ -847,7 +893,11 @@ impl Runner {
 		})
 		.await;
 		if result.status == RunStatus::Limited && trigger != "manual" {
-			let d = Disabled { reason: result.error.clone().unwrap_or_else(|| "limit reached".into()), at: now, cid: l.cid.clone() };
+			let d = Disabled {
+				reason: result.error.clone().unwrap_or_else(|| "limit reached".into()),
+				at: now,
+				cid: l.cid.clone(),
+			};
 			store.borrow_mut().state.disabled.insert(uri.clone(), d.clone());
 			store::save_soon(&store);
 			if let Some(x) = self.0.borrow_mut().loaded.iter_mut().find(|x| x.uri == uri) {
@@ -865,14 +915,21 @@ impl Runner {
 	}
 
 	/// Queues a run of `l` for an event source; false when the queue had no room.
-	fn enqueue_event(&self, l: &Loaded, key: &str, time_us: i64, event: Option<SourceEvent>) -> bool {
+	fn enqueue_event(
+		&self,
+		l: &Loaded,
+		key: &str,
+		time_us: i64,
+		event: Option<SourceEvent>,
+	) -> bool {
 		let dedupe = l.automation.as_ref().is_some_and(|a| a.dedupe_by_source != Some(false));
 		let store = self.store();
 		let done = {
 			let (uri, key, store) = (l.uri.clone(), key.to_string(), store.clone());
 			move || {
 				let s = store.borrow();
-				(dedupe && s.state.seen(&uri, &key)) || s.state.failure_count(&uri, &key) >= MAX_EVENT_ATTEMPTS
+				(dedupe && s.state.seen(&uri, &key))
+					|| s.state.failure_count(&uri, &key) >= MAX_EVENT_ATTEMPTS
 			}
 		};
 		if done() {
@@ -901,7 +958,10 @@ impl Runner {
 						if let Some(r) = me.execute(&l, source, "event", resume).await {
 							let mut s = store.borrow_mut();
 							match r.status {
-								RunStatus::Ok | RunStatus::Stopped | RunStatus::Limited | RunStatus::Duplicate => {
+								RunStatus::Ok
+								| RunStatus::Stopped
+								| RunStatus::Limited
+								| RunStatus::Duplicate => {
 									s.state.remove_retry(&l.uri, &key);
 									if dedupe {
 										s.state.mark_seen(&l.uri, &key);
@@ -911,14 +971,19 @@ impl Runner {
 								}
 								RunStatus::Gated => s.state.remove_retry(&l.uri, &key),
 								RunStatus::Failed => {
-									let attempts = s.state.add_failure(&l.uri, &key, r.permanent.then_some(MAX_EVENT_ATTEMPTS));
+									let attempts = s.state.add_failure(
+										&l.uri,
+										&key,
+										r.permanent.then_some(MAX_EVENT_ATTEMPTS),
+									);
 									if attempts >= MAX_EVENT_ATTEMPTS {
 										s.state.remove_retry(&l.uri, &key);
 										if dedupe {
 											s.state.mark_seen(&l.uri, &key);
 										}
 									} else {
-										let delay = RETRY_BACKOFF_MS[(attempts as usize - 1).min(RETRY_BACKOFF_MS.len() - 1)];
+										let delay = RETRY_BACKOFF_MS[(attempts as usize - 1)
+											.min(RETRY_BACKOFF_MS.len() - 1)];
 										let now = now_ms();
 										s.state.schedule_retry(
 											PendingRetry {
@@ -956,12 +1021,15 @@ impl Runner {
 			return;
 		}
 		let now = now_ms();
-		let active: HashSet<String> = i.loaded.iter().filter(|l| l.idle.is_none()).map(|l| l.uri.clone()).collect();
+		let active: HashSet<String> =
+			i.loaded.iter().filter(|l| l.idle.is_none()).map(|l| l.uri.clone()).collect();
 		let next = i.store.borrow().state.next_retry_at(now, |r| {
-			i.queued_events.contains(&Self::event_id(&r.automation, &r.key)) || !active.contains(&r.automation)
+			i.queued_events.contains(&Self::event_id(&r.automation, &r.key))
+				|| !active.contains(&r.automation)
 		});
 		let Some(at) = next else { return };
-		let delay = if at <= now { RETRY_BLOCKED_MS } else { (at - now).min(i64::from(SCHEDULE_TICK_MS)) };
+		let delay =
+			if at <= now { RETRY_BLOCKED_MS } else { (at - now).min(i64::from(SCHEDULE_TICK_MS)) };
 		let weak = self.weak();
 		i.retry_timer = Some(Timeout::new(delay as u32, move || {
 			if let Some(inner) = weak.upgrade() {
@@ -1009,7 +1077,11 @@ impl Runner {
 				}
 				i.pending_writes.remove(&event.uri);
 			}
-			if i.store.borrow().state.was_own_write(&event.uri, event.cid.as_deref(), &event.operation) {
+			if i.store.borrow().state.was_own_write(
+				&event.uri,
+				event.cid.as_deref(),
+				&event.operation,
+			) {
 				return true;
 			}
 		}
@@ -1034,8 +1106,12 @@ impl Runner {
 			if i.polling || !i.running {
 				return;
 			}
-			let active: Vec<&Automation> =
-				i.loaded.iter().filter(|l| l.idle.is_none()).filter_map(|l| l.automation.as_ref()).collect();
+			let active: Vec<&Automation> = i
+				.loaded
+				.iter()
+				.filter(|l| l.idle.is_none())
+				.filter_map(|l| l.automation.as_ref())
+				.collect();
 			notification_reasons(&active)
 		};
 		if reasons.is_empty() {
@@ -1055,7 +1131,8 @@ impl Runner {
 		let mut cursor: Option<String> = None;
 		let mut failed = false;
 		for _ in 0..MAX_NOTIFICATION_PAGES {
-			let page = list_notifications(&reasons, cursor.as_deref(), NOTIFICATION_PAGE_LIMIT).await;
+			let page =
+				list_notifications(&reasons, cursor.as_deref(), NOTIFICATION_PAGE_LIMIT).await;
 			if !self.live(generation) {
 				self.0.borrow_mut().polling = false;
 				return;
@@ -1070,7 +1147,11 @@ impl Runner {
 			};
 			let mut reached_floor = false;
 			for n in &list {
-				let Some(ms) = n.get("indexedAt").and_then(Value::as_str).and_then(parse_datetime_ms) else { continue };
+				let Some(ms) =
+					n.get("indexedAt").and_then(Value::as_str).and_then(parse_datetime_ms)
+				else {
+					continue;
+				};
 				if ms <= floor {
 					reached_floor = true;
 					continue;
@@ -1136,9 +1217,14 @@ impl Runner {
 			let l2 = l.clone();
 			self.enqueue(&l.uri, true, move || {
 				Box::pin(async move {
-					let still = me.0.borrow().running && me.0.borrow().loaded.iter().any(|x| x.uri == l2.uri && x.idle.is_none());
+					let still = me.0.borrow().running
+						&& me.0.borrow().loaded.iter().any(|x| x.uri == l2.uri && x.idle.is_none());
 					if still {
-						let source = RunSource { key: format!("schedule:{slot}"), time_us: slot * 1000, event: None };
+						let source = RunSource {
+							key: format!("schedule:{slot}"),
+							time_us: slot * 1000,
+							event: None,
+						};
 						me.execute(&l2, source, "schedule", false).await;
 					}
 				})
@@ -1151,13 +1237,23 @@ impl Runner {
 
 	/// Runs an automation now ("Run now"), whatever its trigger.
 	pub async fn run_now(&self, uri: &str) -> Option<RunResult> {
-		let l = self.0.borrow().loaded.iter().find(|l| l.uri == uri && l.automation.is_some()).cloned()?;
+		let l = self
+			.0
+			.borrow()
+			.loaded
+			.iter()
+			.find(|l| l.uri == uri && l.automation.is_some())
+			.cloned()?;
 		let (tx, rx) = futures::channel::oneshot::channel();
 		let me = self.clone();
 		let id = crate::pagekit::next_tid();
 		self.enqueue(uri, true, move || {
 			Box::pin(async move {
-				let source = RunSource { key: format!("manual:{id}"), time_us: now_ms() * 1000, event: None };
+				let source = RunSource {
+					key: format!("manual:{id}"),
+					time_us: now_ms() * 1000,
+					event: None,
+				};
 				let r = me.execute(&l, source, "manual", false).await;
 				let _ = tx.send(r);
 			})

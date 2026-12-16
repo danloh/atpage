@@ -27,7 +27,12 @@ pub fn tid_from(micros: u64, clock_id: u32) -> String {
 
 /// The record key a step writes for a source (same inputs, same key).
 /// `step` carries loop indices inside forEach (`collect[2]`).
-pub fn deterministic_rkey(automation: &str, source: &str, step: &str, source_time_us: i64) -> String {
+pub fn deterministic_rkey(
+	automation: &str,
+	source: &str,
+	step: &str,
+	source_time_us: i64,
+) -> String {
 	let key = format!("{automation}\u{0}{source}\u{0}{step}");
 	let a = fnv1a(&key);
 	let b = fnv1a(&format!("{key}\u{1}"));

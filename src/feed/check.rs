@@ -6,10 +6,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::Value;
 
-use super::catalog::{CardSpec, CollectionSpec, MAX_REFS, RefSpec, VisibilitySpec, fill_link, is_nsid, is_ref_name};
+use super::catalog::{
+	CardSpec, CollectionSpec, MAX_REFS, RefSpec, VisibilitySpec, fill_link, is_nsid, is_ref_name,
+};
 use super::custom::is_reserved_collection;
 use super::refs::{
-	RefLookup, accepts_record, card_value, get_field, has_ref_filters, parse_at_uri, ref_uri, refs_accept,
+	RefLookup, accepts_record, card_value, get_field, has_ref_filters, parse_at_uri, ref_uri,
+	refs_accept,
 };
 use crate::core::lexicon::is_tid;
 
@@ -68,7 +71,9 @@ impl Unsupported {
 				format!("these records only point at other records ({})", p.join(", "))
 			}
 			Unsupported::NoContent => "these records hold no text or image to show".into(),
-			Unsupported::Keys => "record keys say nothing about time and records carry no date".into(),
+			Unsupported::Keys => {
+				"record keys say nothing about time and records carry no date".into()
+			}
 		}
 	}
 }
@@ -134,7 +139,10 @@ fn is_url(s: &str) -> bool {
 
 fn is_machine_string(s: &str) -> bool {
 	let did = s.strip_prefix("did:").and_then(|r| r.split_once(':')).is_some_and(|(m, id)| {
-		!m.is_empty() && m.bytes().all(|c| c.is_ascii_lowercase()) && !id.is_empty() && !id.contains(char::is_whitespace)
+		!m.is_empty()
+			&& m.bytes().all(|c| c.is_ascii_lowercase())
+			&& !id.is_empty()
+			&& !id.contains(char::is_whitespace)
 	});
 	let nsid_token = {
 		let (main, frag) = s.split_once('#').unwrap_or((s, ""));
@@ -143,8 +151,10 @@ fn is_machine_string(s: &str) -> bool {
 			&& !parts[0].is_empty()
 			&& parts[0].bytes().all(|c| c.is_ascii_lowercase())
 			&& parts[1..].iter().all(|p| {
-				!p.is_empty() && p.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-			}) && (!s.contains('#') || (!frag.is_empty() && frag.bytes().all(|c| c.is_ascii_alphabetic())))
+				!p.is_empty()
+					&& p.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+			}) && (!s.contains('#')
+			|| (!frag.is_empty() && frag.bytes().all(|c| c.is_ascii_alphabetic())))
 	};
 	let cid = s.len() >= 51
 		&& s.starts_with('b')
@@ -153,8 +163,10 @@ fn is_machine_string(s: &str) -> bool {
 	did || s.starts_with("at://") || nsid_token || cid || hex || is_rfc3339(s) || is_url(s)
 }
 
-const MACHINE_KEYS: [&str; 12] =
-	["cid", "$link", "did", "rkey", "uri", "lang", "langs", "mimeType", "encoding", "id", "type", "kind"];
+const MACHINE_KEYS: [&str; 12] = [
+	"cid", "$link", "did", "rkey", "uri", "lang", "langs", "mimeType", "encoding", "id", "type",
+	"kind",
+];
 
 fn looks_markdown(s: &str) -> bool {
 	let s = match s.char_indices().nth(8_000) {
@@ -167,7 +179,9 @@ fn looks_markdown(s: &str) -> bool {
 			|| l.starts_with("- ")
 			|| l.starts_with("* ")
 	});
-	let bold = s.find("**").is_some_and(|i| s[i + 2..].find("**").is_some_and(|j| j > 0 && !s[i + 2..i + 2 + j].contains('\n')));
+	let bold = s.find("**").is_some_and(|i| {
+		s[i + 2..].find("**").is_some_and(|j| j > 0 && !s[i + 2..i + 2 + j].contains('\n'))
+	});
 	let link = s.find("](").is_some_and(|i| s[..i].contains('['));
 	line_start || bold || link
 }
@@ -278,7 +292,9 @@ fn walk(
 				}
 				return;
 			}
-			if o.get("uri").and_then(Value::as_str).is_some_and(|u| u.starts_with("at://")) && once("ref") {
+			if o.get("uri").and_then(Value::as_str).is_some_and(|u| u.starts_with("at://"))
+				&& once("ref")
+			{
 				stats.stat(path, in_array).reference += 1;
 			}
 			for (k, x) in o.iter().filter(|(k, _)| *k != "$type").take(200) {
@@ -340,8 +356,12 @@ fn support_from_stats(stats: &Stats, n: usize, tid_share: f64) -> Option<Unsuppo
 		if !nested.is_empty() {
 			return Some(Unsupported::Arrays(nested));
 		}
-		let refs: Vec<String> =
-			stats.iter().filter(|(_, s)| s.reference >= min).map(|(p, _)| p.clone()).take(5).collect();
+		let refs: Vec<String> = stats
+			.iter()
+			.filter(|(_, s)| s.reference >= min)
+			.map(|(p, _)| p.clone())
+			.take(5)
+			.collect();
 		if !refs.is_empty() {
 			return Some(Unsupported::Reference(refs));
 		}
@@ -353,7 +373,8 @@ fn support_from_stats(stats: &Stats, n: usize, tid_share: f64) -> Option<Unsuppo
 
 // ---- Suggestions ----
 
-const TIME_NAMES: [&str; 7] = ["createdAt", "publishedAt", "postedAt", "startsAt", "date", "indexedAt", "updatedAt"];
+const TIME_NAMES: [&str; 7] =
+	["createdAt", "publishedAt", "postedAt", "startsAt", "date", "indexedAt", "updatedAt"];
 const TITLE_NAMES: [&str; 5] = ["title", "name", "headline", "subject", "label"];
 const TEXT_NAMES: [&str; 12] = [
 	"text",
@@ -389,14 +410,20 @@ pub const SENSITIVE_FLAGS: [&str; 11] = [
 	"spoiler",
 	"spoilers",
 ];
-const GENERIC_REF_NAMES: [&str; 9] = ["subject", "ref", "uri", "target", "record", "item", "parent", "of", "about"];
+const GENERIC_REF_NAMES: [&str; 9] =
+	["subject", "ref", "uri", "target", "record", "item", "parent", "of", "about"];
 
 fn rank(names: &[&str], path: &str) -> usize {
 	names.iter().position(|n| *n == leaf(path)).unwrap_or(names.len())
 }
 
 /// The best path by name preference, then by how many records have it.
-fn pick(cands: &[(&String, &PathStat)], names: &[&str], count: fn(&PathStat) -> usize, needs_name: bool) -> Option<String> {
+fn pick(
+	cands: &[(&String, &PathStat)],
+	names: &[&str],
+	count: fn(&PathStat) -> usize,
+	needs_name: bool,
+) -> Option<String> {
 	let mut ranked: Vec<&(&String, &PathStat)> = cands
 		.iter()
 		.filter(|(p, s)| count(s) > 0 && (!needs_name || rank(names, p) < names.len()))
@@ -414,17 +441,22 @@ fn pick(cands: &[(&String, &PathStat)], names: &[&str], count: fn(&PathStat) -> 
 pub fn spec_from_stats(nsid: &str, stats: &Stats, n: usize, tid_share: f64) -> CollectionSpec {
 	let plain = stats.direct();
 	let nf = n as f64;
-	let time_cands: Vec<_> = plain.iter().copied().filter(|(_, s)| s.datetime as f64 >= nf * 0.8).collect();
+	let time_cands: Vec<_> =
+		plain.iter().copied().filter(|(_, s)| s.datetime as f64 >= nf * 0.8).collect();
 	let time_field = pick(&time_cands, &TIME_NAMES, |s| s.datetime, false);
-	let texts: Vec<_> = plain.iter().copied().filter(|(_, s)| s.text as f64 >= (nf / 3.0).max(1.0)).collect();
+	let texts: Vec<_> =
+		plain.iter().copied().filter(|(_, s)| s.text as f64 >= (nf / 3.0).max(1.0)).collect();
 	let avg = |s: &PathStat| s.chars as f64 / s.text.max(1) as f64;
 	let short: Vec<_> = texts.iter().copied().filter(|(_, s)| avg(s) <= 200.0).collect();
 	let mut title = pick(&short, &TITLE_NAMES, |s| s.text, true);
 	let rest: Vec<_> = texts.iter().copied().filter(|(p, _)| Some(*p) != title.as_ref()).collect();
 	let mut text = pick(&rest, &TEXT_NAMES, |s| s.text, true);
 	if text.is_none() && title.is_none() {
-		let mut body: Vec<_> = texts.iter().copied().filter(|(p, _)| !ALT_NAMES.contains(&leaf(p))).collect();
-		body.sort_by(|(_, a), (_, b)| (avg(b) * b.text as f64).total_cmp(&(avg(a) * a.text as f64)));
+		let mut body: Vec<_> =
+			texts.iter().copied().filter(|(p, _)| !ALT_NAMES.contains(&leaf(p))).collect();
+		body.sort_by(|(_, a), (_, b)| {
+			(avg(b) * b.text as f64).total_cmp(&(avg(a) * a.text as f64))
+		});
 		text = body.first().map(|(p, _)| (*p).clone());
 	}
 	if let Some(t) = title.clone()
@@ -436,7 +468,8 @@ pub fn spec_from_stats(nsid: &str, stats: &Stats, n: usize, tid_share: f64) -> C
 	}
 	let blobs: Vec<_> = plain.iter().copied().filter(|(_, s)| s.blob > 0).collect();
 	let image = pick(&blobs, &IMAGE_NAMES, |s| s.blob, false);
-	let image_parent = image.as_deref().and_then(|i| i.rsplit_once('.')).map(|(p, _)| p.to_string());
+	let image_parent =
+		image.as_deref().and_then(|i| i.rsplit_once('.')).map(|(p, _)| p.to_string());
 	let image_alt = image.as_ref().and_then(|_| {
 		let cands: Vec<_> = texts
 			.iter()
@@ -456,7 +489,8 @@ pub fn spec_from_stats(nsid: &str, stats: &Stats, n: usize, tid_share: f64) -> C
 	let external_url = pick(&urls, &URL_NAMES, |s| s.url, true);
 
 	let markdown = text.as_ref().and_then(|t| stats.get(t)).is_some_and(|s| {
-		text.as_deref().map(leaf) == Some("markdown") || s.markdown as f64 >= (s.text as f64 * 0.3).max(1.0)
+		text.as_deref().map(leaf) == Some("markdown")
+			|| s.markdown as f64 >= (s.text as f64 * 0.3).max(1.0)
 	});
 	let card = CardSpec {
 		title,
@@ -468,8 +502,15 @@ pub fn spec_from_stats(nsid: &str, stats: &Stats, n: usize, tid_share: f64) -> C
 	};
 	let visibility: Vec<VisibilitySpec> = plain
 		.iter()
-		.filter(|(p, s)| (HIDDEN_FLAGS.contains(&p.as_str()) || SENSITIVE_FLAGS.contains(&p.as_str())) && !s.bools.is_empty())
-		.map(|(p, _)| VisibilitySpec { field: (*p).clone(), public: vec!["false".into()], default: "false".into() })
+		.filter(|(p, s)| {
+			(HIDDEN_FLAGS.contains(&p.as_str()) || SENSITIVE_FLAGS.contains(&p.as_str()))
+				&& !s.bools.is_empty()
+		})
+		.map(|(p, _)| VisibilitySpec {
+			field: (*p).clone(),
+			public: vec!["false".into()],
+			default: "false".into(),
+		})
 		.collect();
 	let (tid_keys, unordered_keys) = if tid_share >= 1.0 {
 		(None, None)
@@ -492,7 +533,10 @@ pub fn spec_from_stats(nsid: &str, stats: &Stats, n: usize, tid_share: f64) -> C
 }
 
 /// A spec for `nsid` guessed from sample records (a starting point).
-pub fn suggest_collection(nsid: &str, recs: &[SampleRecord]) -> (CollectionSpec, Option<Unsupported>) {
+pub fn suggest_collection(
+	nsid: &str,
+	recs: &[SampleRecord],
+) -> (CollectionSpec, Option<Unsupported>) {
 	let tids = recs.iter().filter(|r| is_tid(r.rkey())).count();
 	let share = if recs.is_empty() { 1.0 } else { tids as f64 / recs.len() as f64 };
 	let spec = spec_from_stats(nsid, &inventory(recs), recs.len().max(1), share);
@@ -524,7 +568,8 @@ pub fn suggest_refs(recs: &[SampleRecord], same_repo_only: bool) -> Vec<RefSpec>
 		.direct()
 		.into_iter()
 		.filter(|(p, s)| {
-			s.reference >= min && !(p.ends_with(".uri") && ref_paths.contains(&p[..p.len() - 4].to_string()))
+			s.reference >= min
+				&& !(p.ends_with(".uri") && ref_paths.contains(&p[..p.len() - 4].to_string()))
 		})
 		.collect();
 	paths.sort_by(|(pa, a), (pb, b)| b.reference.cmp(&a.reference).then(pa.len().cmp(&pb.len())));
@@ -611,7 +656,11 @@ pub fn prune_refs(spec: &CollectionSpec) -> CollectionSpec {
 }
 
 /// `spec` with its empty card parts taken from the referenced records (`@name.path`).
-pub fn with_ref_card(spec: &CollectionSpec, name: &str, ref_recs: &[SampleRecord]) -> CollectionSpec {
+pub fn with_ref_card(
+	spec: &CollectionSpec,
+	name: &str,
+	ref_recs: &[SampleRecord],
+) -> CollectionSpec {
 	let Some(r) = spec.refs().iter().find(|r| r.name == name) else {
 		return spec.clone();
 	};
@@ -622,7 +671,8 @@ pub fn with_ref_card(spec: &CollectionSpec, name: &str, ref_recs: &[SampleRecord
 	if sub.external_url.is_none() {
 		let n = ref_recs.len();
 		let stats = inventory(ref_recs);
-		let mut urls: Vec<_> = stats.direct().into_iter().filter(|(_, s)| s.url as f64 >= n as f64 * 0.5).collect();
+		let mut urls: Vec<_> =
+			stats.direct().into_iter().filter(|(_, s)| s.url as f64 >= n as f64 * 0.5).collect();
 		urls.sort_by(|(pa, a), (pb, b)| b.url.cmp(&a.url).then(pa.len().cmp(&pb.len())));
 		sub.external_url = urls.first().map(|(p, _)| (*p).clone());
 	}
@@ -672,7 +722,11 @@ pub fn sample_ref_uris(spec: &CollectionSpec, recs: &[SampleRecord], max: usize)
 /// Checks `spec` against sample records. Every failure means the Feed would
 /// show these records badly or not at all. `refs`: the records the samples
 /// reference; without it, reference fields and filters are reported as unchecked.
-pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Option<&dyn RefLookup>) -> CollectionReport {
+pub fn check_collection(
+	spec: &CollectionSpec,
+	recs: &[SampleRecord],
+	refs: Option<&dyn RefLookup>,
+) -> CollectionReport {
 	let mut checks: Vec<Check> = Vec::new();
 	let mut add = |level: Level, text: String| checks.push(Check { level, text });
 	if recs.is_empty() {
@@ -687,7 +741,9 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 	let n = recs.len();
 	let typed = recs
 		.iter()
-		.filter(|r| get_field(&r.value, "$type").and_then(Value::as_str) == Some(spec.nsid.as_str()))
+		.filter(|r| {
+			get_field(&r.value, "$type").and_then(Value::as_str) == Some(spec.nsid.as_str())
+		})
 		.count();
 	if typed != n {
 		add(Level::Warn, format!("$type matches {} %", pct(typed, n)));
@@ -698,7 +754,10 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 	} else if spec.tid_keys() {
 		add(Level::Ok, format!("TID keys {} % (others skipped)", pct(tids, n)));
 	} else if spec.unordered_keys() {
-		add(Level::Ok, format!("TID keys {} % (each account's records are read through)", pct(tids, n)));
+		add(
+			Level::Ok,
+			format!("TID keys {} % (each account's records are read through)", pct(tids, n)),
+		);
 	} else {
 		add(
 			Level::Fail,
@@ -708,7 +767,8 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 			),
 		);
 	}
-	let pool: Vec<&SampleRecord> = recs.iter().filter(|r| !spec.tid_keys() || is_tid(r.rkey())).collect();
+	let pool: Vec<&SampleRecord> =
+		recs.iter().filter(|r| !spec.tid_keys() || is_tid(r.rkey())).collect();
 	if let Some(tf) = &spec.time.field
 		&& !pool.is_empty()
 	{
@@ -717,14 +777,21 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 			.filter(|r| get_field(&r.value, tf).and_then(Value::as_str).is_some_and(is_rfc3339))
 			.count();
 		let level = if good * 10 >= pool.len() * 9 { Level::Ok } else { Level::Warn };
-		add(level, format!("time \"{tf}\" valid in {} % (record key time otherwise)", pct(good, pool.len())));
+		add(
+			level,
+			format!(
+				"time \"{tf}\" valid in {} % (record key time otherwise)",
+				pct(good, pool.len())
+			),
+		);
 	}
 	let filtered: BTreeSet<&str> = spec.visibility().iter().map(|v| v.field.as_str()).collect();
 	for flag in HIDDEN_FLAGS.iter().chain(SENSITIVE_FLAGS.iter()) {
 		if filtered.contains(flag) {
 			continue;
 		}
-		let set = pool.iter().filter(|r| get_field(&r.value, flag) == Some(&Value::Bool(true))).count();
+		let set =
+			pool.iter().filter(|r| get_field(&r.value, flag) == Some(&Value::Bool(true))).count();
 		if set > 0 {
 			add(
 				Level::Warn,
@@ -735,13 +802,19 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 			);
 		}
 	}
-	let mut shown: Vec<SampleRecord> =
-		pool.iter().filter(|r| accepts_record(spec, &r.value, None)).map(|r| (*r).clone()).collect();
+	let mut shown: Vec<SampleRecord> = pool
+		.iter()
+		.filter(|r| accepts_record(spec, &r.value, None))
+		.map(|r| (*r).clone())
+		.collect();
 	if spec.visibility.is_some() {
 		add(Level::Ok, format!("record filters pass {} %", pct(shown.len(), pool.len())));
 	}
 	if !spec.refs().is_empty() && refs.is_none() {
-		add(Level::Warn, "referenced records not read: reference fields and filters unchecked".into());
+		add(
+			Level::Warn,
+			"referenced records not read: reference fields and filters unchecked".into(),
+		);
 	}
 	if let Some(refs) = refs
 		&& !shown.is_empty()
@@ -749,12 +822,20 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 		for rf in spec.refs() {
 			let found = shown
 				.iter()
-				.filter(|r| ref_uri(rf, &r.value, r.did()).is_some_and(|u| matches!(refs.lookup(&u), Some(Some(_)))))
+				.filter(|r| {
+					ref_uri(rf, &r.value, r.did())
+						.is_some_and(|u| matches!(refs.lookup(&u), Some(Some(_))))
+				})
 				.count();
 			let level = if found * 2 >= shown.len() { Level::Ok } else { Level::Warn };
 			add(
 				level,
-				format!("reference \"{}\" (\"{}\") read in {} % of shown records", rf.name, rf.field, pct(found, shown.len())),
+				format!(
+					"reference \"{}\" (\"{}\") read in {} % of shown records",
+					rf.name,
+					rf.field,
+					pct(found, shown.len())
+				),
 			);
 		}
 		if has_ref_filters(spec) {
@@ -769,7 +850,9 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 	}
 	let no_refs = super::refs::NoRefs;
 	let lookup: &dyn RefLookup = refs.unwrap_or(&no_refs);
-	let at = |r: &SampleRecord, p: Option<&str>| card_value(Some(spec), &r.value, r.did(), p, lookup).map(|(v, _)| v);
+	let at = |r: &SampleRecord, p: Option<&str>| {
+		card_value(Some(spec), &r.value, r.did(), p, lookup).map(|(v, _)| v)
+	};
 	let card = &spec.card;
 	type Field<'a> = (&'a str, Option<&'a String>, fn(Option<&Value>) -> bool, bool);
 	let fields: [Field; 5] = [
@@ -803,7 +886,9 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 			);
 		}
 	}
-	let uses_refs = [&card.title, &card.text, &card.image].iter().any(|p| p.as_ref().is_some_and(|p| p.starts_with('@')));
+	let uses_refs = [&card.title, &card.text, &card.image]
+		.iter()
+		.any(|p| p.as_ref().is_some_and(|p| p.starts_with('@')));
 	let empty = shown
 		.iter()
 		.filter(|r| {
@@ -813,10 +898,15 @@ pub fn check_collection(spec: &CollectionSpec, recs: &[SampleRecord], refs: Opti
 		})
 		.count();
 	if (refs.is_some() || !uses_refs) && empty * 5 > shown.len() {
-		add(Level::Fail, format!("{} % of shown records would render an empty card", pct(empty, shown.len())));
+		add(
+			Level::Fail,
+			format!("{} % of shown records would render an empty card", pct(empty, shown.len())),
+		);
 	}
 	match &spec.link {
-		None if card.external_url.is_some() => add(Level::Ok, "no link template: cards open the shared link".into()),
+		None if card.external_url.is_some() => {
+			add(Level::Ok, "no link template: cards open the shared link".into())
+		}
 		None => add(Level::Warn, "no link template: cards have no \"Open in app\" link".into()),
 		Some(link) => {
 			if let Some(bad) = shown.iter().find(|r| fill_link(link, r.did(), r.rkey()).is_none()) {
@@ -835,7 +925,10 @@ mod tests {
 	fn recs() -> Vec<SampleRecord> {
 		(0..4)
 			.map(|i| SampleRecord {
-				uri: format!("at://did:plc:a/com.example.blog.post/3l2aaaaaaaaa{}", ['a', 'b', 'c', 'd'][i]),
+				uri: format!(
+					"at://did:plc:a/com.example.blog.post/3l2aaaaaaaaa{}",
+					['a', 'b', 'c', 'd'][i]
+				),
 				value: json!({
 					"$type": "com.example.blog.post",
 					"title": format!("Post {i}"),

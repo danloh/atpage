@@ -8,7 +8,9 @@
 use serde_json::Value;
 
 use super::regex::{MAX_REGEX_INPUT, compile_linear_regex};
-use super::template::{RenderOptions, TemplateContext, TemplateError, as_text, lookup, render_text};
+use super::template::{
+	RenderOptions, TemplateContext, TemplateError, as_text, lookup, render_text,
+};
 use super::types::Assertion;
 
 pub const OPERATORS: [&str; 14] = [
@@ -31,7 +33,9 @@ pub const OPERATORS: [&str; 14] = [
 fn num(v: Option<&Value>) -> Option<f64> {
 	match v? {
 		Value::Number(n) => n.as_f64().filter(|f| f.is_finite()),
-		Value::String(s) if !s.trim().is_empty() => s.trim().parse::<f64>().ok().filter(|f| f.is_finite()),
+		Value::String(s) if !s.trim().is_empty() => {
+			s.trim().parse::<f64>().ok().filter(|f| f.is_finite())
+		}
 		_ => None,
 	}
 }
@@ -68,7 +72,8 @@ pub fn evaluate_assertion(a: &Assertion, ctx: &TemplateContext) -> Result<bool, 
 		"endsWith" => text.ends_with(&want),
 		"matches" => match compile_linear_regex(&expected, case) {
 			Some(re) => {
-				let input: String = as_text(actual.as_ref()).chars().take(MAX_REGEX_INPUT).collect();
+				let input: String =
+					as_text(actual.as_ref()).chars().take(MAX_REGEX_INPUT).collect();
 				re.test(&input)
 			}
 			None => false,
@@ -95,7 +100,11 @@ pub fn evaluate_assertion(a: &Assertion, ctx: &TemplateContext) -> Result<bool, 
 	})
 }
 
-pub fn evaluate_all(assertions: &[Assertion], match_: Option<&str>, ctx: &TemplateContext) -> Result<bool, TemplateError> {
+pub fn evaluate_all(
+	assertions: &[Assertion],
+	match_: Option<&str>,
+	ctx: &TemplateContext,
+) -> Result<bool, TemplateError> {
 	if match_ == Some("any") {
 		for a in assertions {
 			if evaluate_assertion(a, ctx)? {
@@ -119,7 +128,12 @@ mod tests {
 	use serde_json::json;
 
 	fn a(field: &str, op: &str, value: &str) -> Assertion {
-		Assertion { field: field.into(), operator: Some(op.into()), value: Some(value.into()), case_sensitive: None }
+		Assertion {
+			field: field.into(),
+			operator: Some(op.into()),
+			value: Some(value.into()),
+			case_sensitive: None,
+		}
 	}
 
 	#[test]

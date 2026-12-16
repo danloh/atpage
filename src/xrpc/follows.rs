@@ -37,7 +37,11 @@ pub struct Cached {
 #[allow(async_fn_in_trait)]
 pub trait FollowsIo {
 	/// One `getFollows` page, newest first.
-	async fn page(&self, actor: &str, cursor: Option<&str>) -> Result<(Vec<String>, Option<String>), XrpcError>;
+	async fn page(
+		&self,
+		actor: &str,
+		cursor: Option<&str>,
+	) -> Result<(Vec<String>, Option<String>), XrpcError>;
 	async fn cached(&self, actor: &str) -> Option<Cached>;
 	async fn put(&self, actor: &str, c: &Cached);
 }
@@ -116,7 +120,12 @@ pub async fn head(io: &impl FollowsIo, actor: &str, now: i64) -> Result<bool, Xr
 
 /// The list: the cached one at any age (read and waited for only when none
 /// is cached); `refresh`: look for new follows first, the cache on failure.
-pub async fn follows_for(io: &impl FollowsIo, actor: &str, refresh: bool, now: i64) -> Result<Vec<String>, XrpcError> {
+pub async fn follows_for(
+	io: &impl FollowsIo,
+	actor: &str,
+	refresh: bool,
+	now: i64,
+) -> Result<Vec<String>, XrpcError> {
 	if refresh {
 		let looked = match head(io, actor, now).await {
 			Ok(true) => Ok(()),
@@ -172,7 +181,11 @@ struct Actor {
 pub struct WebFollows;
 
 impl FollowsIo for WebFollows {
-	async fn page(&self, actor: &str, cursor: Option<&str>) -> Result<(Vec<String>, Option<String>), XrpcError> {
+	async fn page(
+		&self,
+		actor: &str,
+		cursor: Option<&str>,
+	) -> Result<(Vec<String>, Option<String>), XrpcError> {
 		let mut params = vec![("actor", actor), ("limit", "100")];
 		if let Some(c) = cursor {
 			params.push(("cursor", c));
@@ -258,7 +271,11 @@ mod store {
 	async fn try_get(actor: &str) -> IdbResult<Option<Cached>> {
 		let db = db().await?;
 		let t = idb::transaction(&db, &[FOLLOWS], false)?;
-		let req = t.object_store(FOLLOWS).map_err(|e| format!("{e:?}"))?.get(&JsValue::from_str(actor)).map_err(|e| format!("{e:?}"))?;
+		let req = t
+			.object_store(FOLLOWS)
+			.map_err(|e| format!("{e:?}"))?
+			.get(&JsValue::from_str(actor))
+			.map_err(|e| format!("{e:?}"))?;
 		let v = idb::request(req).await?;
 		if v.is_undefined() || v.is_null() {
 			return Ok(None);
@@ -270,7 +287,10 @@ mod store {
 		let row = idb::to_js(&Row { actor: actor.to_string(), list: c.clone() })?;
 		let db = db().await?;
 		let t = idb::transaction(&db, &[FOLLOWS], true)?;
-		t.object_store(FOLLOWS).map_err(|e| format!("{e:?}"))?.put(&row).map_err(|e| format!("{e:?}"))?;
+		t.object_store(FOLLOWS)
+			.map_err(|e| format!("{e:?}"))?
+			.put(&row)
+			.map_err(|e| format!("{e:?}"))?;
 		idb::done(&t).await
 	}
 
@@ -322,7 +342,11 @@ mod tests {
 	}
 
 	impl FollowsIo for Mock {
-		async fn page(&self, _: &str, cursor: Option<&str>) -> Result<(Vec<String>, Option<String>), XrpcError> {
+		async fn page(
+			&self,
+			_: &str,
+			cursor: Option<&str>,
+		) -> Result<(Vec<String>, Option<String>), XrpcError> {
 			*self.reads.borrow_mut() += 1;
 			let start: usize = cursor.map_or(0, |c| c.parse().unwrap());
 			let end = (start + self.per).min(self.newest_first.len());
@@ -344,7 +368,10 @@ mod tests {
 		let io = Mock::new(250, 100);
 		assert_eq!(block_on(follows_for(&io, "me", false, NOW)).unwrap().len(), 250);
 		assert_eq!(*io.reads.borrow(), 3);
-		assert_eq!(block_on(follows_for(&io, "me", false, NOW + FULL_MAX_AGE_MS * 3)).unwrap().len(), 250);
+		assert_eq!(
+			block_on(follows_for(&io, "me", false, NOW + FULL_MAX_AGE_MS * 3)).unwrap().len(),
+			250
+		);
 		assert_eq!(*io.reads.borrow(), 3, "a cached list of any age is used");
 	}
 
@@ -352,7 +379,12 @@ mod tests {
 	fn head_adds_new_follows_from_the_first_page() {
 		let io = Mock::new(250, 100);
 		block_on(full(&io, "me", NOW)).unwrap();
-		io.stored.borrow_mut().as_mut().unwrap().dids.retain(|d| d != "did:plc:0249" && d != "did:plc:0248");
+		io.stored
+			.borrow_mut()
+			.as_mut()
+			.unwrap()
+			.dids
+			.retain(|d| d != "did:plc:0249" && d != "did:plc:0248");
 		*io.reads.borrow_mut() = 0;
 		assert_eq!(block_on(head(&io, "me", NOW + 1)), Ok(true));
 		assert_eq!(*io.reads.borrow(), 1);

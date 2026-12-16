@@ -71,7 +71,8 @@ impl Ed {
 	}
 
 	fn array_len(&self, ptr: &str) -> usize {
-		self.draft.with_untracked(|d| d.pointer(ptr).and_then(Value::as_array).map(Vec::len).unwrap_or(0))
+		self.draft
+			.with_untracked(|d| d.pointer(ptr).and_then(Value::as_array).map(Vec::len).unwrap_or(0))
 	}
 
 	/// Changes the array at `obj/key` (created if missing) and redraws.
@@ -85,7 +86,8 @@ impl Ed {
 				if let Some(a) = a.as_array_mut() {
 					f(a);
 				}
-				if o.get(key).and_then(Value::as_array).is_some_and(Vec::is_empty) && key != "steps" {
+				if o.get(key).and_then(Value::as_array).is_some_and(Vec::is_empty) && key != "steps"
+				{
 					o.remove(key);
 				}
 			}
@@ -134,7 +136,9 @@ fn fields(type_name: &str) -> Vec<F> {
 			f("else", "Otherwise", Steps, false),
 		],
 		t::GET_RECORD => vec![f("name", "Name", Text, true), f("uri", "Record AT-URI", Text, true)],
-		t::GET_PROFILE => vec![f("name", "Name", Text, true), f("actor", "Account (handle or DID)", Text, true)],
+		t::GET_PROFILE => {
+			vec![f("name", "Name", Text, true), f("actor", "Account (handle or DID)", Text, true)]
+		}
 		t::SEARCH_RECORDS => vec![
 			f("name", "Name", Text, true),
 			f("source", "Source", Select(&["repo", "posts", "backlinks"]), true),
@@ -245,7 +249,9 @@ fn new_step(type_name: &str, draft: &Value) -> Value {
 	o.insert("id".into(), json!(id));
 	for fl in fields(type_name).into_iter().filter(|x| x.required) {
 		let v = match fl.kind {
-			Kind::Assertions => json!([{ "field": "event.record.text", "operator": "contains", "value": "" }]),
+			Kind::Assertions => {
+				json!([{ "field": "event.record.text", "operator": "contains", "value": "" }])
+			}
 			Kind::Steps => json!([]),
 			Kind::Json => json!({}),
 			Kind::Select(opts) => json!(opts[0]),
@@ -262,7 +268,8 @@ const AREA: &str = "textarea textarea-bordered textarea-sm w-full font-mono";
 
 fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 	let ptr = format!("{obj}/{}", fl.key);
-	let label = view! { <span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span> };
+	let label =
+		view! { <span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span> };
 	let required = fl.required;
 	match fl.kind {
 		Kind::Text | Kind::Area => {
@@ -367,7 +374,11 @@ fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 			.into_any()
 		}
 		Kind::Langs => {
-			let init = ed.read(&ptr).as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+			let init = ed
+				.read(&ptr)
+				.as_array()
+				.map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
+				.unwrap_or_default();
 			let (o, key) = (obj.clone(), fl.key);
 			view! {
 				<label class="block">
@@ -388,12 +399,18 @@ fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 			}
 			.into_any()
 		}
-		Kind::Headers => rows_view(ed, obj, fl, &[("name", "Header", None), ("value", "Value", None)], None),
+		Kind::Headers => {
+			rows_view(ed, obj, fl, &[("name", "Header", None), ("value", "Value", None)], None)
+		}
 		Kind::Assertions => rows_view(
 			ed,
 			obj,
 			fl,
-			&[("field", "Field", None), ("operator", "Operator", Some(&OPERATORS)), ("value", "Value", None)],
+			&[
+				("field", "Field", None),
+				("operator", "Operator", Some(&OPERATORS)),
+				("value", "Value", None),
+			],
 			Some("caseSensitive"),
 		),
 		Kind::Steps => view! {
@@ -480,7 +497,11 @@ fn rows_view(
 		})
 		.collect_view();
 	let (o, key) = (obj.clone(), fl.key);
-	let blank: Value = Value::Object(cols.iter().map(|(k, _, opts)| (k.to_string(), json!(opts.map(|o| o[0]).unwrap_or("")))).collect());
+	let blank: Value = Value::Object(
+		cols.iter()
+			.map(|(k, _, opts)| (k.to_string(), json!(opts.map(|o| o[0]).unwrap_or(""))))
+			.collect(),
+	);
 	view! {
 		<div class="space-y-1">
 			<span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span>
@@ -491,7 +512,14 @@ fn rows_view(
 	.into_any()
 }
 
-fn step_card(ed: Ed, list_obj: String, list_key: &'static str, i: usize, n: usize, depth: usize) -> AnyView {
+fn step_card(
+	ed: Ed,
+	list_obj: String,
+	list_key: &'static str,
+	i: usize,
+	n: usize,
+	depth: usize,
+) -> AnyView {
 	let ptr = format!("{list_obj}/{list_key}/{i}");
 	let type_name = ed.read_str(&format!("{ptr}/$type"));
 	let id = ed.read_str(&format!("{ptr}/id"));
@@ -576,14 +604,22 @@ fn step_list(ed: Ed, obj: String, key: &'static str, depth: usize) -> AnyView {
 
 fn new_trigger(ty: &str) -> Value {
 	match ty {
-		t::RECORD_TRIGGER => json!({ "$type": ty, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "self" }),
-		t::SCHEDULE_TRIGGER => json!({ "$type": ty, "everyMinutes": 1440, "timeOfDay": "09:00", "timeZone": device_time_zone() }),
+		t::RECORD_TRIGGER => {
+			json!({ "$type": ty, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "self" })
+		}
+		t::SCHEDULE_TRIGGER => {
+			json!({ "$type": ty, "everyMinutes": 1440, "timeOfDay": "09:00", "timeZone": device_time_zone() })
+		}
 		t::NOTIFICATION_TRIGGER => json!({ "$type": ty, "reasons": ["reply", "mention"] }),
 		_ => json!({ "$type": t::MANUAL_TRIGGER }),
 	}
 }
 
-fn trigger_view(ed: Ed, did_text: RwSignal<String>, error: RwSignal<Option<String>>) -> impl IntoView {
+fn trigger_view(
+	ed: Ed,
+	did_text: RwSignal<String>,
+	error: RwSignal<Option<String>>,
+) -> impl IntoView {
 	move || {
 		ed.shape.track();
 		let ty = ed.read_str("/trigger/$type");
@@ -858,11 +894,13 @@ pub fn AutomationEditPage() -> impl IntoView {
 	// Live validation of the record as it would be written.
 	let checked = Memo::new(move |_| {
 		let v = ed.draft.with(|d| prepare(d, None, editing));
-		validate_automation(&v, &ValidateOptions::default()).map_err(|issues| issues.iter().map(|i| i.to_string()).collect::<Vec<_>>())
+		validate_automation(&v, &ValidateOptions::default())
+			.map_err(|issues| issues.iter().map(|i| i.to_string()).collect::<Vec<_>>())
 	});
 
 	let open_json = move |_| {
-		json_text.set(ed.draft.with_untracked(|d| serde_json::to_string_pretty(d).unwrap_or_default()));
+		json_text
+			.set(ed.draft.with_untracked(|d| serde_json::to_string_pretty(d).unwrap_or_default()));
 		json_mode.set(true);
 	};
 	let apply_json = move |_| match serde_json::from_str::<Value>(&json_text.get_untracked()) {
@@ -906,7 +944,8 @@ pub fn AutomationEditPage() -> impl IntoView {
 		busy.set(true);
 		tested.set(None);
 		spawn_local(async move {
-			let secrets = runner::current().map(|r| r.store().borrow().secrets.clone()).unwrap_or_default();
+			let secrets =
+				runner::current().map(|r| r.store().borrow().secrets.clone()).unwrap_or_default();
 			let r = test_run::dry_run(&a, &secrets).await;
 			let _ = tested.try_set(Some(r));
 			let _ = busy.try_set(false);
@@ -930,7 +969,8 @@ pub fn AutomationEditPage() -> impl IntoView {
 				let store = store.clone();
 				let save_one = move |_| {
 					let Some(s) = store.clone() else { return };
-					let value = secret_inputs.with_untracked(|m| m.get(&n2).cloned()).unwrap_or_default();
+					let value =
+						secret_inputs.with_untracked(|m| m.get(&n2).cloned()).unwrap_or_default();
 					if value.is_empty() {
 						return;
 					}
@@ -979,7 +1019,8 @@ pub fn AutomationEditPage() -> impl IntoView {
 	let top = move || {
 		ed.shape.track();
 		let bool_box = move |key: &'static str, label: &'static str, default: bool| {
-			let on = ed.draft.with_untracked(|d| d.get(key).and_then(Value::as_bool)).unwrap_or(default);
+			let on =
+				ed.draft.with_untracked(|d| d.get(key).and_then(Value::as_bool)).unwrap_or(default);
 			view! {
 				<label class="flex items-center gap-2 text-sm">
 					<input
@@ -1056,7 +1097,8 @@ pub fn AutomationEditPage() -> impl IntoView {
 		.into_any()
 	};
 
-	let issues = move || match checked.get() {
+	let issues = move || {
+		match checked.get() {
 		Ok(a) => view! { <div class="alert alert-success text-sm">{summary(&a)}</div> }.into_any(),
 		Err(list) => view! {
 			<div class="alert alert-warning text-sm block">
@@ -1065,6 +1107,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 			</div>
 		}
 		.into_any(),
+	}
 	};
 
 	let test_result = move || {

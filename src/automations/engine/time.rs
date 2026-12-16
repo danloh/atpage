@@ -10,7 +10,10 @@ const DAY_MS: i64 = 86_400_000;
 /// `HH:MM`, 24-hour.
 pub fn parse_time_of_day(s: &str) -> Option<(i64, i64)> {
 	let b = s.as_bytes();
-	if b.len() != 5 || b[2] != b':' || !b.iter().enumerate().all(|(i, c)| i == 2 || c.is_ascii_digit()) {
+	if b.len() != 5
+		|| b[2] != b':'
+		|| !b.iter().enumerate().all(|(i, c)| i == 2 || c.is_ascii_digit())
+	{
 		return None;
 	}
 	let h = i64::from(b[0] - b'0') * 10 + i64::from(b[1] - b'0');
@@ -32,7 +35,8 @@ mod zone {
 
 	fn make(time_zone: &str) -> Option<JsValue> {
 		let intl = Reflect::get(&js_sys::global(), &"Intl".into()).ok()?;
-		let ctor: js_sys::Function = Reflect::get(&intl, &"DateTimeFormat".into()).ok()?.dyn_into().ok()?;
+		let ctor: js_sys::Function =
+			Reflect::get(&intl, &"DateTimeFormat".into()).ok()?.dyn_into().ok()?;
 		let opts = Object::new();
 		for (k, v) in [
 			("timeZone", time_zone),
@@ -51,18 +55,23 @@ mod zone {
 	}
 
 	pub fn formatter(time_zone: &str) -> Option<JsValue> {
-		FORMATTERS.with(|f| f.borrow_mut().entry(time_zone.to_string()).or_insert_with(|| make(time_zone)).clone())
+		FORMATTERS.with(|f| {
+			f.borrow_mut().entry(time_zone.to_string()).or_insert_with(|| make(time_zone)).clone()
+		})
 	}
 
 	/// `[year, month, day, hour, minute, second]` of `at_ms` in the zone.
 	pub fn parts(time_zone: &str, at_ms: i64) -> Option<[i64; 6]> {
 		let f = formatter(time_zone)?;
-		let method: js_sys::Function = Reflect::get(&f, &"formatToParts".into()).ok()?.dyn_into().ok()?;
-		let list: Array = method.call1(&f, &JsValue::from_f64(at_ms as f64)).ok()?.dyn_into().ok()?;
+		let method: js_sys::Function =
+			Reflect::get(&f, &"formatToParts".into()).ok()?.dyn_into().ok()?;
+		let list: Array =
+			method.call1(&f, &JsValue::from_f64(at_ms as f64)).ok()?.dyn_into().ok()?;
 		let mut out = [0i64; 6];
 		for p in list.iter() {
 			let kind = Reflect::get(&p, &"type".into()).ok()?.as_string()?;
-			let value: i64 = Reflect::get(&p, &"value".into()).ok()?.as_string()?.parse().unwrap_or(0);
+			let value: i64 =
+				Reflect::get(&p, &"value".into()).ok()?.as_string()?.parse().unwrap_or(0);
 			let i = match kind.as_str() {
 				"year" => 0,
 				"month" => 1,
@@ -79,14 +88,16 @@ mod zone {
 
 	pub fn device() -> Option<String> {
 		let f = make_default()?;
-		let method: js_sys::Function = Reflect::get(&f, &"resolvedOptions".into()).ok()?.dyn_into().ok()?;
+		let method: js_sys::Function =
+			Reflect::get(&f, &"resolvedOptions".into()).ok()?.dyn_into().ok()?;
 		let o = method.call0(&f).ok()?;
 		Reflect::get(&o, &"timeZone".into()).ok()?.as_string()
 	}
 
 	fn make_default() -> Option<JsValue> {
 		let intl = Reflect::get(&js_sys::global(), &"Intl".into()).ok()?;
-		let ctor: js_sys::Function = Reflect::get(&intl, &"DateTimeFormat".into()).ok()?.dyn_into().ok()?;
+		let ctor: js_sys::Function =
+			Reflect::get(&intl, &"DateTimeFormat".into()).ok()?.dyn_into().ok()?;
 		Reflect::construct(&ctor, &Array::new()).ok()
 	}
 }
@@ -102,7 +113,9 @@ pub fn is_valid_time_zone(time_zone: &str) -> bool {
 	}
 	#[cfg(not(target_arch = "wasm32"))]
 	{
-		time_zone == "UTC" || (time_zone.contains('/') && time_zone.bytes().all(|c| c.is_ascii_alphabetic() || b"/_-+".contains(&c)))
+		time_zone == "UTC"
+			|| (time_zone.contains('/')
+				&& time_zone.bytes().all(|c| c.is_ascii_alphabetic() || b"/_-+".contains(&c)))
 	}
 }
 
@@ -160,7 +173,12 @@ fn time_of_day_ms(every_minutes: i64, time_of_day: Option<&str>) -> i64 {
 }
 
 /// The start (UTC ms) of the schedule period that contains `now_ms`.
-pub fn schedule_slot_start(every_minutes: i64, time_of_day: Option<&str>, time_zone: Option<&str>, now_ms: i64) -> i64 {
+pub fn schedule_slot_start(
+	every_minutes: i64,
+	time_of_day: Option<&str>,
+	time_zone: Option<&str>,
+	now_ms: i64,
+) -> i64 {
 	let period = every_minutes.max(1) * 60_000;
 	// Only whole-day periods follow local days; shorter ones stay on UTC.
 	let zone = if period % DAY_MS == 0 { time_zone } else { None };
@@ -182,7 +200,8 @@ pub fn schedule_slot_start(every_minutes: i64, time_of_day: Option<&str>, time_z
 pub fn local_to_utc(zone: Option<&str>, local_ms: i64) -> i64 {
 	let a = local_ms - zone_offset_ms(zone, local_ms - DAY_MS);
 	let b = local_ms - zone_offset_ms(zone, local_ms + DAY_MS);
-	let valid: Vec<i64> = [a, b].into_iter().filter(|u| u + zone_offset_ms(zone, *u) == local_ms).collect();
+	let valid: Vec<i64> =
+		[a, b].into_iter().filter(|u| u + zone_offset_ms(zone, *u) == local_ms).collect();
 	valid.into_iter().min().unwrap_or(a.max(b))
 }
 
@@ -197,10 +216,19 @@ mod tests {
 		let day = schedule_slot_start(1440, Some("09:00"), None, now);
 		assert_eq!(day, parse_datetime_ms("2026-12-02T09:00:00Z").unwrap());
 		let early = parse_datetime_ms("2026-12-02T08:00:00Z").unwrap();
-		assert_eq!(schedule_slot_start(1440, Some("09:00"), None, early), parse_datetime_ms("2026-12-01T09:00:00Z").unwrap());
-		assert_eq!(schedule_slot_start(60, None, None, now), parse_datetime_ms("2026-12-02T10:00:00Z").unwrap());
+		assert_eq!(
+			schedule_slot_start(1440, Some("09:00"), None, early),
+			parse_datetime_ms("2026-12-01T09:00:00Z").unwrap()
+		);
+		assert_eq!(
+			schedule_slot_start(60, None, None, now),
+			parse_datetime_ms("2026-12-02T10:00:00Z").unwrap()
+		);
 		// A time of day applies to whole-day periods only.
-		assert_eq!(schedule_slot_start(60, Some("09:15"), None, now), parse_datetime_ms("2026-12-02T10:00:00Z").unwrap());
+		assert_eq!(
+			schedule_slot_start(60, Some("09:15"), None, now),
+			parse_datetime_ms("2026-12-02T10:00:00Z").unwrap()
+		);
 		assert_eq!(local_date(now, None), "2026-12-02");
 		assert_eq!(parse_time_of_day("23:59"), Some((23, 59)));
 		assert_eq!(parse_time_of_day("24:00"), None);

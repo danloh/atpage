@@ -16,10 +16,13 @@ use serde_json::{Value, json};
 
 use crate::feed::card::{RefMap, card_view, preview_items};
 use crate::feed::catalog::{AppEntry, CollectionSpec};
-use crate::feed::check::{Level, SampleRecord, check_collection, sample_ref_uris, suggest_collection};
+use crate::feed::check::{
+	Level, SampleRecord, check_collection, sample_ref_uris, suggest_collection,
+};
 use crate::feed::custom::{
-	AppTemplate, MAX_CUSTOM_COLLECTIONS, create_custom_app, custom_app_id, custom_app_record, delete_custom_app,
-	developer_templates, is_custom_key, parse_custom_app, slugify, templates_from_input, update_custom_app,
+	AppTemplate, MAX_CUSTOM_COLLECTIONS, create_custom_app, custom_app_id, custom_app_record,
+	delete_custom_app, developer_templates, is_custom_key, parse_custom_app, slugify,
+	templates_from_input, update_custom_app,
 };
 use crate::feed::gather::records_by_uri;
 use crate::feed::sample::sample_collection;
@@ -62,7 +65,11 @@ fn advanced_json(c: &CollectionSpec) -> String {
 	if let Some(a) = &c.announcement {
 		o.insert("announcement".into(), json!(a));
 	}
-	if o.is_empty() { String::new() } else { serde_json::to_string_pretty(&Value::Object(o)).unwrap_or_default() }
+	if o.is_empty() {
+		String::new()
+	} else {
+		serde_json::to_string_pretty(&Value::Object(o)).unwrap_or_default()
+	}
 }
 
 fn apply_advanced(c: &mut CollectionSpec, text: &str) -> Result<(), String> {
@@ -74,12 +81,18 @@ fn apply_advanced(c: &mut CollectionSpec, text: &str) -> Result<(), String> {
 	}
 	let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
 	let o = v.as_object().ok_or("expected an object")?;
-	if let Some(k) = o.keys().find(|k| !["visibility", "refs", "announcement"].contains(&k.as_str())) {
+	if let Some(k) =
+		o.keys().find(|k| !["visibility", "refs", "announcement"].contains(&k.as_str()))
+	{
 		return Err(format!("unknown field \"{k}\""));
 	}
 	let get = |k: &str| o.get(k).cloned().filter(|v| !v.is_null());
-	c.visibility = get("visibility").map(serde_json::from_value).transpose().map_err(|e| format!("visibility: {e}"))?;
-	c.refs = get("refs").map(serde_json::from_value).transpose().map_err(|e| format!("refs: {e}"))?;
+	c.visibility = get("visibility")
+		.map(serde_json::from_value)
+		.transpose()
+		.map_err(|e| format!("visibility: {e}"))?;
+	c.refs =
+		get("refs").map(serde_json::from_value).transpose().map_err(|e| format!("refs: {e}"))?;
 	c.announcement = get("announcement").and_then(|v| v.as_str().map(str::to_string));
 	Ok(())
 }
@@ -130,8 +143,16 @@ impl Ctx {
 			match sample_collection(&nsid, &me, account.as_deref()).await {
 				Ok(sample) => {
 					let note = match sample.network_repos {
-						Some(n) => format!("{} records from {} of {n} accounts", sample.records.len(), sample.repos.len()),
-						None => format!("{} records from {} account(s)", sample.records.len(), sample.repos.len()),
+						Some(n) => format!(
+							"{} records from {} of {n} accounts",
+							sample.records.len(),
+							sample.repos.len()
+						),
+						None => format!(
+							"{} records from {} account(s)",
+							sample.records.len(),
+							sample.repos.len()
+						),
 					};
 					s.sample_note.update(|m| {
 						m.insert(nsid.clone(), note);
@@ -211,7 +232,10 @@ pub fn AppEditPage() -> impl IntoView {
 				let entry = st.custom.get_untracked().entries.into_iter().find(|e| e.rkey == key);
 				match entry {
 					Some(e) => {
-						existing.set(Some((e.created_at().unwrap_or_default().to_string(), e.cid.clone())));
+						existing.set(Some((
+							e.created_at().unwrap_or_default().to_string(),
+							e.cid.clone(),
+						)));
 						match e.app {
 							Ok(app) => {
 								let n = app.collections.len();
@@ -221,8 +245,12 @@ pub fn AppEditPage() -> impl IntoView {
 								}
 							}
 							Err(why) => {
-								ctx.error.set(Some(format!("This record cannot be used: {why}. Fix it as JSON.")));
-								json_text.set(serde_json::to_string_pretty(&e.value).unwrap_or_default());
+								ctx.error.set(Some(format!(
+									"This record cannot be used: {why}. Fix it as JSON."
+								)));
+								json_text.set(
+									serde_json::to_string_pretty(&e.value).unwrap_or_default(),
+								);
 								json_mode.set(true);
 							}
 						}
@@ -241,7 +269,10 @@ pub fn AppEditPage() -> impl IntoView {
 	let to_json = move || {
 		let app = ctx.draft.get_untracked();
 		let created = existing.get_untracked().map(|(c, _)| c).unwrap_or_else(now_iso);
-		json_text.set(serde_json::to_string_pretty(&custom_app_record(&app, &created, None)).unwrap_or_default());
+		json_text.set(
+			serde_json::to_string_pretty(&custom_app_record(&app, &created, None))
+				.unwrap_or_default(),
+		);
 		json_mode.set(true);
 	};
 	let from_json = move || -> bool {
@@ -252,7 +283,8 @@ pub fn AppEditPage() -> impl IntoView {
 				return false;
 			}
 		};
-		let k = Some(effective_rkey()).filter(|k| is_custom_key(k)).unwrap_or_else(|| "draft".into());
+		let k =
+			Some(effective_rkey()).filter(|k| is_custom_key(k)).unwrap_or_else(|| "draft".into());
 		match parse_custom_app(&k, &v) {
 			Ok(app) => {
 				ctx.draft.set(app);
@@ -274,7 +306,8 @@ pub fn AppEditPage() -> impl IntoView {
 		let a = current_session();
 		let k = effective_rkey();
 		if !is_custom_key(&k) {
-			ctx.error.set(Some("Key: lowercase letters, digits and inner dashes, at most 48.".into()));
+			ctx.error
+				.set(Some("Key: lowercase letters, digits and inner dashes, at most 48.".into()));
 			return;
 		}
 		let app = AppEntry { id: custom_app_id(&k), ..ctx.draft.get_untracked() };
@@ -304,7 +337,10 @@ pub fn AppEditPage() -> impl IntoView {
 
 	let remove = move |_| {
 		let k = effective_rkey();
-		if !window().confirm_with_message(&format!("Delete the custom app \"{k}\"?")).unwrap_or(false) {
+		if !window()
+			.confirm_with_message(&format!("Delete the custom app \"{k}\"?"))
+			.unwrap_or(false)
+		{
 			return;
 		}
 		let a = current_session();
@@ -328,7 +364,9 @@ pub fn AppEditPage() -> impl IntoView {
 		ctx.error.set(None);
 		spawn_local(async move {
 			match templates_from_input(&input).await {
-				Ok(t) if t.is_empty() => ctx.error.set(Some("No usable app definitions there.".into())),
+				Ok(t) if t.is_empty() => {
+					ctx.error.set(Some("No usable app definitions there.".into()))
+				}
 				Ok(t) => ctx.templates.set(t),
 				Err(e) => ctx.error.set(Some(e.to_string())),
 			}
@@ -440,7 +478,12 @@ pub fn AppEditPage() -> impl IntoView {
 }
 
 #[component]
-fn AppForm(ctx: Ctx, rkey: RwSignal<String>, rkey_touched: RwSignal<bool>, editing: bool) -> impl IntoView {
+fn AppForm(
+	ctx: Ctx,
+	rkey: RwSignal<String>,
+	rkey_touched: RwSignal<bool>,
+	editing: bool,
+) -> impl IntoView {
 	let d = ctx.draft;
 	view! {
 		<fieldset class="fieldset">
@@ -566,7 +609,8 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 		spawn_local(async move {
 			let t = developer_templates(&n).await;
 			if t.is_empty() {
-				ctx.error.set(Some(format!("The developer of {n} has published no app definition.")));
+				ctx.error
+					.set(Some(format!("The developer of {n} has published no app definition.")));
 			} else {
 				ctx.error.set(None);
 				ctx.templates.set(t);

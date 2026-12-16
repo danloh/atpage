@@ -23,7 +23,11 @@ enum Tab {
 }
 
 fn handle_or_did(profiles: &HashMap<String, ProfileRes>, did: &str) -> String {
-	profiles.get(did).map(|p| p.handle.clone()).filter(|h| h != "handle.invalid").unwrap_or_else(|| did.to_string())
+	profiles
+		.get(did)
+		.map(|p| p.handle.clone())
+		.filter(|h| h != "handle.invalid")
+		.unwrap_or_else(|| did.to_string())
 }
 
 #[component]
@@ -43,8 +47,10 @@ pub fn PagesPage() -> impl IntoView {
 		spawn_local(async move {
 			match my_pages(&did).await {
 				Ok(list) => {
-					let mut dids: Vec<String> =
-						list.iter().filter_map(|p| parse_page_uri(&p.record.uri).map(|(d, _)| d)).collect();
+					let mut dids: Vec<String> = list
+						.iter()
+						.filter_map(|p| parse_page_uri(&p.record.uri).map(|(d, _)| d))
+						.collect();
 					dids.sort();
 					dids.dedup();
 					let sources = update_sources(&list);

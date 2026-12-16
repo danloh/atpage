@@ -23,9 +23,11 @@ const MAX_RECORDS: usize = 100;
 
 /// Collections a custom app may not read: Bluesky's own records, atproto
 /// internals, chat, and atpage's own records.
-const RESERVED_PREFIXES: [&str; 5] = ["app.bsky.", "chat.bsky.", "com.atproto.", "tools.ozone.", "app.atpage."];
+const RESERVED_PREFIXES: [&str; 5] =
+	["app.bsky.", "chat.bsky.", "com.atproto.", "tools.ozone.", "app.atpage."];
 
-const RECORD_FIELDS: [&str; 7] = ["$type", "name", "homepage", "description", "collections", "createdAt", "updatedAt"];
+const RECORD_FIELDS: [&str; 7] =
+	["$type", "name", "homepage", "description", "collections", "createdAt", "updatedAt"];
 
 pub fn custom_app_id(rkey: &str) -> String {
 	format!("{CUSTOM_APP_PREFIX}{rkey}")
@@ -51,8 +53,9 @@ pub fn is_reserved_collection(nsid: &str) -> bool {
 
 /// An atproto datetime: RFC 3339 with a time zone, at most 64 characters.
 fn is_datetime(v: Option<&Value>) -> bool {
-	v.and_then(Value::as_str)
-		.is_some_and(|s| s.len() <= 64 && chrono::DateTime::parse_from_rfc3339(s).is_ok() && s.contains('T'))
+	v.and_then(Value::as_str).is_some_and(|s| {
+		s.len() <= 64 && chrono::DateTime::parse_from_rfc3339(s).is_ok() && s.contains('T')
+	})
 }
 
 /// A custom app from its record; `Err` says why it is unusable.
@@ -77,7 +80,10 @@ pub fn parse_custom_app(rkey: &str, value: &Value) -> Result<AppEntry, String> {
 	if v.contains_key("updatedAt") && !is_datetime(v.get("updatedAt")) {
 		return Err("updatedAt: expected a datetime".into());
 	}
-	if v.get("collections").and_then(Value::as_array).is_some_and(|c| c.len() > MAX_CUSTOM_COLLECTIONS) {
+	if v.get("collections")
+		.and_then(Value::as_array)
+		.is_some_and(|c| c.len() > MAX_CUSTOM_COLLECTIONS)
+	{
 		return Err(format!("more than {MAX_CUSTOM_COLLECTIONS} collections"));
 	}
 	let mut entry = json!({
@@ -178,14 +184,20 @@ fn rkey_of(uri: &str) -> &str {
 pub async fn list_custom_apps(did: &str) -> Result<(Vec<CustomAppEntry>, bool), XrpcError> {
 	let pds = identity::pds_for(did).await?;
 	let (records, more) = repo::list_all(&pds, did, FEED_APP, MAX_RECORDS).await?;
-	let mut out: Vec<CustomAppEntry> =
-		records.into_iter().map(|r| CustomAppEntry::new(rkey_of(&r.uri), &r.cid, r.value)).collect();
+	let mut out: Vec<CustomAppEntry> = records
+		.into_iter()
+		.map(|r| CustomAppEntry::new(rkey_of(&r.uri), &r.cid, r.value))
+		.collect();
 	out.sort_by(|a, b| a.rkey.cmp(&b.rkey));
 	Ok((out, !more))
 }
 
 /// Creates a new custom app record; fails if the key is taken.
-pub async fn create_custom_app(auth: &AuthData, rkey: &str, app: &AppEntry) -> Result<repo::WriteOut, String> {
+pub async fn create_custom_app(
+	auth: &AuthData,
+	rkey: &str,
+	app: &AppEntry,
+) -> Result<repo::WriteOut, String> {
 	let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 	let record = custom_app_record(app, &now, None);
 	parse_custom_app(rkey, &record)?;
@@ -256,7 +268,8 @@ pub async fn templates_from_input(input: &str) -> Result<Vec<AppTemplate>, XrpcE
 	let x = input.trim().trim_start_matches('@');
 	if let Some(rest) = x.strip_prefix("at://") {
 		let mut parts = rest.split('/');
-		let (Some(who), Some(col), Some(rkey), None) = (parts.next(), parts.next(), parts.next(), parts.next())
+		let (Some(who), Some(col), Some(rkey), None) =
+			(parts.next(), parts.next(), parts.next(), parts.next())
 		else {
 			return Ok(Vec::new());
 		};
@@ -292,7 +305,8 @@ pub fn lexicon_did_from_txt(values: &[String]) -> Option<String> {
 	let mut dids: Vec<String> = Vec::new();
 	for raw in values {
 		// DNS JSON answers quote strings and may split long ones ("a" "b").
-		let v: String = raw.split('"').filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join("");
+		let v: String =
+			raw.split('"').filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join("");
 		if let Some(did) = v.trim().strip_prefix("did=")
 			&& crate::core::lexicon::is_did(did)
 			&& !dids.iter().any(|d| d == did)
@@ -308,7 +322,10 @@ pub fn lexicon_did_from_txt(values: &[String]) -> Option<String> {
 pub async fn lexicon_account(nsid: &str) -> Option<String> {
 	let name = lexicon_dns_name(nsid)?;
 	let urls = [
-		format!("https://cloudflare-dns.com/dns-query?name={}&type=TXT", super::text::js_encode(&name)),
+		format!(
+			"https://cloudflare-dns.com/dns-query?name={}&type=TXT",
+			super::text::js_encode(&name)
+		),
 		format!("https://dns.google/resolve?name={}&type=TXT", super::text::js_encode(&name)),
 	];
 	for url in urls {
@@ -384,7 +401,10 @@ mod tests {
 	fn slugs_and_dns() {
 		assert_eq!(slugify("Pink Sea!"), "pink-sea");
 		assert_eq!(slugify("  --  "), "");
-		assert_eq!(lexicon_dns_name("com.example.blog.post").as_deref(), Some("_lexicon.blog.example.com"));
+		assert_eq!(
+			lexicon_dns_name("com.example.blog.post").as_deref(),
+			Some("_lexicon.blog.example.com")
+		);
 		assert_eq!(
 			lexicon_did_from_txt(&["\"did=did:plc:abc\"".to_string()]).as_deref(),
 			Some("did:plc:abc")

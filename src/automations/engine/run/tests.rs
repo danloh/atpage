@@ -18,30 +18,56 @@ struct Mock {
 
 impl Effects for Mock {
 	async fn get_record(&self, uri: &str) -> EffectResult<FoundRecord> {
-		Ok(FoundRecord { uri: uri.into(), cid: "c1".into(), value: json!({"text": "liked post", "embed": {"external": {"uri": "https://l.example/x", "title": "L"}}}) })
+		Ok(FoundRecord {
+			uri: uri.into(),
+			cid: "c1".into(),
+			value: json!({"text": "liked post", "embed": {"external": {"uri": "https://l.example/x", "title": "L"}}}),
+		})
 	}
 	async fn get_profile(&self, actor: &str) -> EffectResult<Value> {
 		Ok(json!({"did": actor, "handle": "alice.test"}))
 	}
 	async fn search(&self, _req: &SearchRequest) -> EffectResult<Vec<FoundRecord>> {
 		Ok(vec![
-			FoundRecord { uri: "at://did:plc:me/app.atpage.page/1".into(), cid: "a".into(), value: json!({"title": "Other"}) },
-			FoundRecord { uri: "at://did:plc:me/app.atpage.page/2".into(), cid: "b".into(), value: json!({"title": "Today I learned"}) },
+			FoundRecord {
+				uri: "at://did:plc:me/app.atpage.page/1".into(),
+				cid: "a".into(),
+				value: json!({"title": "Other"}),
+			},
+			FoundRecord {
+				uri: "at://did:plc:me/app.atpage.page/2".into(),
+				cid: "b".into(),
+				value: json!({"title": "Today I learned"}),
+			},
 		])
 	}
 	async fn fetch_url(&self, req: &HttpRequest, _f: &str) -> EffectResult<HttpResponse> {
 		self.hooks.borrow_mut().push(req.clone());
 		Ok(HttpResponse { status: 200, body: json!([{"date": "2026-12-02", "name": "Day"}]) })
 	}
-	async fn create_record(&self, collection: &str, rkey: &str, record: &Map<String, Value>) -> EffectResult<StrongRef> {
+	async fn create_record(
+		&self,
+		collection: &str,
+		rkey: &str,
+		record: &Map<String, Value>,
+	) -> EffectResult<StrongRef> {
 		let uri = format!("at://did:plc:me/{collection}/{rkey}");
 		if self.taken.borrow().contains(&rkey.to_string()) {
 			return Err(EffectError::Duplicate { uri, existing: None });
 		}
-		self.created.borrow_mut().push((collection.into(), rkey.into(), Value::Object(record.clone())));
+		self.created.borrow_mut().push((
+			collection.into(),
+			rkey.into(),
+			Value::Object(record.clone()),
+		));
 		Ok(StrongRef { uri, cid: "new".into() })
 	}
-	async fn update_record(&self, uri: &str, _p: &Map<String, Value>, _s: bool) -> EffectResult<StrongRef> {
+	async fn update_record(
+		&self,
+		uri: &str,
+		_p: &Map<String, Value>,
+		_s: bool,
+	) -> EffectResult<StrongRef> {
 		Ok(StrongRef { uri: uri.into(), cid: "u".into() })
 	}
 	async fn delete_record(&self, _uri: &str) -> EffectResult<()> {
@@ -65,7 +91,8 @@ impl Effects for Mock {
 
 fn automation(trigger: Value, steps: Value) -> Automation {
 	let v = json!({"name": "t", "trigger": trigger, "steps": steps, "createdAt": "2026-12-01T00:00:00.000Z"});
-	crate::automations::engine::validate::validate_automation(&v, &Default::default()).unwrap_or_else(|e| panic!("{e:?}"))
+	crate::automations::engine::validate::validate_automation(&v, &Default::default())
+		.unwrap_or_else(|e| panic!("{e:?}"))
 }
 
 fn post_event(text: &str) -> SourceEvent {
@@ -86,7 +113,12 @@ fn post_event(text: &str) -> SourceEvent {
 const URI: &str = "at://did:plc:me/app.atpage.automation/3auto";
 const MINE: &str = r#"{"$type": "app.atpage.automation#recordTrigger", "collection": "app.bsky.feed.post", "operations": ["create"]}"#;
 
-fn run<'a>(a: &'a Automation, m: &'a Mock, event: Option<SourceEvent>, f: impl FnOnce(&mut RunInput<'a, Mock>)) -> RunResult {
+fn run<'a>(
+	a: &'a Automation,
+	m: &'a Mock,
+	event: Option<SourceEvent>,
+	f: impl FnOnce(&mut RunInput<'a, Mock>),
+) -> RunResult {
 	let source = RunSource { key: "k@c".into(), time_us: 1_764_633_600_000_000, event };
 	let mut input = RunInput::new(a, URI, "did:plc:me", m, source);
 	input.now_ms = 1_764_633_600_000;
@@ -206,7 +238,11 @@ fn secrets() {
 		]),
 	);
 	let lookup = |name: &str, host: &str| {
-		if name == "TOKEN" && host == "hook.example" { SecretLookup::Found("s3cr3t-value".into()) } else { SecretLookup::HostDenied }
+		if name == "TOKEN" && host == "hook.example" {
+			SecretLookup::Found("s3cr3t-value".into())
+		} else {
+			SecretLookup::HostDenied
+		}
 	};
 	let m = Mock::default();
 	let r = run(&a, &m, Some(post_event("x")), |i| i.secret_for_host = Some(&lookup));
@@ -225,7 +261,9 @@ fn secrets() {
 			{"$type": t::CREATE_RECORD, "id": "c", "collection": "app.bsky.feed.like", "record": {"note": "x{{event.record.text}}"}}
 		]),
 	);
-	let r = run(&echo, &Mock::default(), Some(post_event("s3cr3t-value")), |i| i.secret_for_host = Some(&lookup));
+	let r = run(&echo, &Mock::default(), Some(post_event("s3cr3t-value")), |i| {
+		i.secret_for_host = Some(&lookup)
+	});
 	assert_eq!(r.status, RunStatus::Failed);
 	assert!(r.permanent);
 	assert!(!r.error.unwrap().contains("s3cr3t"));
@@ -247,7 +285,10 @@ fn loops_and_schedule() {
 	let r = run(&a, &m, None, |i| i.now_ms = nine);
 	assert_eq!(r.status, RunStatus::Ok, "{r:?}");
 	assert_eq!(m.hooks.borrow()[0].url, "https://date.example/2026-12-02");
-	assert_eq!(r.steps.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["h", "isToday", "each", "p[0]"]);
+	assert_eq!(
+		r.steps.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+		["h", "isToday", "each", "p[0]"]
+	);
 	assert_eq!(m.created.borrow()[0].0, "app.bsky.feed.post");
 	// Dry run sends no fetch at all.
 	let m = Mock::default();

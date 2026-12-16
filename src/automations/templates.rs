@@ -25,7 +25,9 @@ pub fn templates() -> Vec<Template> {
 			id: "til-to-page",
 			title: "Collect my #til posts into a page",
 			description: "When you post or quote with #til, add the post to your page “Today I learned”. Replies are skipped.",
-			fill: Some("Create a page titled “Today I learned” first (Pages → New page), or put the title of another page of yours in the Variable step “pageTitle”. To use another hashtag, change the pattern in the first Condition."),
+			fill: Some(
+				"Create a page titled “Today I learned” first (Pages → New page), or put the title of another page of yours in the Variable step “pageTitle”. To use another hashtag, change the pattern in the first Condition.",
+			),
 			automation: json!({
 				"name": "Collect my #til posts into a page",
 				"trigger": {"$type": t::RECORD_TRIGGER, "collection": POST, "operations": ["create"], "actors": "self"},
@@ -83,7 +85,9 @@ pub fn templates() -> Vec<Template> {
 			id: "notify-accounts",
 			title: "Notify me when these accounts post",
 			description: "A notification on this device for every new post of up to 10 accounts you pick.",
-			fill: Some("Under Trigger → Accounts, enter the handles of the accounts to follow (e.g. alice.bsky.social), separated by commas."),
+			fill: Some(
+				"Under Trigger → Accounts, enter the handles of the accounts to follow (e.g. alice.bsky.social), separated by commas.",
+			),
 			automation: json!({
 				"name": "Notify me when these accounts post",
 				"trigger": {"$type": t::RECORD_TRIGGER, "collection": POST, "operations": ["create"], "actors": "dids", "dids": []},
@@ -97,7 +101,9 @@ pub fn templates() -> Vec<Template> {
 			id: "webhook-posts",
 			title: "Send my posts to a webhook",
 			description: "When you post, send the text and link to a chat or service webhook (Discord-style JSON). The webhook host must accept browser requests (CORS).",
-			fill: Some("In the Webhook step, replace the URL with your webhook’s address. Keep any token out of the URL text: put it under Secrets, which stay on this device."),
+			fill: Some(
+				"In the Webhook step, replace the URL with your webhook’s address. Keep any token out of the URL text: put it under Secrets, which stay on this device.",
+			),
 			automation: json!({
 				"name": "Send my posts to a webhook",
 				"trigger": {"$type": t::RECORD_TRIGGER, "collection": POST, "operations": ["create"], "actors": "self"},
@@ -141,7 +147,9 @@ pub fn templates() -> Vec<Template> {
 			id: "holiday-post",
 			title: "Post about today’s public holiday",
 			description: "Every morning, check a free public-holiday calendar (date.nager.at) for your country, and post when today is a holiday. On other days it does nothing.",
-			fill: Some("In the Variable step “country”, put your country’s two-letter code (e.g. CN, US, DE, JP). Under Trigger, check the time and the time zone."),
+			fill: Some(
+				"In the Variable step “country”, put your country’s two-letter code (e.g. CN, US, DE, JP). Under Trigger, check the time and the time zone.",
+			),
 			automation: json!({
 				"name": "Post about today’s public holiday",
 				"description": "Posts the name of today’s public holiday, from date.nager.at.",

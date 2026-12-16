@@ -17,8 +17,8 @@ use crate::pagekit::load::{LoadedPage, load_page};
 use crate::pagekit::positions::{Positioned, plan_move_within};
 use crate::pagekit::resolve::{Collect, resolve_input, subject_value};
 use crate::pagekit::writes::{
-	ItemInput, ReviewInput, StrongRef, add_item, delete_item, follow_page, follows, owner_decides, unfollow_page,
-	update_item, write_reviews,
+	ItemInput, ReviewInput, StrongRef, add_item, delete_item, follow_page, follows, owner_decides,
+	unfollow_page, update_item, write_reviews,
 };
 use crate::pagekit::{label_color, page_share_url, page_tags, page_uri};
 use crate::pages::nav::Nav;
@@ -60,7 +60,11 @@ fn name_of(profiles: &std::collections::HashMap<String, ProfileRes>, did: &str) 
 }
 
 fn handle_or_did(profiles: &std::collections::HashMap<String, ProfileRes>, did: &str) -> String {
-	profiles.get(did).map(|p| p.handle.clone()).filter(|h| h != "handle.invalid").unwrap_or_else(|| did.to_string())
+	profiles
+		.get(did)
+		.map(|p| p.handle.clone())
+		.filter(|h| h != "handle.invalid")
+		.unwrap_or_else(|| did.to_string())
 }
 
 #[component]
@@ -87,7 +91,13 @@ pub fn TopicPage() -> impl IntoView {
 		spawn_local(async move {
 			let res = async {
 				let did = identity::resolve_actor(&name).await?;
-				load_page(&page_uri(&did, &rkey), (!viewer.is_empty()).then_some(viewer.as_str()), view, None).await
+				load_page(
+					&page_uri(&did, &rkey),
+					(!viewer.is_empty()).then_some(viewer.as_str()),
+					view,
+					None,
+				)
+				.await
 			}
 			.await;
 			if generation.try_get_value() != Some(generation_now) {
@@ -101,7 +111,10 @@ pub fn TopicPage() -> impl IntoView {
 					let curator = p.is_curator(&viewer);
 					page.set(Some(Arc::new(p)));
 					if !viewer.is_empty() && !curator && following.get_untracked().is_none() {
-						let f = follows(&viewer).await.map(|f| f.iter().any(|(s, _)| *s == uri)).unwrap_or(false);
+						let f = follows(&viewer)
+							.await
+							.map(|f| f.iter().any(|(s, _)| *s == uri))
+							.unwrap_or(false);
 						following.set(Some(f));
 					}
 				}
@@ -433,14 +446,26 @@ fn LabelPicker(labels: Vec<PageLabel>, selected: RwSignal<Vec<String>>) -> impl 
 type Move = Option<(Arc<Vec<Positioned>>, Arc<Vec<Positioned>>, usize, usize)>;
 
 #[component]
-fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, viewer: String, qa: bool, mv: Move) -> impl IntoView {
+fn EntryCard(
+	ctx: Ctx,
+	page: Arc<LoadedPage>,
+	entry: PageEntry,
+	curator: bool,
+	viewer: String,
+	qa: bool,
+	mv: Move,
+) -> impl IntoView {
 	let subject = page.subjects.get(&entry.subject_key).cloned();
 	let credited = entry.original_collector.clone().unwrap_or_else(|| entry.collector.clone());
 	let collector_name = name_of(&page.profiles, &credited);
-	let collector_href = crate::helper::base::href(&format!("/{}", handle_or_did(&page.profiles, &credited)));
+	let collector_href =
+		crate::helper::base::href(&format!("/{}", handle_or_did(&page.profiles, &credited)));
 	let when = time_ago(&entry.collected_at, now_ms());
-	let labels: Vec<PageLabel> =
-		entry.labels.iter().filter_map(|id| page.page.labels.iter().find(|l| &l.id == id).cloned()).collect();
+	let labels: Vec<PageLabel> = entry
+		.labels
+		.iter()
+		.filter_map(|id| page.page.labels.iter().find(|l| &l.id == id).cloned())
+		.collect();
 	let item = StrongRef { uri: entry.uri.clone(), cid: entry.cid.clone() };
 	let own = split_at_uri(&entry.uri).is_some_and(|(d, _, _)| d == viewer);
 	let od = owner_decides(&page.uri, page.owner(), &page.gathered.reviews, &item, &viewer);
@@ -457,9 +482,19 @@ fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, v
 		let item = item.clone();
 		let reviews = reviews.clone();
 		move |decision: &str, labels: Option<Vec<String>>, position: Option<String>| {
-			let input = ReviewInput { page: page_uri.clone(), item: item.clone(), decision: decision.into(), labels, position };
+			let input = ReviewInput {
+				page: page_uri.clone(),
+				item: item.clone(),
+				decision: decision.into(),
+				labels,
+				position,
+			};
 			let reviews = reviews.clone();
-			ctx.act(async move { write_reviews(&current_session(), &[input], &reviews).await.map_err(|e| e.to_string()) });
+			ctx.act(async move {
+				write_reviews(&current_session(), &[input], &reviews)
+					.await
+					.map_err(|e| e.to_string())
+			});
 		}
 	};
 	let review_hide = review.clone();
@@ -493,7 +528,11 @@ fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, v
 				})
 				.collect();
 			let reviews = reviews.clone();
-			ctx.act(async move { write_reviews(&current_session(), &inputs, &reviews).await.map_err(|e| e.to_string()) });
+			ctx.act(async move {
+				write_reviews(&current_session(), &inputs, &reviews)
+					.await
+					.map_err(|e| e.to_string())
+			});
 		}
 	};
 	let move_up = move_by.clone();
@@ -609,14 +648,21 @@ fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, v
 /// Drops focus, which closes a focus dropdown.
 fn blur_active() {
 	use wasm_bindgen::JsCast;
-	if let Some(el) = document().active_element().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+	if let Some(el) =
+		document().active_element().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+	{
 		let _ = el.blur();
 	}
 }
 
 /// Edits one's own entry: title, note, labels.
 #[component]
-fn EditEntry(ctx: Ctx, current: crate::core::feed::RawRecord, labels: Vec<PageLabel>, editing: RwSignal<bool>) -> impl IntoView {
+fn EditEntry(
+	ctx: Ctx,
+	current: crate::core::feed::RawRecord,
+	labels: Vec<PageLabel>,
+	editing: RwSignal<bool>,
+) -> impl IntoView {
 	let v = &current.value;
 	let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
 	let title = RwSignal::new(get("title"));
@@ -636,7 +682,12 @@ fn EditEntry(ctx: Ctx, current: crate::core::feed::RawRecord, labels: Vec<PageLa
 			title: title.get_untracked(),
 			note: note.get_untracked(),
 		};
-		ctx.act(async move { update_item(&current_session(), &cur, &input).await.map(|_| ()).map_err(|e| e.to_string()) });
+		ctx.act(async move {
+			update_item(&current_session(), &cur, &input)
+				.await
+				.map(|_| ())
+				.map_err(|e| e.to_string())
+		});
 	};
 	view! {
 		<div class="flex flex-col gap-2 border-t border-base-300 pt-2">
@@ -725,7 +776,8 @@ fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 			.into_any(),
 		})
 	};
-	let labels = move || ctx.page.with(|p| p.as_ref().map(|p| p.page.labels.clone()).unwrap_or_default());
+	let labels =
+		move || ctx.page.with(|p| p.as_ref().map(|p| p.page.labels.clone()).unwrap_or_default());
 	view! {
 		<Show when=move || open.get()>
 			<div class="card card-border p-3 flex flex-col gap-2">

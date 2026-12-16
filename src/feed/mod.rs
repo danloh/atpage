@@ -133,7 +133,13 @@ impl FeedState {
 		}
 		let dir = self.dir.get_untracked();
 		let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-		let optimistic = prefs::record_for(&dir, &next, self.prefs_record.get_untracked().as_ref(), &auth.did, &now);
+		let optimistic = prefs::record_for(
+			&dir,
+			&next,
+			self.prefs_record.get_untracked().as_ref(),
+			&auth.did,
+			&now,
+		);
 		self.prefs_record.set(Some(optimistic));
 		let c = prefs::update(&auth, &dir, &next).await.map_err(|e| e.to_string())?;
 		self.prefs_record.set(c.record);

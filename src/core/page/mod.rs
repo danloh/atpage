@@ -22,8 +22,8 @@ mod assemble;
 mod url;
 
 pub use assemble::{
-    page_assemble, EntryGroup, PageAssembleRequest, PageAssembly, PageEntry, RejectedEntry,
-    ResolvedView, SubjectTime, MAX_PAGE_ENTRIES, MAX_PAGE_INPUT_RECORDS,
+	EntryGroup, MAX_PAGE_ENTRIES, MAX_PAGE_INPUT_RECORDS, PageAssembleRequest, PageAssembly,
+	PageEntry, RejectedEntry, ResolvedView, SubjectTime, page_assemble,
 };
 pub use url::canonical_url;
 

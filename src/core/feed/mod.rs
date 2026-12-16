@@ -30,16 +30,16 @@ mod merge;
 mod page;
 
 pub use index::{
-    cursor_after, head_start, head_starts, index_page, record_key, record_keys, HeadStartsInput,
-    IndexPageInput, IndexPageOutput, KnownSource, RecordKeysInput, SortKey,
+	HeadStartsInput, IndexPageInput, IndexPageOutput, KnownSource, RecordKeysInput, SortKey,
+	cursor_after, head_start, head_starts, index_page, record_key, record_keys,
 };
 pub(crate) use key::split_uri;
 pub use key::{get_field, tid_cursor_at, tid_timestamp_ms, tid_upper_bound};
-pub use merge::{merge, MergeEntry, MergeInput, MergeOutput, MergeSource, MergedItem};
+pub use merge::{MergeEntry, MergeInput, MergeOutput, MergeSource, MergedItem, merge};
 pub use page::{
-    page, page_plan, CollectionRule, FeedItem, FetchedPage, PageInput, PageOutput, PlanInput,
-    RawRecord, SourceInput, SourceNeed, SourceRef, SourceStart, TimeRule, VisibilityRule,
-    UNORDERED_MAX_PAGES,
+	CollectionRule, FeedItem, FetchedPage, PageInput, PageOutput, PlanInput, RawRecord,
+	SourceInput, SourceNeed, SourceRef, SourceStart, TimeRule, UNORDERED_MAX_PAGES, VisibilityRule,
+	page, page_plan,
 };
 
 use std::fmt;
@@ -52,19 +52,19 @@ pub const MAX_LIMIT: u32 = 100;
 pub struct Error(pub String);
 
 impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
+	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		f.write_str(&self.0)
+	}
 }
 
 impl std::error::Error for Error {}
 
 fn check_limit(limit: u32) -> Result<usize, Error> {
-    if (1..=MAX_LIMIT).contains(&limit) {
-        Ok(limit as usize)
-    } else {
-        Err(Error(format!("limit must be 1..={MAX_LIMIT}")))
-    }
+	if (1..=MAX_LIMIT).contains(&limit) {
+		Ok(limit as usize)
+	} else {
+		Err(Error(format!("limit must be 1..={MAX_LIMIT}")))
+	}
 }
 
 #[cfg(test)]

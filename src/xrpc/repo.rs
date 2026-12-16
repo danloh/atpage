@@ -2,9 +2,9 @@
 //! signed-in account's own repo.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{auth_procedure, identity, query, split_at_uri, XrpcError};
+use super::{XrpcError, auth_procedure, identity, query, split_at_uri};
 use crate::resources::auth::AuthData;
 
 /// One record as `getRecord` / `listRecords` return it.

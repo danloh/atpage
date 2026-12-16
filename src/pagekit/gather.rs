@@ -54,30 +54,38 @@ fn raw(r: repo::Record) -> RawRecord {
 
 /// A repo's records of `collection` that point at `page_uri`; the bool says
 /// whether the listing stopped at the cap.
-async fn list_for_page(did: &str, collection: &str, page_uri: &str) -> Result<(Vec<RawRecord>, bool), XrpcError> {
+async fn list_for_page(
+	did: &str,
+	collection: &str,
+	page_uri: &str,
+) -> Result<(Vec<RawRecord>, bool), XrpcError> {
 	let mut pds = identity::pds_for(did).await?;
 	let mut moved = false;
 	let mut out = Vec::new();
 	let mut cursor: Option<String> = None;
 	let mut seen = BTreeSet::new();
 	for _ in 0..MAX_PAGES {
-		let page = match repo::list_records(&pds, did, collection, 100, cursor.as_deref(), false).await {
-			Ok(p) => p,
-			// The account may have moved since its DID was cached.
-			Err(e) if !moved && !e.is_transient() => {
-				identity::forget(did);
-				let fresh = identity::pds_for(did).await?;
-				if fresh == pds {
-					return Err(e);
+		let page =
+			match repo::list_records(&pds, did, collection, 100, cursor.as_deref(), false).await {
+				Ok(p) => p,
+				// The account may have moved since its DID was cached.
+				Err(e) if !moved && !e.is_transient() => {
+					identity::forget(did);
+					let fresh = identity::pds_for(did).await?;
+					if fresh == pds {
+						return Err(e);
+					}
+					moved = true;
+					pds = fresh;
+					repo::list_records(&pds, did, collection, 100, cursor.as_deref(), false).await?
 				}
-				moved = true;
-				pds = fresh;
-				repo::list_records(&pds, did, collection, 100, cursor.as_deref(), false).await?
-			}
-			Err(e) => return Err(e),
-		};
+				Err(e) => return Err(e),
+			};
 		out.extend(
-			page.records.into_iter().filter(|r| r.value.get("page").and_then(Value::as_str) == Some(page_uri)).map(raw),
+			page.records
+				.into_iter()
+				.filter(|r| r.value.get("page").and_then(Value::as_str) == Some(page_uri))
+				.map(raw),
 		);
 		match page.cursor {
 			Some(c) if seen.insert(c.clone()) => cursor = Some(c),
@@ -95,8 +103,8 @@ fn sorted_unique(mut v: Vec<RawRecord>) -> Vec<RawRecord> {
 
 /// Gathers the page at `page_uri` (`at://did/app.atpage.page/rkey`).
 pub async fn gather_page(page_uri: &str) -> Result<Gathered, XrpcError> {
-	let (owner, collection, rkey) =
-		split_at_uri(page_uri).ok_or_else(|| XrpcError::local("InvalidInput", "not a page link"))?;
+	let (owner, collection, rkey) = split_at_uri(page_uri)
+		.ok_or_else(|| XrpcError::local("InvalidInput", "not a page link"))?;
 	if collection != PAGE {
 		return Err(XrpcError::local("InvalidInput", "not a page link"));
 	}
@@ -104,8 +112,11 @@ pub async fn gather_page(page_uri: &str) -> Result<Gathered, XrpcError> {
 	let page = raw(repo::get_record(&pds, owner, PAGE, rkey).await?);
 	let repos = repos_of(owner, &page.value);
 
-	let jobs: Vec<(usize, String, bool)> =
-		repos.iter().enumerate().flat_map(|(i, d)| [(i, d.clone(), true), (i, d.clone(), false)]).collect();
+	let jobs: Vec<(usize, String, bool)> = repos
+		.iter()
+		.enumerate()
+		.flat_map(|(i, d)| [(i, d.clone(), true), (i, d.clone(), false)])
+		.collect();
 	let listed = pool(jobs.clone(), CONCURRENCY, |(_, did, items)| async move {
 		list_for_page(&did, if items { PAGE_ITEM } else { PAGE_REVIEW }, page_uri).await
 	})
@@ -134,7 +145,8 @@ pub async fn gather_page(page_uri: &str) -> Result<Gathered, XrpcError> {
 		}
 	}
 	// An unreadable editor contributes nothing (not half of their records).
-	let from_unreachable = |r: &RawRecord| split_at_uri(&r.uri).is_some_and(|(d, _, _)| unreachable.contains(d));
+	let from_unreachable =
+		|r: &RawRecord| split_at_uri(&r.uri).is_some_and(|(d, _, _)| unreachable.contains(d));
 	out.items.retain(|r| !from_unreachable(r));
 	out.reviews.retain(|r| !from_unreachable(r));
 	out.items = sorted_unique(out.items);

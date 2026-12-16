@@ -4,8 +4,8 @@ use serde_json::json;
 use crate::xrpc::repo;
 
 use super::{
-	auth::{resolve_did, AuthData},
-	record::{get_record, PutResp},
+	auth::{AuthData, resolve_did},
+	record::{PutResp, get_record},
 };
 
 #[derive(Clone, Default, Serialize, Deserialize)]

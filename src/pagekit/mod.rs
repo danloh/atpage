@@ -19,8 +19,8 @@ pub mod writes;
 
 use std::cell::Cell;
 
-pub use crate::core::lexicon::nsid::{PAGE, PAGE_FOLLOW, PAGE_ITEM, PAGE_REVIEW};
 use crate::core::lexicon::is_did;
+pub use crate::core::lexicon::nsid::{PAGE, PAGE_FOLLOW, PAGE_ITEM, PAGE_REVIEW};
 
 // ---- Page links ----
 
@@ -39,7 +39,9 @@ pub fn page_uri(did: &str, rkey: &str) -> String {
 
 /// In-app path of a page: `/page/<handle or DID>/<rkey>`.
 pub fn page_path(name: &str, rkey: &str) -> String {
-	let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b));
+	let plain = |s: &str| {
+		!s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+	};
 	let seg = |s: &str| {
 		if s == "." || s == ".." {
 			s.replace('.', "%2E")
@@ -81,7 +83,9 @@ pub fn label_color(token: Option<&str>) -> &'static str {
 
 fn random_suffix(n: usize) -> String {
 	const A: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-	(0..n).map(|_| A[(js_sys::Math::random() * A.len() as f64) as usize % A.len()] as char).collect()
+	(0..n)
+		.map(|_| A[(js_sys::Math::random() * A.len() as f64) as usize % A.len()] as char)
+		.collect()
 }
 
 /// A fresh label id: the name's slug plus a random suffix (`society-k3x9q2ma`),
@@ -114,7 +118,8 @@ pub fn new_label_id(name: &str, taken: &[String]) -> String {
 pub const MAX_PAGE_TAGS: usize = 8;
 
 fn is_tag_punct(c: char) -> bool {
-	c.is_ascii_punctuation() || matches!(c, '…' | '。' | '、' | '，' | '！' | '？' | '：' | '；' | '“' | '”' | '‘' | '’')
+	c.is_ascii_punctuation()
+		|| matches!(c, '…' | '。' | '、' | '，' | '！' | '？' | '：' | '；' | '“' | '”' | '‘' | '’')
 }
 
 /// Canonical form of a tag: no `#`, lowercase, no whitespace, ≤ 64 characters.
@@ -135,7 +140,8 @@ pub fn tags_in_text(text: &str) -> Vec<String> {
 	let chars: Vec<char> = text.chars().collect();
 	let mut i = 0;
 	while i < chars.len() {
-		let starts = (chars[i] == '#' || chars[i] == '＃') && (i == 0 || chars[i - 1].is_whitespace());
+		let starts =
+			(chars[i] == '#' || chars[i] == '＃') && (i == 0 || chars[i - 1].is_whitespace());
 		if !starts {
 			i += 1;
 			continue;
@@ -158,7 +164,8 @@ pub fn tags_in_text(text: &str) -> Vec<String> {
 
 /// The `tags` field for a description (absent when none).
 pub fn page_tags_field(description: Option<&str>) -> Option<Vec<String>> {
-	let tags: Vec<String> = tags_in_text(description.unwrap_or("")).into_iter().take(MAX_PAGE_TAGS).collect();
+	let tags: Vec<String> =
+		tags_in_text(description.unwrap_or("")).into_iter().take(MAX_PAGE_TAGS).collect();
 	(!tags.is_empty()).then_some(tags)
 }
 
@@ -177,7 +184,9 @@ pub fn page_tags(value: &serde_json::Value) -> Vec<String> {
 			}
 			out
 		}
-		None => page_tags_field(value.get("description").and_then(|d| d.as_str())).unwrap_or_default(),
+		None => {
+			page_tags_field(value.get("description").and_then(|d| d.as_str())).unwrap_or_default()
+		}
 	}
 }
 
@@ -218,7 +227,10 @@ mod tests {
 
 	#[test]
 	fn tags() {
-		assert_eq!(tags_in_text("About #Rust and #atproto, #rust #123 x#no #ok."), vec!["rust", "atproto", "ok"]);
+		assert_eq!(
+			tags_in_text("About #Rust and #atproto, #rust #123 x#no #ok."),
+			vec!["rust", "atproto", "ok"]
+		);
 		assert_eq!(page_tags_field(Some("none")), None);
 		let many = (0..10).map(|i| format!("#t{i}")).collect::<Vec<_>>().join(" ");
 		assert_eq!(page_tags_field(Some(&many)).unwrap().len(), 8);

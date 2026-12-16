@@ -55,10 +55,14 @@ pub fn bsky_record_path(url: &str) -> Option<(String, &'static str, String)> {
 
 async fn record_ref(actor: &str, collection: &str, rkey: &str) -> Result<Collect, XrpcError> {
 	let did = identity::resolve_actor(actor).await?;
-	let r = repo::get_record_by_uri(&format!("at://{did}/{collection}/{rkey}")).await.map_err(|e| {
-		if e.is_not_found() { invalid("That record was not found.") } else { e }
-	})?;
-	Ok(Collect::Record { r: StrongRef { uri: r.uri, cid: r.cid }, collection: collection.to_string() })
+	let r =
+		repo::get_record_by_uri(&format!("at://{did}/{collection}/{rkey}")).await.map_err(|e| {
+			if e.is_not_found() { invalid("That record was not found.") } else { e }
+		})?;
+	Ok(Collect::Record {
+		r: StrongRef { uri: r.uri, cid: r.cid },
+		collection: collection.to_string(),
+	})
 }
 
 #[derive(Deserialize)]
@@ -96,7 +100,9 @@ pub async fn resolve_input(input: &str) -> Result<Collect, XrpcError> {
 	if let Some(rest) = s.strip_prefix("at://") {
 		let parts: Vec<&str> = rest.split('/').collect();
 		let [authority, collection, rkey] = parts.as_slice() else {
-			return Err(invalid("An at:// URI names one record: at://<account>/<collection>/<key>."));
+			return Err(invalid(
+				"An at:// URI names one record: at://<account>/<collection>/<key>.",
+			));
 		};
 		return record_ref(authority, collection, rkey).await;
 	}
@@ -114,7 +120,8 @@ pub async fn resolve_input(input: &str) -> Result<Collect, XrpcError> {
 		return Err(invalid("That link cannot be collected."));
 	}
 	// The preview is a convenience: without it the link is collected bare.
-	let card = crate::xrpc::send::<CardOut>(client().get(CARDYB).query(&[("url", s.as_str())])).await.ok();
+	let card =
+		crate::xrpc::send::<CardOut>(client().get(CARDYB).query(&[("url", s.as_str())])).await.ok();
 	let host = crate::feed::text::host_of(&s);
 	Ok(Collect::Link(match card.filter(|c| c.error.is_empty()) {
 		Some(c) => LinkDraft {

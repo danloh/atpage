@@ -7,12 +7,13 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use super::catalog::{AppEntry, CollectionSpec, fill_link};
+use super::check::SampleRecord;
 use super::refs::{RefLookup, card_value, get_field};
 use super::text::{
-	blob_thumb_url, excerpt, guess_card, host_of, leaflet_image, leaflet_text, markdown_to_plain, neodb_meta,
-	neodb_url, safe_http_url, semble_card_url, standard_doc_url, standard_text, text_of,
+	blob_thumb_url, excerpt, guess_card, host_of, leaflet_image, leaflet_text, markdown_to_plain,
+	neodb_meta, neodb_url, safe_http_url, semble_card_url, standard_doc_url, standard_text,
+	text_of,
 };
-use super::check::SampleRecord;
 use crate::core::feed::{FeedItem, FetchedPage, PageInput, RawRecord, SourceInput, page};
 
 const TEXT_MAX: usize = 300;
@@ -89,7 +90,9 @@ pub fn post_labels(post: &Value) -> (Vec<String>, bool) {
 	let mut vals = Vec::new();
 	let mut by_author = true;
 	for l in list {
-		if l.get("neg").and_then(Value::as_bool) == Some(true) || negated.contains(&(field(l, "src"), field(l, "val"))) {
+		if l.get("neg").and_then(Value::as_bool) == Some(true)
+			|| negated.contains(&(field(l, "src"), field(l, "val")))
+		{
 			continue;
 		}
 		let Some(val) = field(l, "val").map(|v| v.trim().to_string()) else { continue };
@@ -117,7 +120,8 @@ pub fn label_warning(labels: &[String]) -> String {
 	} else {
 		"Content warning"
 	};
-	let shown: Vec<&str> = labels.iter().map(String::as_str).filter(|l| !l.starts_with('!')).collect();
+	let shown: Vec<&str> =
+		labels.iter().map(String::as_str).filter(|l| !l.starts_with('!')).collect();
 	if shown.is_empty() { kind.to_string() } else { format!("{kind}: {}", shown.join(", ")) }
 }
 
@@ -177,7 +181,8 @@ pub fn card_view(
 		signed_in_only: is_signed_in_only(v),
 		..Default::default()
 	};
-	let image_of = |blob: Option<(Value, String)>| blob.and_then(|(b, repo)| blob_thumb_url(&repo, &b));
+	let image_of =
+		|blob: Option<(Value, String)>| blob.and_then(|(b, repo)| blob_thumb_url(&repo, &b));
 
 	match item.collection.as_str() {
 		"pub.leaflet.document" => {
@@ -202,19 +207,26 @@ pub fn card_view(
 			if let Some((value, max)) = rating {
 				c.meta.push(format!("{value}/{max}"));
 			}
-			let body = text_of(v.get("comment")).or_else(|| text_of(v.get("body")).map(|b| markdown_to_plain(&b)));
+			let body = text_of(v.get("comment"))
+				.or_else(|| text_of(v.get("body")).map(|b| markdown_to_plain(&b)));
 			c.text = body.map(|t| excerpt(&t, TEXT_MAX));
 		}
 		_ => match spec {
 			Some(s) => {
 				let card = &s.card;
 				c.title = str_value(card_value(Some(s), v, did, card.title.as_deref(), refs));
-				c.text = str_value(card_value(Some(s), v, did, card.text.as_deref(), refs)).map(|t| {
-					let plain = if card.text_format.as_deref() == Some("markdown") { markdown_to_plain(&t) } else { t };
-					excerpt(&plain, TEXT_MAX)
-				});
+				c.text =
+					str_value(card_value(Some(s), v, did, card.text.as_deref(), refs)).map(|t| {
+						let plain = if card.text_format.as_deref() == Some("markdown") {
+							markdown_to_plain(&t)
+						} else {
+							t
+						};
+						excerpt(&plain, TEXT_MAX)
+					});
 				c.image = image_of(card_value(Some(s), v, did, card.image.as_deref(), refs));
-				c.image_alt = str_value(card_value(Some(s), v, did, card.image_alt.as_deref(), refs));
+				c.image_alt =
+					str_value(card_value(Some(s), v, did, card.image_alt.as_deref(), refs));
 			}
 			None => {
 				let g = guess_card(v);
@@ -249,7 +261,8 @@ pub fn card_view(
 	};
 	if let Some(link) = &c.link {
 		let own = shared.is_none()
-			&& app.is_some_and(|a| host_of(link).is_some() && host_of(link) == host_of(&a.homepage));
+			&& app
+				.is_some_and(|a| host_of(link).is_some() && host_of(link) == host_of(&a.homepage));
 		c.link_label = Some(match (own, app) {
 			(true, Some(a)) => a.name.clone(),
 			_ => host_of(link).unwrap_or_else(|| link.clone()),
@@ -260,12 +273,21 @@ pub fn card_view(
 
 /// Feed items core makes of sample records under `spec` (newest first, at
 /// most `limit`), for the editor's preview.
-pub fn preview_items(spec: &CollectionSpec, recs: &[SampleRecord], now_ms: i64, limit: u32) -> Vec<FeedItem> {
+pub fn preview_items(
+	spec: &CollectionSpec,
+	recs: &[SampleRecord],
+	now_ms: i64,
+	limit: u32,
+) -> Vec<FeedItem> {
 	let rule = spec.rule();
 	let mut by_did: std::collections::BTreeMap<String, Vec<RawRecord>> = Default::default();
 	for r in recs {
 		let did = r.uri.split('/').nth(2).unwrap_or_default().to_string();
-		by_did.entry(did).or_default().push(RawRecord { uri: r.uri.clone(), cid: String::new(), value: r.value.clone() });
+		by_did.entry(did).or_default().push(RawRecord {
+			uri: r.uri.clone(),
+			cid: String::new(),
+			value: r.value.clone(),
+		});
 	}
 	let input = PageInput {
 		collections: vec![rule.clone()],
@@ -322,7 +344,10 @@ mod tests {
 		let cat = bundled_catalog();
 		let app = cat.apps.iter().find(|a| a.id == "popfeed").unwrap();
 		let spec = &app.collections[0];
-		let i = item(&spec.nsid, json!({"title": "Dune", "text": "Great", "createdAt": "2026-01-01T00:00:00Z"}));
+		let i = item(
+			&spec.nsid,
+			json!({"title": "Dune", "text": "Great", "createdAt": "2026-01-01T00:00:00Z"}),
+		);
 		let c = card_view(&i, Some(app), Some(spec), &NoRefs, &HashMap::new());
 		assert_eq!(c.title.as_deref(), Some("Dune"));
 		assert_eq!(c.text.as_deref(), Some("Great"));
@@ -333,7 +358,8 @@ mod tests {
 	#[test]
 	fn standard_links_need_own_publication() {
 		let pub_uri = "at://did:plc:a/site.standard.publication/p";
-		let i = item("site.standard.document", json!({"title": "T", "site": pub_uri, "path": "/post"}));
+		let i =
+			item("site.standard.document", json!({"title": "T", "site": pub_uri, "path": "/post"}));
 		let pubs = HashMap::from([(pub_uri.to_string(), json!({"url": "https://blog.example"}))]);
 		assert_eq!(standard_link(&i, &pubs).as_deref(), Some("https://blog.example/post"));
 		let other = item(
@@ -365,12 +391,18 @@ mod tests {
 		let c = card_view(&i, None, None, &NoRefs, &HashMap::new());
 		assert_eq!(c.labels, vec!["!warn", "porn"]);
 		assert!(c.signed_in_only);
-		assert!(!card_view(&item("x.y.z", json!({"name": "N"})), None, None, &NoRefs, &HashMap::new()).signed_in_only);
+		assert!(
+			!card_view(&item("x.y.z", json!({"name": "N"})), None, None, &NoRefs, &HashMap::new())
+				.signed_in_only
+		);
 		assert_eq!(label_warning(&c.labels), "Adult content: porn");
 		assert_eq!(label_warning(&["graphic-media".into()]), "Graphic media: graphic-media");
 		assert_eq!(label_warning(&["!warn".into()]), "Content warning");
 		assert_eq!(label_warning(&["spoiler".into()]), "Content warning: spoiler");
-		assert!(self_labels(&json!({"labels": {"values": [{"val": "!no-unauthenticated"}]}})).is_empty());
+		assert!(
+			self_labels(&json!({"labels": {"values": [{"val": "!no-unauthenticated"}]}}))
+				.is_empty()
+		);
 		assert!(self_labels(&json!({"name": "N"})).is_empty());
 		assert!(self_labels(&json!({"labels": ["work", "home"]})).is_empty());
 	}
@@ -381,7 +413,10 @@ mod tests {
 		let m = "did:plc:mod";
 		let post = |labels: Value| json!({"author": {"did": a}, "labels": labels});
 		let l = |src: &str, val: &str| json!({"src": src, "uri": "at://x", "val": val});
-		assert_eq!(post_labels(&post(json!([l(a, "porn"), l(a, "!no-unauthenticated")]))), (vec!["porn".to_string()], true));
+		assert_eq!(
+			post_labels(&post(json!([l(a, "porn"), l(a, "!no-unauthenticated")]))),
+			(vec!["porn".to_string()], true)
+		);
 		assert_eq!(post_labels(&post(json!([l(a, "nudity"), l(m, "graphic-media")]))).1, false);
 		let mut neg = l(m, "porn");
 		neg["neg"] = json!(true);

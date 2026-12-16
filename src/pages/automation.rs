@@ -92,7 +92,9 @@ pub fn AutomationPage() -> impl IntoView {
 	});
 
 	let owner = move || {
-		record.with(|r| r.as_ref().and_then(|r| split_at_uri(&r.uri).map(|(d, _, _)| d.to_string()))).unwrap_or_default()
+		record
+			.with(|r| r.as_ref().and_then(|r| split_at_uri(&r.uri).map(|(d, _, _)| d.to_string())))
+			.unwrap_or_default()
 	};
 	let is_owner = move || {
 		let did = auth.get().did;
@@ -100,7 +102,9 @@ pub fn AutomationPage() -> impl IntoView {
 	};
 
 	let run_now = move |_| {
-		let Some(uri) = record.with_untracked(|r| r.as_ref().map(|r| r.uri.clone())) else { return };
+		let Some(uri) = record.with_untracked(|r| r.as_ref().map(|r| r.uri.clone())) else {
+			return;
+		};
 		busy.set(true);
 		spawn_local(async move {
 			let text = match runner::current() {
@@ -118,7 +122,9 @@ pub fn AutomationPage() -> impl IntoView {
 		});
 	};
 	let remove = move |_| {
-		let Some(uri) = record.with_untracked(|r| r.as_ref().map(|r| r.uri.clone())) else { return };
+		let Some(uri) = record.with_untracked(|r| r.as_ref().map(|r| r.uri.clone())) else {
+			return;
+		};
 		if !window().confirm_with_message("Delete this automation?").unwrap_or(false) {
 			return;
 		}
@@ -211,7 +217,8 @@ pub fn AutomationPage() -> impl IntoView {
 		let name = r.value.get("name").and_then(|v| v.as_str()).unwrap_or("(unnamed)").to_string();
 		let description = r.value.get("description").and_then(|v| v.as_str()).map(str::to_string);
 		let json = serde_json::to_string_pretty(&r.value).unwrap_or_default();
-		let edit_href = crate::helper::base::href(&format!("/automation-edit?uri={}", js_encode(&r.uri)));
+		let edit_href =
+			crate::helper::base::href(&format!("/automation-edit?uri={}", js_encode(&r.uri)));
 		let main = match &p {
 			Ok(a) => {
 				let perms = StoredValue::new(permissions(a));

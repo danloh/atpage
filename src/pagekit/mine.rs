@@ -65,7 +65,11 @@ fn lists_editor(page: &Value, did: &str) -> bool {
 
 fn edited_at(r: &RawRecord) -> String {
 	let v = &r.value;
-	v.get("updatedAt").or(v.get("createdAt")).and_then(Value::as_str).unwrap_or_default().to_string()
+	v.get("updatedAt")
+		.or(v.get("createdAt"))
+		.and_then(Value::as_str)
+		.unwrap_or_default()
+		.to_string()
 }
 
 /// Owned pages (most recently edited first), pages it edits, followed pages,
@@ -77,11 +81,15 @@ pub async fn my_pages(did: &str) -> Result<Vec<MyPage>, XrpcError> {
 		follows(did),
 		repo::list_all(&pds, did, PAGE_ITEM, 2000),
 	);
-	let mut owned: Vec<RawRecord> =
-		owned?.0.into_iter().map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value }).collect();
+	let mut owned: Vec<RawRecord> = owned?
+		.0
+		.into_iter()
+		.map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value })
+		.collect();
 	owned.sort_by_key(|r| std::cmp::Reverse(edited_at(r)));
 	let own_prefix = format!("at://{did}/");
-	let followed: Vec<String> = follows?.into_iter().map(|(s, _)| s).filter(|s| !s.starts_with(&own_prefix)).collect();
+	let followed: Vec<String> =
+		follows?.into_iter().map(|(s, _)| s).filter(|s| !s.starts_with(&own_prefix)).collect();
 	let mut contributed: Vec<String> = Vec::new();
 	for i in items.map(|x| x.0).unwrap_or_default() {
 		if let Some(p) = i.value.get("page").and_then(Value::as_str)
@@ -101,7 +109,8 @@ pub async fn my_pages(did: &str) -> Result<Vec<MyPage>, XrpcError> {
 			wanted.push(c.clone());
 		}
 	}
-	let read = pool(wanted.clone(), 4, |u| async move { repo::get_record_by_uri(&u).await.ok() }).await;
+	let read =
+		pool(wanted.clone(), 4, |u| async move { repo::get_record_by_uri(&u).await.ok() }).await;
 	// Deleted pages (and follows of them) drop out.
 	let found: Vec<RawRecord> = read
 		.into_iter()
@@ -109,7 +118,8 @@ pub async fn my_pages(did: &str) -> Result<Vec<MyPage>, XrpcError> {
 		.map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value })
 		.collect();
 	let get = |u: &str| found.iter().find(|r| r.uri == u).cloned();
-	let mut out: Vec<MyPage> = owned.into_iter().map(|record| MyPage { record, role: Role::Owner }).collect();
+	let mut out: Vec<MyPage> =
+		owned.into_iter().map(|record| MyPage { record, role: Role::Owner }).collect();
 	for r in found.iter().filter(|r| lists_editor(&r.value, did)) {
 		out.push(MyPage { record: r.clone(), role: Role::Editor });
 	}
@@ -151,10 +161,16 @@ pub async fn updates(viewer: &str, pages: &[String]) -> Vec<Update> {
 		.flatten()
 		.map(Arc::new)
 		.flat_map(|p| {
-			p.latest.clone().unwrap_or_default().into_iter().map(move |entry| Update { page: p.clone(), entry })
+			p.latest
+				.clone()
+				.unwrap_or_default()
+				.into_iter()
+				.map(move |entry| Update { page: p.clone(), entry })
 		})
 		.collect();
-	out.sort_by(|a, b| b.entry.collected_at.cmp(&a.entry.collected_at).then(b.entry.uri.cmp(&a.entry.uri)));
+	out.sort_by(|a, b| {
+		b.entry.collected_at.cmp(&a.entry.collected_at).then(b.entry.uri.cmp(&a.entry.uri))
+	});
 	out.truncate(MAX_UPDATES);
 	out
 }

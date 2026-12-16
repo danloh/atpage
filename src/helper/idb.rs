@@ -10,7 +10,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{IdbCursor, IdbDatabase, IdbOpenDbRequest, IdbRequest, IdbTransaction, IdbTransactionMode};
+use web_sys::{
+	IdbCursor, IdbDatabase, IdbOpenDbRequest, IdbRequest, IdbTransaction, IdbTransactionMode,
+};
 
 pub type IdbResult<T> = Result<T, String>;
 
@@ -34,7 +36,11 @@ pub fn from_js<T: DeserializeOwned>(v: &JsValue) -> IdbResult<T> {
 const BLOCKED_OPEN_MS: u32 = 10_000;
 
 /// Opens `name` at `version`; `upgrade` creates stores and indexes.
-pub async fn open(name: &str, version: u32, upgrade: fn(&IdbDatabase, &IdbTransaction)) -> IdbResult<IdbDatabase> {
+pub async fn open(
+	name: &str,
+	version: u32,
+	upgrade: fn(&IdbDatabase, &IdbTransaction),
+) -> IdbResult<IdbDatabase> {
 	let factory = web_sys::window()
 		.ok_or("no window")?
 		.indexed_db()
@@ -77,12 +83,20 @@ pub async fn open(name: &str, version: u32, upgrade: fn(&IdbDatabase, &IdbTransa
 	let r4 = req.clone();
 	let s2 = send.clone();
 	let on_error = Closure::<dyn FnMut()>::new(move || {
-		s2(Err(r4.error().ok().flatten().map(|e| e.message()).unwrap_or_else(|| "IndexedDB open failed".into())));
+		s2(Err(r4
+			.error()
+			.ok()
+			.flatten()
+			.map(|e| e.message())
+			.unwrap_or_else(|| "IndexedDB open failed".into())));
 	});
 	let s3 = send.clone();
 	let on_blocked = Closure::<dyn FnMut()>::new(move || {
 		let s = s3.clone();
-		gloo::timers::callback::Timeout::new(BLOCKED_OPEN_MS, move || s(Err("IndexedDB open blocked by another tab".into()))).forget();
+		gloo::timers::callback::Timeout::new(BLOCKED_OPEN_MS, move || {
+			s(Err("IndexedDB open blocked by another tab".into()))
+		})
+		.forget();
 	});
 	req.set_onupgradeneeded(Some(on_upgrade.as_ref().unchecked_ref()));
 	req.set_onsuccess(Some(on_success.as_ref().unchecked_ref()));
@@ -109,7 +123,12 @@ pub async fn request(req: IdbRequest) -> IdbResult<JsValue> {
 	});
 	let err = Closure::<dyn FnMut()>::new(move || {
 		if let Some(t) = t2.borrow_mut().take() {
-			let _ = t.send(Err(r2.error().ok().flatten().map(|e| e.message()).unwrap_or_else(|| "IndexedDB request failed".into())));
+			let _ = t.send(Err(r2
+				.error()
+				.ok()
+				.flatten()
+				.map(|e| e.message())
+				.unwrap_or_else(|| "IndexedDB request failed".into())));
 		}
 	});
 	req.set_onsuccess(Some(ok.as_ref().unchecked_ref()));
@@ -133,7 +152,10 @@ pub async fn done(t: &IdbTransaction) -> IdbResult<()> {
 	let ok = Closure::<dyn FnMut()>::new(move || s1(Ok(())));
 	let t2 = t.clone();
 	let fail = Closure::<dyn FnMut()>::new(move || {
-		s2(Err(t2.error().map(|e| e.message()).unwrap_or_else(|| "IndexedDB transaction failed".into())))
+		s2(Err(t2
+			.error()
+			.map(|e| e.message())
+			.unwrap_or_else(|| "IndexedDB transaction failed".into())))
 	});
 	t.set_oncomplete(Some(ok.as_ref().unchecked_ref()));
 	t.set_onerror(Some(fail.as_ref().unchecked_ref()));
@@ -155,7 +177,10 @@ pub fn transaction(db: &IdbDatabase, stores: &[&str], write: bool) -> IdbResult<
 }
 
 /// Walks a cursor request: `step` gets each cursor and says whether to go on.
-pub async fn walk(req: IdbRequest, mut step: impl FnMut(&IdbCursor) -> bool + 'static) -> IdbResult<()> {
+pub async fn walk(
+	req: IdbRequest,
+	mut step: impl FnMut(&IdbCursor) -> bool + 'static,
+) -> IdbResult<()> {
 	let (tx, rx) = oneshot::channel::<IdbResult<()>>();
 	let tx = Rc::new(RefCell::new(Some(tx)));
 	let (t1, t2) = (tx.clone(), tx);
@@ -178,7 +203,12 @@ pub async fn walk(req: IdbRequest, mut step: impl FnMut(&IdbCursor) -> bool + 's
 	});
 	let err = Closure::<dyn FnMut()>::new(move || {
 		if let Some(t) = t2.borrow_mut().take() {
-			let _ = t.send(Err(r2.error().ok().flatten().map(|e| e.message()).unwrap_or_else(|| "IndexedDB cursor failed".into())));
+			let _ = t.send(Err(r2
+				.error()
+				.ok()
+				.flatten()
+				.map(|e| e.message())
+				.unwrap_or_else(|| "IndexedDB cursor failed".into())));
 		}
 	});
 	req.set_onsuccess(Some(ok.as_ref().unchecked_ref()));

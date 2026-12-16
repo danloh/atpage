@@ -10,7 +10,10 @@ const VALID: [(&str, &str); 6] = [
 	("automation.branch.json", include_str!("../fixtures/valid/automation.branch.json")),
 	("automation.fork.json", include_str!("../fixtures/valid/automation.fork.json")),
 	("automation.manual.json", include_str!("../fixtures/valid/automation.manual.json")),
-	("automation.notification.json", include_str!("../fixtures/valid/automation.notification.json")),
+	(
+		"automation.notification.json",
+		include_str!("../fixtures/valid/automation.notification.json"),
+	),
 	("automation.scheduleAt.json", include_str!("../fixtures/valid/automation.scheduleAt.json")),
 ];
 
@@ -19,8 +22,14 @@ const INVALID: [(&str, &str); 11] = [
 	("deleteWithCreate", include_str!("../fixtures/invalid/automation.deleteWithCreate.json")),
 	("duplicateStepId", include_str!("../fixtures/invalid/automation.duplicateStepId.json")),
 	("noSteps", include_str!("../fixtures/invalid/automation.noSteps.json")),
-	("notificationBadReason", include_str!("../fixtures/invalid/automation.notificationBadReason.json")),
-	("notificationNoReasons", include_str!("../fixtures/invalid/automation.notificationNoReasons.json")),
+	(
+		"notificationBadReason",
+		include_str!("../fixtures/invalid/automation.notificationBadReason.json"),
+	),
+	(
+		"notificationNoReasons",
+		include_str!("../fixtures/invalid/automation.notificationNoReasons.json"),
+	),
 	("scheduleTooOften", include_str!("../fixtures/invalid/automation.scheduleTooOften.json")),
 	("stepWithoutId", include_str!("../fixtures/invalid/automation.stepWithoutId.json")),
 	("threeOperations", include_str!("../fixtures/invalid/automation.threeOperations.json")),
@@ -52,7 +61,10 @@ fn valid_fixtures() {
 fn invalid_fixtures() {
 	for (name, text) in INVALID {
 		let (record, rkey) = fixture(text);
-		assert!(validate_record(&record, rkey.as_deref(), &ALL).is_err(), "{name} should be refused");
+		assert!(
+			validate_record(&record, rkey.as_deref(), &ALL).is_err(),
+			"{name} should be refused"
+		);
 	}
 }
 
@@ -81,19 +93,35 @@ fn issues(v: Value) -> Vec<String> {
 
 #[test]
 fn engine_rules() {
-	assert!(issues(base(json!([{"$type": t::NOTIFY, "id": "n", "title": "{{event.record.text}}"}]))).is_empty());
+	assert!(
+		issues(base(json!([{"$type": t::NOTIFY, "id": "n", "title": "{{event.record.text}}"}])))
+			.is_empty()
+	);
 	let e = issues(base(json!([{"$type": t::NOTIFY, "id": "n", "title": "{{steps.x.y}}"}])));
 	assert!(e[0].contains("no earlier step named 'x'"), "{e:?}");
 	let e = issues(base(json!([{"$type": t::NOTIFY, "id": "n", "title": "{{secret:K}}"}])));
 	assert!(e[0].contains("only allowed in request URLs"), "{e:?}");
-	let e = issues(base(json!([{"$type": t::WEBHOOK, "id": "w", "url": "{{event.record.text}}/{{secret:K}}"}])));
+	let e = issues(base(
+		json!([{"$type": t::WEBHOOK, "id": "w", "url": "{{event.record.text}}/{{secret:K}}"}]),
+	));
 	assert!(e.iter().any(|m| m.contains("literal https://host/")), "{e:?}");
-	assert!(issues(base(json!([{"$type": t::WEBHOOK, "id": "w", "url": "https://h.example/{{secret:K}}"}]))).is_empty());
-	let e = issues(base(json!([{"$type": t::CREATE_RECORD, "id": "c", "collection": "App.Atpage.PageItem", "record": {}}])));
+	assert!(
+		issues(base(
+			json!([{"$type": t::WEBHOOK, "id": "w", "url": "https://h.example/{{secret:K}}"}])
+		))
+		.is_empty()
+	);
+	let e = issues(base(
+		json!([{"$type": t::CREATE_RECORD, "id": "c", "collection": "App.Atpage.PageItem", "record": {}}]),
+	));
 	assert!(e[0].contains("exact name"), "{e:?}");
-	let e = issues(base(json!([{"$type": t::CREATE_RECORD, "id": "c", "collection": "app.bsky.actor.profile", "record": {}}])));
+	let e = issues(base(
+		json!([{"$type": t::CREATE_RECORD, "id": "c", "collection": "app.bsky.actor.profile", "record": {}}]),
+	));
 	assert!(e[0].contains("cannot write"), "{e:?}");
-	let e = issues(base(json!([{"$type": t::CONDITION, "id": "c", "assertions": [{"field": "event.x", "operator": "matches", "value": "(a+)+"}]}])));
+	let e = issues(base(
+		json!([{"$type": t::CONDITION, "id": "c", "assertions": [{"field": "event.x", "operator": "matches", "value": "(a+)+"}]}]),
+	));
 	assert!(e[0].contains("unsafe regular expression"), "{e:?}");
 	let e = issues(base(json!([{"$type": "app.atpage.automation#teleport", "id": "x"}])));
 	assert!(e[0].contains("unsupported step"), "{e:?}");

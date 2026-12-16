@@ -96,7 +96,12 @@ pub fn filter_count(spec: &CollectionSpec) -> usize {
 
 /// Whether a record passes its references' filters; `None` while a
 /// referenced record it depends on is not known yet.
-pub fn refs_accept(spec: &CollectionSpec, value: &Value, did: &str, refs: &dyn RefLookup) -> Option<bool> {
+pub fn refs_accept(
+	spec: &CollectionSpec,
+	value: &Value,
+	did: &str,
+	refs: &dyn RefLookup,
+) -> Option<bool> {
 	let mut pending = false;
 	for r in spec.refs() {
 		let Some(vis) = r.visibility.as_ref().filter(|v| !v.is_empty()) else {
@@ -120,12 +125,18 @@ pub fn refs_accept(spec: &CollectionSpec, value: &Value, did: &str, refs: &dyn R
 
 /// Whether a record passes a spec's filters; with `refs`, also its
 /// references' filters (a referenced record not known yet fails).
-pub fn accepts_record(spec: &CollectionSpec, value: &Value, did_refs: Option<(&str, &dyn RefLookup)>) -> bool {
+pub fn accepts_record(
+	spec: &CollectionSpec,
+	value: &Value,
+	did_refs: Option<(&str, &dyn RefLookup)>,
+) -> bool {
 	if !passes_filters(spec.visibility(), value) {
 		return false;
 	}
 	match did_refs {
-		Some((did, refs)) if has_ref_filters(spec) => refs_accept(spec, value, did, refs) == Some(true),
+		Some((did, refs)) if has_ref_filters(spec) => {
+			refs_accept(spec, value, did, refs) == Some(true)
+		}
 		_ => true,
 	}
 }
@@ -157,7 +168,9 @@ pub fn card_ref_names(card: &CardSpec) -> Vec<String> {
 	[&card.title, &card.text, &card.image, &card.image_alt, &card.external_url]
 		.into_iter()
 		.flatten()
-		.filter_map(|p| p.strip_prefix('@').and_then(|r| r.split_once('.')).map(|(n, _)| n.to_string()))
+		.filter_map(|p| {
+			p.strip_prefix('@').and_then(|r| r.split_once('.')).map(|(n, _)| n.to_string())
+		})
 		.collect()
 }
 
@@ -188,7 +201,8 @@ mod tests {
 		assert_eq!(ref_uris(&s, &rec, "did:plc:a"), vec!["at://did:plc:b/com.example.book/1"]);
 		assert_eq!(refs_accept(&s, &rec, "did:plc:a", &lookup), Some(true));
 		assert_eq!(refs_accept(&s, &rec, "did:plc:a", &NoRefs), None);
-		let (v, did) = card_value(Some(&s), &rec, "did:plc:a", s.card.title.as_deref(), &lookup).unwrap();
+		let (v, did) =
+			card_value(Some(&s), &rec, "did:plc:a", s.card.title.as_deref(), &lookup).unwrap();
 		assert_eq!((v, did.as_str()), (json!("Dune"), "did:plc:b"));
 		let other = json!({"subject": "at://did:plc:b/com.example.other/1"});
 		assert_eq!(refs_accept(&s, &other, "did:plc:a", &lookup), Some(false));
@@ -196,7 +210,11 @@ mod tests {
 
 	#[test]
 	fn filters() {
-		let rules = vec![VisibilitySpec { field: "nsfw".into(), public: vec!["false".into()], default: "false".into() }];
+		let rules = vec![VisibilitySpec {
+			field: "nsfw".into(),
+			public: vec!["false".into()],
+			default: "false".into(),
+		}];
 		assert!(passes_filters(&rules, &json!({})));
 		assert!(passes_filters(&rules, &json!({"nsfw": false})));
 		assert!(!passes_filters(&rules, &json!({"nsfw": true})));

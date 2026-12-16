@@ -78,7 +78,10 @@ mod store {
 	use std::rc::Rc;
 
 	use wasm_bindgen::{JsCast, JsValue};
-	use web_sys::{IdbCursorDirection, IdbCursorWithValue, IdbDatabase, IdbKeyRange, IdbObjectStoreParameters, IdbTransaction};
+	use web_sys::{
+		IdbCursorDirection, IdbCursorWithValue, IdbDatabase, IdbKeyRange, IdbObjectStoreParameters,
+		IdbTransaction,
+	};
 
 	use super::*;
 	use crate::helper::idb::{self, IdbResult};
@@ -119,7 +122,10 @@ mod store {
 			let _ = s.create_index_with_str_sequence(IDX_DID_AT, &seq(&["did", "at"]));
 		}
 		if !names.contains(IDX_DID_AUTO_AT) {
-			let _ = s.create_index_with_str_sequence(IDX_DID_AUTO_AT, &seq(&["did", "automation", "at"]));
+			let _ = s.create_index_with_str_sequence(
+				IDX_DID_AUTO_AT,
+				&seq(&["did", "automation", "at"]),
+			);
 		}
 		if !names.contains(IDX_AT) {
 			let _ = s.create_index_with_str(IDX_AT, "at");
@@ -143,7 +149,11 @@ mod store {
 		JsValue::from_f64(if neg { f64::NEG_INFINITY } else { f64::INFINITY })
 	}
 
-	async fn idb_list(did: &str, automation: Option<&str>, limit: usize) -> IdbResult<Vec<RunLogEntry>> {
+	async fn idb_list(
+		did: &str,
+		automation: Option<&str>,
+		limit: usize,
+	) -> IdbResult<Vec<RunLogEntry>> {
 		let db = db().await?;
 		let t = idb::transaction(&db, &[STORE], false)?;
 		let s = t.object_store(STORE).map_err(js_err)?;
@@ -151,9 +161,18 @@ mod store {
 		let (index, range) = match automation {
 			Some(a) => {
 				let a = JsValue::from_str(a);
-				(IDX_DID_AUTO_AT, IdbKeyRange::bound(&idb::key(&[d.clone(), a.clone(), inf(true)]), &idb::key(&[d, a, inf(false)])))
+				(
+					IDX_DID_AUTO_AT,
+					IdbKeyRange::bound(
+						&idb::key(&[d.clone(), a.clone(), inf(true)]),
+						&idb::key(&[d, a, inf(false)]),
+					),
+				)
 			}
-			None => (IDX_DID_AT, IdbKeyRange::bound(&idb::key(&[d.clone(), inf(true)]), &idb::key(&[d, inf(false)]))),
+			None => (
+				IDX_DID_AT,
+				IdbKeyRange::bound(&idb::key(&[d.clone(), inf(true)]), &idb::key(&[d, inf(false)])),
+			),
 		};
 		let range = range.map_err(js_err)?;
 		let req = s
@@ -219,8 +238,14 @@ mod store {
 		let t = idb::transaction(&db, &[STORE], true)?;
 		let s = t.object_store(STORE).map_err(js_err)?;
 		let d = JsValue::from_str(did);
-		let range = IdbKeyRange::bound(&idb::key(&[d.clone(), inf(true)]), &idb::key(&[d, inf(false)])).map_err(js_err)?;
-		let req = s.index(IDX_DID_AT).map_err(js_err)?.open_key_cursor_with_range(&range).map_err(js_err)?;
+		let range =
+			IdbKeyRange::bound(&idb::key(&[d.clone(), inf(true)]), &idb::key(&[d, inf(false)]))
+				.map_err(js_err)?;
+		let req = s
+			.index(IDX_DID_AT)
+			.map_err(js_err)?
+			.open_key_cursor_with_range(&range)
+			.map_err(js_err)?;
 		let s2 = s.clone();
 		let walked = idb::walk(req, move |c| {
 			if let Ok(k) = c.primary_key() {
@@ -276,7 +301,8 @@ mod store {
 	/// Adds a run, folding a repeat of the automation's newest failure into it.
 	pub async fn add(mut entry: RunLogEntry) {
 		if entry.status == RunStatus::Failed
-			&& let Some(last) = list(&entry.did, Some(&entry.automation), 1).await.into_iter().next()
+			&& let Some(last) =
+				list(&entry.did, Some(&entry.automation), 1).await.into_iter().next()
 			&& same_failure(&last, &entry)
 		{
 			entry.count = Some(last.count.unwrap_or(1) + 1);

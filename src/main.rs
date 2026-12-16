@@ -1,16 +1,23 @@
-mod resources;
-mod pages;
-mod helper;
-mod core;
-mod xrpc;
-mod feed;
-mod pagekit;
 mod automations;
+mod core;
+mod feed;
+mod helper;
+mod pagekit;
+mod pages;
+mod resources;
+mod xrpc;
 
 use leptos::prelude::*;
 use leptos_meta::provide_meta_context;
-use leptos_router::{components::{Route, Router, Routes}, path};
-use pages::{atpage::AtPage, auth::LogIn, home::{Home, SetupPage}};
+use leptos_router::{
+	components::{Route, Router, Routes},
+	path,
+};
+use pages::{
+	atpage::AtPage,
+	auth::LogIn,
+	home::{Home, SetupPage},
+};
 
 #[component]
 fn App() -> impl IntoView {
@@ -48,6 +55,6 @@ fn App() -> impl IntoView {
 }
 
 fn main() {
-  console_error_panic_hook::set_once();
-  mount_to_body(App);
+	console_error_panic_hook::set_once();
+	mount_to_body(App);
 }

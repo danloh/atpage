@@ -2,10 +2,12 @@ use leptos::html::{Input, Textarea};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
-use leptos_use_textarea_autosize::{use_textarea_autosize, UseTextareaAutosizeReturn};
+use leptos_use_textarea_autosize::{UseTextareaAutosizeReturn, use_textarea_autosize};
 
 use crate::helper::utils::go_to;
-use crate::resources::atpage::{fetch_atpage, put_atpage_record, sorted_links, AtPageValue, LinkEntry};
+use crate::resources::atpage::{
+	AtPageValue, LinkEntry, fetch_atpage, put_atpage_record, sorted_links,
+};
 use crate::resources::auth::{get_profile, use_auth};
 
 /// endpoint `/`
@@ -339,7 +341,8 @@ pub fn LinkForm(
 	let is_edit = !link.url.is_empty();
 	// open the extra options when the link already uses them
 	let more_option = RwSignal::new(
-		link.style.as_deref().is_some_and(|s| !s.is_empty()) || link.category.as_deref().is_some_and(|s| !s.is_empty()),
+		link.style.as_deref().is_some_and(|s| !s.is_empty())
+			|| link.category.as_deref().is_some_and(|s| !s.is_empty()),
 	);
 	let error = RwSignal::new(None::<&'static str>);
 	let orig = link.clone();
@@ -353,7 +356,8 @@ pub fn LinkForm(
 
 	let close = move || editing.set(None);
 	let save = move || {
-		let name = name_ref.get_untracked().map(|e| e.value().trim().to_string()).unwrap_or_default();
+		let name =
+			name_ref.get_untracked().map(|e| e.value().trim().to_string()).unwrap_or_default();
 		let url = url_ref.get_untracked().map(|e| e.value().trim().to_string()).unwrap_or_default();
 		if name.is_empty() || url.is_empty() {
 			error.set(Some("Name and link address are required."));
@@ -363,11 +367,27 @@ pub fn LinkForm(
 		let new_link = LinkEntry {
 			url: url.clone(),
 			name,
-			description: desc_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.description.clone()),
-			category: category_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.category.clone()),
-			style: style_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.style.clone()),
-			icon: icon_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.icon.clone()),
-			createdAt: if orig.createdAt > 0 { orig.createdAt } else { (js_sys::Date::now() / 1000.0) as i64 },
+			description: desc_ref
+				.get_untracked()
+				.map(|e| e.value().trim().to_string())
+				.or(orig.description.clone()),
+			category: category_ref
+				.get_untracked()
+				.map(|e| e.value().trim().to_string())
+				.or(orig.category.clone()),
+			style: style_ref
+				.get_untracked()
+				.map(|e| e.value().trim().to_string())
+				.or(orig.style.clone()),
+			icon: icon_ref
+				.get_untracked()
+				.map(|e| e.value().trim().to_string())
+				.or(orig.icon.clone()),
+			createdAt: if orig.createdAt > 0 {
+				orig.createdAt
+			} else {
+				(js_sys::Date::now() / 1000.0) as i64
+			},
 			..Default::default()
 		};
 		links.update(|lnks| {
@@ -544,7 +564,6 @@ pub fn LinkBox(
 	}
 }
 
-
 pub const DEFAULT_STYLE: &str = "
 	body {
 		background-color: #fff8e3;
@@ -570,4 +589,4 @@ pub const DEFAULT_STYLE: &str = "
 ";
 
 pub const LINK_STYLE: &str =
-  "padding: 10px 18px; background-color: blue; color: white; border-radius: 5%;";
+	"padding: 10px 18px; background-color: blue; color: white; border-radius: 5%;";

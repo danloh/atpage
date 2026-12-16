@@ -15,13 +15,13 @@ use std::collections::HashMap;
 use gloo::storage::{LocalStorage, Storage};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use web_sys::CryptoKey;
 
 use super::auth::AuthData;
 use crate::core::encoding::base64url_encode;
 use crate::helper::{base, webcrypto};
-use crate::xrpc::{self, client, identity, RawResponse, XrpcError};
+use crate::xrpc::{self, RawResponse, XrpcError, client, identity};
 
 /// What the app asks for: the account identity and its repo/AppView calls.
 pub const SCOPE: &str = "atproto transition:generic";
@@ -82,9 +82,8 @@ pub fn is_loopback() -> bool {
 /// On `localhost`, the same URL on `127.0.0.1` (loopback redirect URIs must
 /// use an IP); `None` elsewhere.
 pub fn loopback_ip_url() -> Option<String> {
-	(hostname() == "localhost").then(|| {
-		location().href().unwrap_or_default().replacen("://localhost", "://127.0.0.1", 1)
-	})
+	(hostname() == "localhost")
+		.then(|| location().href().unwrap_or_default().replacen("://localhost", "://127.0.0.1", 1))
 }
 
 pub fn redirect_uri() -> String {
@@ -125,7 +124,9 @@ fn trim_url(u: &str) -> String {
 }
 
 fn https_or_loopback(u: &str) -> bool {
-	u.starts_with("https://") || u.starts_with("http://localhost") || u.starts_with("http://127.0.0.1")
+	u.starts_with("https://")
+		|| u.starts_with("http://localhost")
+		|| u.starts_with("http://127.0.0.1")
 }
 
 /// The authorization server named by a PDS (resource server).
@@ -136,21 +137,33 @@ async fn issuer_of_pds(pds: &str) -> Result<String, XrpcError> {
 		.first()
 		.map(|s| trim_url(s))
 		.filter(|s| https_or_loopback(s))
-		.ok_or_else(|| XrpcError::local("NoAuthServer", format!("{pds} names no authorization server")))
+		.ok_or_else(|| {
+			XrpcError::local("NoAuthServer", format!("{pds} names no authorization server"))
+		})
 }
 
 async fn server_meta(issuer: &str) -> Result<ServerMeta, XrpcError> {
 	let url = format!("{}/.well-known/oauth-authorization-server", trim_url(issuer));
 	let meta: ServerMeta = xrpc::send(client().get(url)).await?;
 	if trim_url(&meta.issuer) != trim_url(issuer) {
-		return Err(XrpcError::local("BadIssuer", format!("{issuer} claims to be {}", meta.issuer)));
+		return Err(XrpcError::local(
+			"BadIssuer",
+			format!("{issuer} claims to be {}", meta.issuer),
+		));
 	}
 	if !meta.dpop_signing_alg_values_supported.is_empty()
 		&& !meta.dpop_signing_alg_values_supported.iter().any(|a| a == "ES256")
 	{
-		return Err(XrpcError::local("NoEs256", format!("{issuer} does not accept ES256 DPoP keys")));
+		return Err(XrpcError::local(
+			"NoEs256",
+			format!("{issuer} does not accept ES256 DPoP keys"),
+		));
 	}
-	for e in [&meta.authorization_endpoint, &meta.token_endpoint, &meta.pushed_authorization_request_endpoint] {
+	for e in [
+		&meta.authorization_endpoint,
+		&meta.token_endpoint,
+		&meta.pushed_authorization_request_endpoint,
+	] {
 		if !https_or_loopback(e) {
 			return Err(XrpcError::local("BadEndpoint", format!("insecure endpoint {e}")));
 		}
@@ -195,7 +208,12 @@ async fn key(id: &str) -> Result<(CryptoKey, Value), String> {
 }
 
 /// A DPoP proof JWT for `method url`, bound to `access` when given.
-pub async fn dpop_proof(key_id: &str, method: &str, url: &str, access: Option<&str>) -> Result<String, String> {
+pub async fn dpop_proof(
+	key_id: &str,
+	method: &str,
+	url: &str,
+	access: Option<&str>,
+) -> Result<String, String> {
 	let (private, jwk) = key(key_id).await?;
 	let htu = url.split(['?', '#']).next().unwrap_or(url);
 	let mut claims = json!({
@@ -238,11 +256,17 @@ pub async fn authorize(
 
 /// A form POST to the authorization server, with a DPoP proof (and one
 /// retry when it hands out a new nonce).
-async fn server_post<T: DeserializeOwned>(key_id: &str, url: &str, form: &[(&str, &str)]) -> Result<T, XrpcError> {
+async fn server_post<T: DeserializeOwned>(
+	key_id: &str,
+	url: &str,
+	form: &[(&str, &str)],
+) -> Result<T, XrpcError> {
 	let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(form).finish();
 	let mut retried = false;
 	loop {
-		let proof = dpop_proof(key_id, "POST", url, None).await.map_err(|e| XrpcError::local("DpopError", e))?;
+		let proof = dpop_proof(key_id, "POST", url, None)
+			.await
+			.map_err(|e| XrpcError::local("DpopError", e))?;
 		let req = client()
 			.post(url)
 			.header("Content-Type", "application/x-www-form-urlencoded")
@@ -342,9 +366,15 @@ pub async fn begin(input: &str, to: &str) -> Result<String, String> {
 		if !input.contains('.') && !input.starts_with("did:") {
 			return Err("enter your full handle, e.g. alice.bsky.social".into());
 		}
-		let did = identity::resolve_actor(input).await.map_err(|e| format!("cannot find {input}: {e}"))?;
-		let pds = identity::pds_for(&did).await.map_err(|e| format!("cannot find the server of {input}: {e}"))?;
-		let issuer = issuer_of_pds(&pds).await.map_err(|e| format!("{pds} does not support OAuth sign-in: {e}"))?;
+		let did = identity::resolve_actor(input)
+			.await
+			.map_err(|e| format!("cannot find {input}: {e}"))?;
+		let pds = identity::pds_for(&did)
+			.await
+			.map_err(|e| format!("cannot find the server of {input}: {e}"))?;
+		let issuer = issuer_of_pds(&pds)
+			.await
+			.map_err(|e| format!("{pds} does not support OAuth sign-in: {e}"))?;
 		let handle = (!input.starts_with("did:")).then(|| input.to_lowercase());
 		(issuer, Some(did), handle)
 	};
@@ -371,32 +401,38 @@ pub async fn begin(input: &str, to: &str) -> Result<String, String> {
 	if let Some(h) = handle.as_deref().or(did.as_deref()) {
 		form.push(("login_hint", h));
 	}
-	let par: ParRes = match server_post(&key_id, &meta.pushed_authorization_request_endpoint, &form).await {
-		Ok(p) => p,
-		Err(e) => {
-			let _ = webcrypto::delete_key(&key_id).await;
-			return Err(if e.message.is_empty() { e.to_string() } else { e.message });
-		}
-	};
+	let par: ParRes =
+		match server_post(&key_id, &meta.pushed_authorization_request_endpoint, &form).await {
+			Ok(p) => p,
+			Err(e) => {
+				let _ = webcrypto::delete_key(&key_id).await;
+				return Err(if e.message.is_empty() { e.to_string() } else { e.message });
+			}
+		};
 
 	let mut pending = load_pending();
-	pending.insert(state, Pending {
-		verifier,
-		key_id,
-		issuer: meta.issuer.clone(),
-		token_endpoint: meta.token_endpoint.clone(),
-		revocation_endpoint: meta.revocation_endpoint.clone(),
-		client_id: cid.clone(),
-		redirect_uri: ruri,
-		did,
-		handle,
-		to: to.to_string(),
-		at_ms: xrpc::now_ms(),
-	});
+	pending.insert(
+		state,
+		Pending {
+			verifier,
+			key_id,
+			issuer: meta.issuer.clone(),
+			token_endpoint: meta.token_endpoint.clone(),
+			revocation_endpoint: meta.revocation_endpoint.clone(),
+			client_id: cid.clone(),
+			redirect_uri: ruri,
+			did,
+			handle,
+			to: to.to_string(),
+			at_ms: xrpc::now_ms(),
+		},
+	);
 	save_pending(&pending);
 
 	let mut url = url::Url::parse(&meta.authorization_endpoint).map_err(|e| e.to_string())?;
-	url.query_pairs_mut().append_pair("client_id", &cid).append_pair("request_uri", &par.request_uri);
+	url.query_pairs_mut()
+		.append_pair("client_id", &cid)
+		.append_pair("request_uri", &par.request_uri);
 	Ok(url.to_string())
 }
 
@@ -432,7 +468,8 @@ pub struct Callback {
 /// app path to open.
 pub async fn finish(cb: Callback) -> Result<(AuthData, String), String> {
 	let state = cb.state.ok_or("the sign-in answer has no state")?;
-	let p = take_pending(&state).ok_or("this sign-in has expired or was already used; please start again")?;
+	let p = take_pending(&state)
+		.ok_or("this sign-in has expired or was already used; please start again")?;
 	let fail = |key_id: String, msg: String| async move {
 		let _ = webcrypto::delete_key(&key_id).await;
 		Err::<(AuthData, String), String>(msg)
@@ -468,7 +505,13 @@ pub async fn finish(cb: Callback) -> Result<(AuthData, String), String> {
 		}
 		Err(e) => {
 			// Best effort: the tokens are not used.
-			revoke_with(&p.key_id, p.revocation_endpoint.as_deref(), &p.client_id, &tok.access_token).await;
+			revoke_with(
+				&p.key_id,
+				p.revocation_endpoint.as_deref(),
+				&p.client_id,
+				&tok.access_token,
+			)
+			.await;
 			fail(p.key_id, e).await
 		}
 	}
@@ -524,7 +567,8 @@ async fn check_tokens(p: &Pending, tok: &TokenRes) -> Result<AuthData, String> {
 
 /// Exchanges the refresh token of an OAuth session for new tokens.
 pub async fn refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
-	let o = stale.oauth.as_ref().ok_or_else(|| XrpcError::local("NotOAuth", "not an OAuth session"))?;
+	let o =
+		stale.oauth.as_ref().ok_or_else(|| XrpcError::local("NotOAuth", "not an OAuth session"))?;
 	let form = [
 		("grant_type", "refresh_token"),
 		("refresh_token", stale.refresh.as_str()),
@@ -532,7 +576,10 @@ pub async fn refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
 	];
 	let tok: TokenRes = server_post(&o.key_id, &o.token_endpoint, &form).await?;
 	if tok.sub != stale.did {
-		return Err(XrpcError::local("WrongAccount", "the refreshed tokens are for another account"));
+		return Err(XrpcError::local(
+			"WrongAccount",
+			"the refreshed tokens are for another account",
+		));
 	}
 	let mut fresh = stale.clone();
 	fresh.access = tok.access_token.clone();
@@ -550,7 +597,8 @@ pub async fn refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
 
 async fn revoke_with(key_id: &str, endpoint: Option<&str>, client_id: &str, token: &str) {
 	if let Some(url) = endpoint {
-		let _: Result<Value, _> = server_post(key_id, url, &[("token", token), ("client_id", client_id)]).await;
+		let _: Result<Value, _> =
+			server_post(key_id, url, &[("token", token), ("client_id", client_id)]).await;
 	}
 }
 

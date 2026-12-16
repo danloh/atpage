@@ -103,7 +103,10 @@ pub fn AutomationsPage() -> impl IntoView {
 			Phase::Off => "Off: automations don't run in this browser.".to_string(),
 			Phase::Waiting => "Another tab of this browser runs them.".to_string(),
 			Phase::Claiming => "Checking which device runs them…".to_string(),
-			Phase::Elsewhere(until) => format!("Another device runs them (its turn lasts until {} unless renewed).", format_ms(until)),
+			Phase::Elsewhere(until) => format!(
+				"Another device runs them (its turn lasts until {} unless renewed).",
+				format_ms(until)
+			),
 			Phase::Running => match s.stream.as_deref() {
 				Some(st) => format!("Running in this tab (stream {st})."),
 				None => "Running in this tab.".to_string(),

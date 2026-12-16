@@ -27,7 +27,9 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 			spawn_local(async move {
 				match my_pages(&did).await {
 					Ok(list) => pages.set(Some(
-						list.into_iter().filter(|p| matches!(p.role, Role::Owner | Role::Editor)).collect(),
+						list.into_iter()
+							.filter(|p| matches!(p.role, Role::Owner | Role::Editor))
+							.collect(),
 					)),
 					Err(e) => error.set(Some(e.to_string())),
 				}
@@ -46,7 +48,9 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 
 	let add = move |_| {
 		let (Some(c), Some(i)) = (target.get_untracked(), chosen.get_untracked()) else { return };
-		let Some(p) = pages.with_untracked(|l| l.as_ref().and_then(|l| l.get(i).cloned())) else { return };
+		let Some(p) = pages.with_untracked(|l| l.as_ref().and_then(|l| l.get(i).cloned())) else {
+			return;
+		};
 		let input = ItemInput {
 			page: p.record.uri.clone(),
 			subject: record_subject(&StrongRef { uri: c.uri.clone(), cid: c.cid.clone() }),

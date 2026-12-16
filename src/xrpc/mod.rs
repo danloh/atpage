@@ -19,7 +19,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::resources::auth::{refresh_session, AuthData};
+use crate::resources::auth::{AuthData, refresh_session};
 use crate::resources::oauth;
 
 /// Public Bluesky AppView (CORS-enabled, no auth).
@@ -129,13 +129,11 @@ pub struct RawResponse {
 
 /// Sends a request and reads the whole answer, whatever its status.
 pub async fn send_raw(req: reqwest::RequestBuilder) -> Result<RawResponse, XrpcError> {
-	let res = req
-		.timeout(REQUEST_TIMEOUT)
-		.send()
-		.await
-		.map_err(|e| XrpcError::network(e.to_string()))?;
+	let res =
+		req.timeout(REQUEST_TIMEOUT).send().await.map_err(|e| XrpcError::network(e.to_string()))?;
 	let status = res.status().as_u16();
-	let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+	let header =
+		|name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
 	let dpop_nonce = header("dpop-nonce");
 	let www_authenticate = header("www-authenticate");
 	let text = res.text().await.map_err(|e| XrpcError::network(e.to_string()))?;

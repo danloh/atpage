@@ -17,8 +17,11 @@ fn is_handle(h: &str) -> bool {
 	let parts: Vec<&str> = h.split('.').collect();
 	parts.len() >= 2
 		&& h.len() <= 253
-		&& parts.iter().all(|p| !p.is_empty() && p.len() <= 63 && p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
-		&& parts.last().is_some_and(|tld| tld.as_bytes()[0].is_ascii_alphabetic())
+		&& parts.iter().all(|p| {
+			!p.is_empty()
+				&& p.len() <= 63
+				&& p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+		}) && parts.last().is_some_and(|tld| tld.as_bytes()[0].is_ascii_alphabetic())
 }
 
 /// The facets of `text`: `(start, end, facet)` with byte offsets.
@@ -45,7 +48,11 @@ pub fn detect(text: &str) -> Vec<(usize, usize, Facet)> {
 		} else if let Some(tag) = tok.strip_prefix('#').or_else(|| tok.strip_prefix('＃')) {
 			let tag = tag.trim_end_matches(TRAILING);
 			let hash = tok.len() - tok.trim_start_matches(['#', '＃']).len();
-			if !tag.is_empty() && tag.chars().count() <= 64 && !tag.chars().all(|c| c.is_ascii_digit()) && !tag.starts_with(['#', '＃']) {
+			if !tag.is_empty()
+				&& tag.chars().count() <= 64
+				&& !tag.chars().all(|c| c.is_ascii_digit())
+				&& !tag.starts_with(['#', '＃'])
+			{
 				out.push((tok_start, tok_start + hash + tag.len(), Facet::Tag(tag.to_string())));
 			}
 		}
@@ -69,7 +76,8 @@ mod tests {
 
 	#[test]
 	fn detects() {
-		let text = "Hi @alice.bsky.social, see (https://ex.example/a?b=1). #rust #123 日本 #日本語!";
+		let text =
+			"Hi @alice.bsky.social, see (https://ex.example/a?b=1). #rust #123 日本 #日本語!";
 		let f = detect(text);
 		let spans: Vec<&str> = f.iter().map(|(s, e, _)| &text[*s..*e]).collect();
 		assert_eq!(spans, ["@alice.bsky.social", "https://ex.example/a?b=1", "#rust", "#日本語"]);

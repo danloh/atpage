@@ -100,8 +100,16 @@ fn is_digit(cp: u32) -> bool {
 }
 
 fn is_space(cp: u32) -> bool {
-	matches!(cp, 0x20 | 0x09 | 0x0a | 0x0b | 0x0c | 0x0d | 0xa0 | 0xfeff | 0x1680 | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
-		|| (0x2000..=0x200a).contains(&cp)
+	matches!(
+		cp,
+		0x20 | 0x09
+			| 0x0a | 0x0b
+			| 0x0c | 0x0d
+			| 0xa0 | 0xfeff
+			| 0x1680 | 0x2028
+			| 0x2029 | 0x202f
+			| 0x205f | 0x3000
+	) || (0x2000..=0x200a).contains(&cp)
 }
 
 fn match_short(s: Shorthand, cp: u32) -> bool {
@@ -227,7 +235,11 @@ impl Parser {
 		while self.consume('|') {
 			branches.push(self.parse_seq()?);
 		}
-		Ok(if branches.len() == 1 { branches.pop().unwrap_or(Node::Empty) } else { Node::Alt(branches) })
+		Ok(if branches.len() == 1 {
+			branches.pop().unwrap_or(Node::Empty)
+		} else {
+			Node::Alt(branches)
+		})
 	}
 
 	fn parse_seq(&mut self) -> PResult<Node> {
@@ -396,12 +408,18 @@ impl Parser {
 			'1'..='9' | 'k' => return Err(ParseError),
 			'p' | 'P' => {
 				let p = self.read_property(ch == 'P')?;
-				return Ok(Node::Pred(Pred::Class { negated: false, items: vec![ClassItem::Prop(p)] }));
+				return Ok(Node::Pred(Pred::Class {
+					negated: false,
+					items: vec![ClassItem::Prop(p)],
+				}));
 			}
 			_ => {}
 		}
 		if let Some(s) = shorthand(ch) {
-			return Ok(Node::Pred(Pred::Class { negated: false, items: vec![ClassItem::Short(s)] }));
+			return Ok(Node::Pred(Pred::Class {
+				negated: false,
+				items: vec![ClassItem::Short(s)],
+			}));
 		}
 		let cp = self.resolve_char_escape(c)?;
 		Ok(Node::Pred(Pred::Char(fold_cp(cp, self.case_sensitive))))
@@ -647,14 +665,22 @@ pub struct LinearRegex {
 
 impl LinearRegex {
 	pub fn test(&self, input: &str) -> bool {
-		let cps: Vec<u32> =
-			input.chars().take(MAX_REGEX_INPUT).map(|c| fold_cp(c as u32, self.case_sensitive)).collect();
+		let cps: Vec<u32> = input
+			.chars()
+			.take(MAX_REGEX_INPUT)
+			.map(|c| fold_cp(c as u32, self.case_sensitive))
+			.collect();
 		let mut visited = vec![0u32; self.states.len()];
 		let mut stamp = 0u32;
 		let mut current: Vec<usize> = Vec::new();
 		let mut next: Vec<usize> = Vec::new();
 
-		let add = |list: &mut Vec<usize>, visited: &mut Vec<u32>, id: usize, pos: usize, gen_: u32| -> bool {
+		let add = |list: &mut Vec<usize>,
+		           visited: &mut Vec<u32>,
+		           id: usize,
+		           pos: usize,
+		           gen_: u32|
+		 -> bool {
 			let mut stack = vec![id];
 			let mut accepted = false;
 			while let Some(s_id) = stack.pop() {
@@ -782,7 +808,8 @@ fn compile_uncached(pattern: &str, case_sensitive: bool) -> Option<LinearRegex> 
 	if pattern.chars().count() > MAX_REGEX_LENGTH || has_nested_quantifier(pattern) {
 		return None;
 	}
-	let mut parser = Parser { cps: pattern.chars().map(|c| c as u32).collect(), pos: 0, case_sensitive };
+	let mut parser =
+		Parser { cps: pattern.chars().map(|c| c as u32).collect(), pos: 0, case_sensitive };
 	let ast = parser.parse().ok()?;
 	let mut compiler = Compiler::default();
 	let start = compiler.compile(&ast).ok()?;
@@ -833,7 +860,10 @@ mod tests {
 
 	#[test]
 	fn refusals() {
-		for p in [r"(a+)+", r"(a|b)*", r"\1", r"(?=a)", r"(?<!a)", "a**", "a{2000}", "[", "(", "*a", "{2}"] {
+		for p in [
+			r"(a+)+", r"(a|b)*", r"\1", r"(?=a)", r"(?<!a)", "a**", "a{2000}", "[", "(", "*a",
+			"{2}",
+		] {
 			assert!(compile_linear_regex(p, false).is_none(), "{p}");
 		}
 		assert!(compile_linear_regex(&"a".repeat(201), false).is_none());

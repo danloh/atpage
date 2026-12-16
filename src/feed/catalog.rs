@@ -158,7 +158,9 @@ fn all(s: &str, ok: impl Fn(u8) -> bool) -> bool {
 
 /// `[a-z0-9-]{1,64}`.
 pub fn is_app_id(s: &str) -> bool {
-	!s.is_empty() && s.len() <= 64 && all(s, |b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+	!s.is_empty()
+		&& s.len() <= 64
+		&& all(s, |b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// A domain label of an NSID authority: `[a-z0-9]` at both ends, `-` inside, ≤ 63.
@@ -203,7 +205,10 @@ pub fn is_path(s: &str) -> bool {
 /// `[a-z][a-zA-Z0-9]{0,31}`.
 pub fn is_ref_name(s: &str) -> bool {
 	let b = s.as_bytes();
-	!b.is_empty() && b.len() <= 32 && b[0].is_ascii_lowercase() && all(s, |c| c.is_ascii_alphanumeric())
+	!b.is_empty()
+		&& b.len() <= 32
+		&& b[0].is_ascii_lowercase()
+		&& all(s, |c| c.is_ascii_alphanumeric())
 }
 
 fn is_ctrl(c: char) -> bool {
@@ -216,7 +221,12 @@ pub fn is_https_url(s: &str) -> bool {
 		return false;
 	}
 	match url::Url::parse(s) {
-		Ok(u) => u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.host().is_some(),
+		Ok(u) => {
+			u.scheme() == "https"
+				&& u.username().is_empty()
+				&& u.password().is_none()
+				&& u.host().is_some()
+		}
 		Err(_) => false,
 	}
 }
@@ -238,7 +248,8 @@ pub fn is_link_template(s: &str) -> bool {
 		Some((h, p)) => (h, Some(p)),
 		None => (hostport, None),
 	};
-	if host.is_empty() || !all(host, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'.' || c == b'-')
+	if host.is_empty()
+		|| !all(host, |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'.' || c == b'-')
 	{
 		return false;
 	}
@@ -251,7 +262,9 @@ pub fn is_link_template(s: &str) -> bool {
 	let mut rest = path;
 	loop {
 		match rest.find('{') {
-			None => break !rest.contains('}') && !rest.chars().any(|c| c.is_whitespace() || is_ctrl(c)),
+			None => {
+				break !rest.contains('}') && !rest.chars().any(|c| c.is_whitespace() || is_ctrl(c));
+			}
 			Some(i) => {
 				let (lit, tail) = rest.split_at(i);
 				if lit.contains('}') || lit.chars().any(|c| c.is_whitespace() || is_ctrl(c)) {
@@ -357,7 +370,9 @@ fn visibility_rule(v: &Value, at: &str) -> R<VisibilitySpec> {
 		Some(list)
 			if !list.is_empty()
 				&& list.len() <= 20
-				&& list.iter().all(|p| p.as_str().is_some_and(|s| s.encode_utf16().count() <= 256)) =>
+				&& list
+					.iter()
+					.all(|p| p.as_str().is_some_and(|s| s.encode_utf16().count() <= 256)) =>
 		{
 			list.iter().filter_map(|p| p.as_str().map(str::to_string)).collect()
 		}
@@ -408,8 +423,11 @@ fn refs(v: Option<&Value>, at: &str) -> R<Option<Vec<RefSpec>>> {
 		Some(l) if !l.is_empty() && l.len() <= MAX_REFS => l,
 		_ => return bad(format!("{at}: expected 1–{MAX_REFS} references")),
 	};
-	let out =
-		list.iter().enumerate().map(|(i, r)| ref_spec(r, &format!("{at}[{i}]"))).collect::<R<Vec<_>>>()?;
+	let out = list
+		.iter()
+		.enumerate()
+		.map(|(i, r)| ref_spec(r, &format!("{at}[{i}]")))
+		.collect::<R<Vec<_>>>()?;
 	let mut names = BTreeSet::new();
 	for r in &out {
 		if !names.insert(r.name.as_str()) {
@@ -460,7 +478,8 @@ fn card(v: Option<&Value>, at: &str, ref_names: &BTreeSet<String>) -> R<CardSpec
 }
 
 fn collection(v: &Value, at: &str, extra: &[&str]) -> R<CollectionSpec> {
-	let mut allowed = vec!["nsid", "time", "visibility", "tidKeys", "unorderedKeys", "refs", "card", "link"];
+	let mut allowed =
+		vec!["nsid", "time", "visibility", "tidKeys", "unorderedKeys", "refs", "card", "link"];
 	allowed.extend_from_slice(extra);
 	let o = obj(v, at, &allowed)?;
 	let nsid = string(o.get("nsid"), &format!("{at}.nsid"), 317)?;
@@ -477,7 +496,9 @@ fn collection(v: &Value, at: &str, extra: &[&str]) -> R<CollectionSpec> {
 		Some(_) => {
 			let l = https(o.get("link"), &format!("{at}.link"))?;
 			if !is_link_template(&l) {
-				return bad(format!("{at}.link: fixed https host; placeholders {{did}} and {{rkey}} only"));
+				return bad(format!(
+					"{at}.link: fixed https host; placeholders {{did}} and {{rkey}} only"
+				));
 			}
 			Some(l)
 		}
@@ -510,7 +531,9 @@ fn collection(v: &Value, at: &str, extra: &[&str]) -> R<CollectionSpec> {
 /// Grapheme-ish length (code points; stricter than graphemes) and UTF-8 bytes.
 fn lex_text(v: Option<&Value>, at: &str, chars: usize, bytes: usize) -> R<String> {
 	match v.and_then(Value::as_str) {
-		Some(s) if !s.is_empty() && s.len() <= bytes && s.chars().count() <= chars => Ok(s.to_string()),
+		Some(s) if !s.is_empty() && s.len() <= bytes && s.chars().count() <= chars => {
+			Ok(s.to_string())
+		}
 		_ => bad(format!("{at}: expected text of at most {chars} characters")),
 	}
 }
@@ -527,12 +550,23 @@ fn app(v: &Value, at: &str, kind: EntryKind) -> R<AppEntry> {
 	let o = obj(
 		v,
 		at,
-		&["id", "name", "homepage", "description", "descriptionI18n", "defaultEnabled", "collections", "notes"],
+		&[
+			"id",
+			"name",
+			"homepage",
+			"description",
+			"descriptionI18n",
+			"defaultEnabled",
+			"collections",
+			"notes",
+		],
 	)?;
 	let id = string(o.get("id"), &format!("{at}.id"), 64)?;
 	let id_ok = match kind {
 		EntryKind::Catalog => is_app_id(&id),
-		EntryKind::Custom => id.strip_prefix(super::custom::CUSTOM_APP_PREFIX).is_some_and(super::custom::is_custom_key),
+		EntryKind::Custom => id
+			.strip_prefix(super::custom::CUSTOM_APP_PREFIX)
+			.is_some_and(super::custom::is_custom_key),
 	};
 	if !id_ok {
 		return bad(format!("{at}.id: not a valid app id"));
@@ -560,7 +594,9 @@ fn app(v: &Value, at: &str, kind: EntryKind) -> R<AppEntry> {
 		None => None,
 		Some(Value::Object(m)) => Some(
 			m.iter()
-				.map(|(k, v)| Ok((k.clone(), string(Some(v), &format!("{at}.descriptionI18n.{k}"), 300)?)))
+				.map(|(k, v)| {
+					Ok((k.clone(), string(Some(v), &format!("{at}.descriptionI18n.{k}"), 300)?))
+				})
 				.collect::<R<BTreeMap<_, _>>>()?,
 		),
 		Some(_) => return bad(format!("{at}.descriptionI18n: expected an object")),
@@ -576,11 +612,14 @@ fn app(v: &Value, at: &str, kind: EntryKind) -> R<AppEntry> {
 		homepage: https(o.get("homepage"), &format!("{at}.homepage"))?,
 		description: match o.get("description") {
 			None => None,
-			Some(_) if lexicon => Some(lex_text(o.get("description"), &format!("{at}.description"), 300, 3000)?),
+			Some(_) if lexicon => {
+				Some(lex_text(o.get("description"), &format!("{at}.description"), 300, 3000)?)
+			}
 			Some(_) => Some(string(o.get("description"), &format!("{at}.description"), 300)?),
 		},
 		description_i18n,
-		default_enabled: opt_bool(o.get("defaultEnabled"), &format!("{at}.defaultEnabled"))?.unwrap_or(false),
+		default_enabled: opt_bool(o.get("defaultEnabled"), &format!("{at}.defaultEnabled"))?
+			.unwrap_or(false),
 		collections,
 	})
 }
@@ -602,7 +641,10 @@ pub fn parse_catalog(json: &Value) -> (Option<Catalog>, Vec<String>) {
 		_ => return (None, vec!["format: expected a positive integer".into()]),
 	};
 	if format > CATALOG_FORMAT {
-		return (None, vec![format!("format {format} is newer than this client ({CATALOG_FORMAT})")]);
+		return (
+			None,
+			vec![format!("format {format} is newer than this client ({CATALOG_FORMAT})")],
+		);
 	}
 	let revision = match o.get("revision").and_then(Value::as_i64) {
 		Some(r) if r >= 1 => r,
@@ -618,8 +660,12 @@ pub fn parse_catalog(json: &Value) -> (Option<Catalog>, Vec<String>) {
 			None => format!("apps[{i}]"),
 		};
 		match app(v, &label, EntryKind::Catalog) {
-			Ok(a) if out.iter().any(|x| x.id == a.id) => errors.push(format!("{label}: duplicate id (app skipped)")),
-			Ok(_) if out.len() >= MAX_APPS => errors.push(format!("{label}: more than {MAX_APPS} apps (app skipped)")),
+			Ok(a) if out.iter().any(|x| x.id == a.id) => {
+				errors.push(format!("{label}: duplicate id (app skipped)"))
+			}
+			Ok(_) if out.len() >= MAX_APPS => {
+				errors.push(format!("{label}: more than {MAX_APPS} apps (app skipped)"))
+			}
 			Ok(a) => out.push(a),
 			Err(e) => errors.push(format!("{} (app skipped)", e.0)),
 		}
@@ -663,7 +709,9 @@ mod tests {
 	#[test]
 	fn link_templates() {
 		assert!(is_link_template("https://pinksea.art/{did}/oekaki/{rkey}"));
-		assert!(is_link_template("https://popfeed.social/review/at://{did}/social.popfeed.feed.review/{rkey}"));
+		assert!(is_link_template(
+			"https://popfeed.social/review/at://{did}/social.popfeed.feed.review/{rkey}"
+		));
 		assert!(is_link_template("https://readup.cc/share?id={rkey}&did={did}"));
 		assert!(!is_link_template("https://{did}.example/x"));
 		assert!(!is_link_template("https://example.com/{handle}"));
@@ -692,13 +740,23 @@ mod tests {
 		assert!(parse_app_entry(&ok, "x", EntryKind::Catalog).is_ok());
 		let mut unknown = ok.clone();
 		unknown["future"] = json!(1);
-		assert!(parse_app_entry(&unknown, "x", EntryKind::Catalog).unwrap_err().contains("unknown field"));
+		assert!(
+			parse_app_entry(&unknown, "x", EntryKind::Catalog)
+				.unwrap_err()
+				.contains("unknown field")
+		);
 		let mut empty = ok.clone();
 		empty["collections"][0]["card"] = json!({});
-		assert!(parse_app_entry(&empty, "x", EntryKind::Catalog).unwrap_err().contains("shows nothing"));
+		assert!(
+			parse_app_entry(&empty, "x", EntryKind::Catalog).unwrap_err().contains("shows nothing")
+		);
 		let mut refcard = ok.clone();
 		refcard["collections"][0]["card"] = json!({"title": "@book.title"});
-		assert!(parse_app_entry(&refcard, "x", EntryKind::Catalog).unwrap_err().contains("no reference"));
+		assert!(
+			parse_app_entry(&refcard, "x", EntryKind::Catalog)
+				.unwrap_err()
+				.contains("no reference")
+		);
 		refcard["collections"][0]["refs"] =
 			json!([{"name": "book", "field": "subject", "collection": "com.example.book.item"}]);
 		assert!(parse_app_entry(&refcard, "x", EntryKind::Catalog).is_ok());

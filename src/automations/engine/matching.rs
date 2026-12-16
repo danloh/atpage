@@ -6,11 +6,18 @@ use serde_json::Value;
 
 use super::limits::MAX_CATCH_UP_MS;
 use super::time::schedule_slot_start;
-use super::types::{Automation, ScheduleTrigger, SourceEvent, StrongRef, Step, Trigger, is_notification_reason};
+use super::types::{
+	Automation, ScheduleTrigger, SourceEvent, Step, StrongRef, Trigger, is_notification_reason,
+};
 use crate::core::time::parse_datetime_ms;
 
 /// Whether `event` starts a run of `a` (trigger only; steps may still gate it).
-pub fn matches_event(a: &Automation, event: &SourceEvent, self_did: &str, follows: &HashSet<String>) -> bool {
+pub fn matches_event(
+	a: &Automation,
+	event: &SourceEvent,
+	self_did: &str,
+	follows: &HashSet<String>,
+) -> bool {
 	match &a.trigger {
 		Trigger::Notification(t) => {
 			event.reason.as_ref().is_some_and(|r| t.reasons.contains(r)) && event.did != self_did
@@ -63,7 +70,12 @@ pub struct StreamWants {
 }
 
 /// The stream subscriptions for a set of automations.
-pub fn stream_wants(automations: &[&Automation], self_did: &str, follows: &HashSet<String>, max_dids: usize) -> StreamWants {
+pub fn stream_wants(
+	automations: &[&Automation],
+	self_did: &str,
+	follows: &HashSet<String>,
+	max_dids: usize,
+) -> StreamWants {
 	let triggers: Vec<_> = automations
 		.iter()
 		.filter_map(|a| match &a.trigger {
@@ -87,8 +99,10 @@ pub fn stream_wants(automations: &[&Automation], self_did: &str, follows: &HashS
 		}
 		dids
 	};
-	let mut filtered: Vec<_> =
-		triggers.iter().filter(|t| t.actors() != "any" && !any_collections.contains(&t.collection)).collect();
+	let mut filtered: Vec<_> = triggers
+		.iter()
+		.filter(|t| t.actors() != "any" && !any_collections.contains(&t.collection))
+		.collect();
 	if dids_of(&filtered).len() > max_dids {
 		for t in &filtered {
 			if t.actors() == "follows" {
@@ -103,7 +117,8 @@ pub fn stream_wants(automations: &[&Automation], self_did: &str, follows: &HashS
 	ordered.sort_by(|a, b| (a != self_did).cmp(&(b != self_did)).then_with(|| a.cmp(b)));
 	ordered.truncate(max_dids);
 	StreamWants {
-		filtered: (!collections.is_empty() && !ordered.is_empty()).then(|| (collections.into_iter().collect(), ordered)),
+		filtered: (!collections.is_empty() && !ordered.is_empty())
+			.then(|| (collections.into_iter().collect(), ordered)),
 		any: (!any_collections.is_empty()).then(|| any_collections.into_iter().collect()),
 	}
 }
@@ -128,7 +143,11 @@ pub fn notification_event(n: &Value) -> Option<SourceEvent> {
 		record: n.get("record").cloned(),
 		time_us: ms * 1000,
 		reason: Some(reason.to_string()),
-		reason_subject: n.get("reasonSubject").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string),
+		reason_subject: n
+			.get("reasonSubject")
+			.and_then(Value::as_str)
+			.filter(|s| !s.is_empty())
+			.map(str::to_string),
 	})
 }
 
@@ -217,10 +236,14 @@ mod tests {
 	#[test]
 	fn matching() {
 		let none = HashSet::new();
-		let mine = auto(json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.post", "operations": ["create"]}));
+		let mine = auto(
+			json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.post", "operations": ["create"]}),
+		);
 		assert!(matches_event(&mine, &ev("did:plc:me", "app.bsky.feed.post"), "did:plc:me", &none));
 		assert!(!matches_event(&mine, &ev("did:plc:x", "app.bsky.feed.post"), "did:plc:me", &none));
-		let dids = auto(json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "dids", "dids": ["did:plc:x"]}));
+		let dids = auto(
+			json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "dids", "dids": ["did:plc:x"]}),
+		);
 		assert!(matches_event(&dids, &ev("did:plc:x", "app.bsky.feed.post"), "did:plc:me", &none));
 		let notif = auto(json!({"$type": t::NOTIFICATION_TRIGGER, "reasons": ["reply"]}));
 		let mut n = ev("did:plc:x", "app.bsky.feed.post");
@@ -235,15 +258,27 @@ mod tests {
 
 	#[test]
 	fn wants() {
-		let a = auto(json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.like", "operations": ["create"]}));
-		let b = auto(json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "dids", "dids": ["did:plc:b"]}));
+		let a = auto(
+			json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.like", "operations": ["create"]}),
+		);
+		let b = auto(
+			json!({"$type": t::RECORD_TRIGGER, "collection": "app.bsky.feed.post", "operations": ["create"], "actors": "dids", "dids": ["did:plc:b"]}),
+		);
 		let w = stream_wants(&[&a, &b], "did:plc:me", &HashSet::new(), 10_000);
 		assert_eq!(
 			w.filtered,
-			Some((vec!["app.bsky.feed.like".into(), "app.bsky.feed.post".into()], vec!["did:plc:me".into(), "did:plc:b".into()]))
+			Some((
+				vec!["app.bsky.feed.like".into(), "app.bsky.feed.post".into()],
+				vec!["did:plc:me".into(), "did:plc:b".into()]
+			))
 		);
 		assert_eq!(w.any, None);
-		let _ = RecordTrigger { collection: String::new(), operations: vec![], actors: None, dids: None };
+		let _ = RecordTrigger {
+			collection: String::new(),
+			operations: vec![],
+			actors: None,
+			dids: None,
+		};
 	}
 
 	#[test]

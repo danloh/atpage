@@ -48,7 +48,10 @@ fn invalid(issues: Vec<super::engine::validate::ValidationIssue>) -> XrpcError {
 }
 
 /// Creates an automation (a new TID key); the record must validate.
-pub async fn create_automation(auth: &AuthData, value: &Value) -> Result<repo::WriteOut, XrpcError> {
+pub async fn create_automation(
+	auth: &AuthData,
+	value: &Value,
+) -> Result<repo::WriteOut, XrpcError> {
 	let rkey = next_tid();
 	let record = prepare(value, None, false);
 	validate_record(&record, Some(&rkey), &ValidateOptions::default()).map_err(invalid)?;
@@ -56,7 +59,11 @@ pub async fn create_automation(auth: &AuthData, value: &Value) -> Result<repo::W
 }
 
 /// Rewrites an automation; fails if it changed since `cid` was read.
-pub async fn update_automation(auth: &AuthData, current: &repo::Record, value: &Value) -> Result<repo::WriteOut, XrpcError> {
+pub async fn update_automation(
+	auth: &AuthData,
+	current: &repo::Record,
+	value: &Value,
+) -> Result<repo::WriteOut, XrpcError> {
 	let rkey = current.uri.rsplit('/').next().unwrap_or_default();
 	let created = current.value.get("createdAt").and_then(Value::as_str);
 	let record = prepare(value, created, true);
@@ -66,7 +73,11 @@ pub async fn update_automation(auth: &AuthData, current: &repo::Record, value: &
 }
 
 /// Turns an automation on or off (records the edit time: older events stay unrun).
-pub async fn set_enabled(auth: &AuthData, current: &repo::Record, on: bool) -> Result<repo::WriteOut, XrpcError> {
+pub async fn set_enabled(
+	auth: &AuthData,
+	current: &repo::Record,
+	on: bool,
+) -> Result<repo::WriteOut, XrpcError> {
 	let mut v = current.value.clone();
 	v["enabled"] = json!(on);
 	update_automation(auth, current, &v).await

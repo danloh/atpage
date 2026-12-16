@@ -30,7 +30,8 @@ pub mod t {
 	pub const NOTIFY: &str = "app.atpage.automation#notify";
 	pub const STOP: &str = "app.atpage.automation#stop";
 
-	pub const TRIGGERS: [&str; 4] = [RECORD_TRIGGER, SCHEDULE_TRIGGER, MANUAL_TRIGGER, NOTIFICATION_TRIGGER];
+	pub const TRIGGERS: [&str; 4] =
+		[RECORD_TRIGGER, SCHEDULE_TRIGGER, MANUAL_TRIGGER, NOTIFICATION_TRIGGER];
 	pub const STEPS: [&str; 15] = [
 		CONDITION,
 		GET_RECORD,
@@ -441,13 +442,18 @@ impl Step {
 
 	/// Writes to the owner's repo (rate-capped).
 	pub fn is_write(&self) -> bool {
-		matches!(self, Step::CreateRecord(_) | Step::UpdateRecord(_) | Step::DeleteRecord(_) | Step::Post(_))
+		matches!(
+			self,
+			Step::CreateRecord(_) | Step::UpdateRecord(_) | Step::DeleteRecord(_) | Step::Post(_)
+		)
 	}
 
 	/// Branches and loop bodies.
 	pub fn children(&self) -> Vec<&[Step]> {
 		match self {
-			Step::Condition(s) => vec![s.then.as_deref().unwrap_or(&[]), s.else_.as_deref().unwrap_or(&[])],
+			Step::Condition(s) => {
+				vec![s.then.as_deref().unwrap_or(&[]), s.else_.as_deref().unwrap_or(&[])]
+			}
 			Step::ForEach(s) => vec![&s.steps],
 			_ => vec![],
 		}

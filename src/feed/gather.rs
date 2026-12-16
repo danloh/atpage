@@ -74,7 +74,13 @@ thread_local! {
 }
 
 /// One `listRecords` page of a source, memoized.
-async fn fetch(did: &str, collection: &str, cursor: Option<String>, limit: u32, fresh: bool) -> Result<FetchedPage, XrpcError> {
+async fn fetch(
+	did: &str,
+	collection: &str,
+	cursor: Option<String>,
+	limit: u32,
+	fresh: bool,
+) -> Result<FetchedPage, XrpcError> {
 	let key: MemoKey = (did.to_string(), collection.to_string(), cursor.clone(), limit);
 	let now = now_ms();
 	if !fresh
@@ -97,7 +103,11 @@ async fn fetch(did: &str, collection: &str, cursor: Option<String>, limit: u32, 
 	let page = FetchedPage {
 		cursor: cursor.clone(),
 		next: out.cursor,
-		records: out.records.into_iter().map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value }).collect(),
+		records: out
+			.records
+			.into_iter()
+			.map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value })
+			.collect(),
 	};
 	MEMO.with(|m| {
 		let mut m = m.borrow_mut();
@@ -143,8 +153,13 @@ fn save_sources(viewer: &str, saved: &SavedSources) {
 }
 
 /// (viewer ∪ follows) ∩ repos holding each collection, looked up now.
-async fn lookup_sources(viewer: &str, nsids: &[String], refresh: bool) -> Result<(Vec<(String, String)>, usize), XrpcError> {
-	let mut authors: BTreeSet<String> = graph::follows(viewer, refresh).await?.into_iter().collect();
+async fn lookup_sources(
+	viewer: &str,
+	nsids: &[String],
+	refresh: bool,
+) -> Result<(Vec<(String, String)>, usize), XrpcError> {
+	let mut authors: BTreeSet<String> =
+		graph::follows(viewer, refresh).await?.into_iter().collect();
 	authors.insert(viewer.to_string());
 	let mut out = Vec::new();
 	let mut accounts = BTreeSet::new();
@@ -165,13 +180,17 @@ async fn lookup_sources(viewer: &str, nsids: &[String], refresh: bool) -> Result
 					}
 				}
 				// Unreadable: at least the viewer's own records.
-				Err(_) if did == viewer => out.extend(nsids.iter().map(|n| (did.clone(), n.clone()))),
+				Err(_) if did == viewer => {
+					out.extend(nsids.iter().map(|n| (did.clone(), n.clone())))
+				}
 				Err(_) => {}
 			}
 		}
 		return Ok((out, accounts.len()));
 	}
-	let lists = pool(nsids.to_vec(), 4, |n| async move { relay::repos_by_collection(&n, refresh).await }).await;
+	let lists =
+		pool(nsids.to_vec(), 4, |n| async move { relay::repos_by_collection(&n, refresh).await })
+			.await;
 	for (n, list) in nsids.iter().zip(lists) {
 		match list {
 			Ok(repos) => {
@@ -193,36 +212,55 @@ thread_local! {
 }
 
 /// Looks the sources up and saves them.
-async fn refresh_sources(viewer: &str, nsids: &[String], refresh: bool) -> Result<(Vec<(String, String)>, usize), XrpcError> {
+async fn refresh_sources(
+	viewer: &str,
+	nsids: &[String],
+	refresh: bool,
+) -> Result<(Vec<(String, String)>, usize), XrpcError> {
 	let (sources, accounts) = lookup_sources(viewer, nsids, refresh).await?;
-	save_sources(viewer, &SavedSources { at: now_ms(), nsids: nsids.to_vec(), sources: sources.clone(), accounts });
+	save_sources(
+		viewer,
+		&SavedSources { at: now_ms(), nsids: nsids.to_vec(), sources: sources.clone(), accounts },
+	);
 	Ok((sources, accounts))
 }
 
 /// The feed's sources: the viewer's repo only for `Mine`; for `Following`,
 /// the saved list when it covers the collections (recomputed in the
 /// background once it is a few minutes old), else looked up now.
-async fn sources(req: &FeedRequest, nsids: &[String]) -> Result<(Vec<SourceRef>, usize), XrpcError> {
+async fn sources(
+	req: &FeedRequest,
+	nsids: &[String],
+) -> Result<(Vec<SourceRef>, usize), XrpcError> {
 	if req.scope == Scope::Mine {
-		let refs = nsids.iter().map(|n| SourceRef { did: req.viewer.clone(), collection: n.clone() }).collect();
+		let refs = nsids
+			.iter()
+			.map(|n| SourceRef { did: req.viewer.clone(), collection: n.clone() })
+			.collect();
 		return Ok((refs, 1));
 	}
 	let mut wanted = nsids.to_vec();
 	wanted.sort();
 	wanted.dedup();
 	let now = now_ms();
-	let saved = load_sources(&req.viewer)
-		.filter(|s| !req.refresh && now - s.at < SOURCES_MAX_AGE_MS && wanted.iter().all(|n| s.nsids.contains(n)));
+	let saved = load_sources(&req.viewer).filter(|s| {
+		!req.refresh
+			&& now - s.at < SOURCES_MAX_AGE_MS
+			&& wanted.iter().all(|n| s.nsids.contains(n))
+	});
 	let (list, accounts) = match saved {
 		Some(s) => {
-			if now - s.at >= SOURCES_FRESH_MS && REFRESHING.with(|r| r.borrow_mut().insert(req.viewer.clone())) {
+			if now - s.at >= SOURCES_FRESH_MS
+				&& REFRESHING.with(|r| r.borrow_mut().insert(req.viewer.clone()))
+			{
 				let (viewer, all) = (req.viewer.clone(), s.nsids.clone());
 				leptos::task::spawn_local(async move {
 					let _ = refresh_sources(&viewer, &all, false).await;
 					REFRESHING.with(|r| r.borrow_mut().remove(&viewer));
 				});
 			}
-			let list: Vec<(String, String)> = s.sources.into_iter().filter(|(_, n)| wanted.contains(n)).collect();
+			let list: Vec<(String, String)> =
+				s.sources.into_iter().filter(|(_, n)| wanted.contains(n)).collect();
 			let accounts = if wanted.len() == s.nsids.len() {
 				s.accounts
 			} else {
@@ -232,7 +270,10 @@ async fn sources(req: &FeedRequest, nsids: &[String]) -> Result<(Vec<SourceRef>,
 		}
 		None => refresh_sources(&req.viewer, &wanted, req.refresh).await?,
 	};
-	Ok((list.into_iter().map(|(did, collection)| SourceRef { did, collection }).collect(), accounts))
+	Ok((
+		list.into_iter().map(|(did, collection)| SourceRef { did, collection }).collect(),
+		accounts,
+	))
 }
 
 /// Builds one Feed page (see the module docs).
@@ -243,7 +284,8 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 	if nsids.is_empty() {
 		return Ok(FeedPage::default());
 	}
-	let unordered: BTreeSet<&str> = rules.iter().filter(|r| r.unordered_keys).map(|r| r.nsid.as_str()).collect();
+	let unordered: BTreeSet<&str> =
+		rules.iter().filter(|r| r.unordered_keys).map(|r| r.nsid.as_str()).collect();
 	let limit_for = |c: &str| if unordered.contains(c) { UNORDERED_PAGE_SIZE } else { PAGE_SIZE };
 	let now = now_ms();
 	let bad = |e: crate::core::feed::Error| XrpcError::local("InvalidInput", e.0);
@@ -258,8 +300,11 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 	.map_err(bad)?;
 
 	// Heads: one page per source that is not done.
-	let jobs: Vec<(String, String, Option<String>)> =
-		plan.iter().filter(|s| !s.done).map(|s| (s.did.clone(), s.collection.clone(), s.start.clone())).collect();
+	let jobs: Vec<(String, String, Option<String>)> = plan
+		.iter()
+		.filter(|s| !s.done)
+		.map(|s| (s.did.clone(), s.collection.clone(), s.start.clone()))
+		.collect();
 	let fresh = req.refresh && req.cursor.is_none();
 	let heads = pool(jobs.clone(), CONCURRENCY, |(did, col, start)| {
 		let limit = limit_for(&col);
@@ -295,15 +340,25 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 			limit: FEED_PAGE_SIZE,
 			sources: pages
 				.iter()
-				.map(|((did, col), p)| SourceInput { did: did.clone(), collection: col.clone(), pages: p.clone() })
+				.map(|((did, col), p)| SourceInput {
+					did: did.clone(),
+					collection: col.clone(),
+					pages: p.clone(),
+				})
 				.collect(),
 		};
 		let out = page(&input).map_err(bad)?;
 		if out.needs.is_empty() || round >= MAX_ROUNDS {
-			return Ok(FeedPage { items: dedupe_documents(out.items), cursor: out.cursor, failed, sources: accounts });
+			return Ok(FeedPage {
+				items: dedupe_documents(out.items),
+				cursor: out.cursor,
+				failed,
+				sources: accounts,
+			});
 		}
 		round += 1;
-		let needs: Vec<_> = out.needs.into_iter().map(|n| (n.did, n.collection, n.cursor)).collect();
+		let needs: Vec<_> =
+			out.needs.into_iter().map(|n| (n.did, n.collection, n.cursor)).collect();
 		let more = pool(needs.clone(), CONCURRENCY, |(did, col, cursor)| {
 			let limit = limit_for(&col);
 			async move { fetch(&did, &col, Some(cursor), limit, false).await }
@@ -316,7 +371,11 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 				// A later failure only ends that source early: an empty last page.
 				Err(_) => {
 					failed += 1;
-					list.push(FetchedPage { cursor: Some(cursor), next: None, records: Vec::new() });
+					list.push(FetchedPage {
+						cursor: Some(cursor),
+						next: None,
+						records: Vec::new(),
+					});
 				}
 			}
 		}
@@ -327,7 +386,10 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 /// collections under one key); keeps the first occurrence.
 pub fn dedupe_documents(items: Vec<FeedItem>) -> Vec<FeedItem> {
 	let mut seen = BTreeSet::new();
-	items.into_iter().filter(|i| !is_tid(&i.rkey) || seen.insert(format!("{}/{}", i.did, i.rkey))).collect()
+	items
+		.into_iter()
+		.filter(|i| !is_tid(&i.rkey) || seen.insert(format!("{}/{}", i.did, i.rkey)))
+		.collect()
 }
 
 // ---- Referenced records and publications (for cards) ----
@@ -384,7 +446,9 @@ pub async fn publications(did: &str) -> HashMap<String, Value> {
 		return p;
 	}
 	let Ok(pds) = identity::pds_for(did).await else { return HashMap::new() };
-	let Ok(list) = repo::list_records(&pds, did, "site.standard.publication", 100, None, false).await else {
+	let Ok(list) =
+		repo::list_records(&pds, did, "site.standard.publication", 100, None, false).await
+	else {
 		return HashMap::new();
 	};
 	let map: HashMap<String, Value> = list.records.into_iter().map(|r| (r.uri, r.value)).collect();
@@ -395,7 +459,11 @@ pub async fn publications(did: &str) -> HashMap<String, Value> {
 /// Cards for Feed items: reads the records they reference and their authors'
 /// publications, then drops records whose app filters (on references too)
 /// reject them. `apps`: the app ids being shown.
-pub async fn cards_for(dir: &Directory, apps: &BTreeSet<String>, items: Vec<FeedItem>) -> Vec<CardView> {
+pub async fn cards_for(
+	dir: &Directory,
+	apps: &BTreeSet<String>,
+	items: Vec<FeedItem>,
+) -> Vec<CardView> {
 	let mut uris: Vec<String> = Vec::new();
 	let mut pub_dids: BTreeSet<String> = BTreeSet::new();
 	for i in &items {
@@ -421,8 +489,13 @@ pub async fn cards_for(dir: &Directory, apps: &BTreeSet<String>, items: Vec<Feed
 	items
 		.iter()
 		.filter_map(|i| {
-			let (app, spec) =
-				dir.app_for_record(&i.collection, &i.value, Some(apps), Some(&i.rkey), Some((&i.did, &lookup)))?;
+			let (app, spec) = dir.app_for_record(
+				&i.collection,
+				&i.value,
+				Some(apps),
+				Some(&i.rkey),
+				Some((&i.did, &lookup)),
+			)?;
 			Some(card_view(i, Some(app), Some(spec), &lookup, pubs.get(&i.did).unwrap_or(&empty)))
 		})
 		.collect()

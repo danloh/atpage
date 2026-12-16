@@ -83,7 +83,11 @@ fn scan(s: &str) -> Vec<Found<'_>> {
 			if k > from && k + 1 < b.len() && b[k] == b'}' && b[k + 1] == b'}' {
 				let raw = &s[from..k];
 				let trimmed = raw.trim();
-				out.push(Found { start: i, end: k + 2, inner: if trimmed.is_empty() { raw } else { trimmed } });
+				out.push(Found {
+					start: i,
+					end: k + 2,
+					inner: if trimmed.is_empty() { raw } else { trimmed },
+				});
 				i = k + 2;
 				continue;
 			}
@@ -107,7 +111,10 @@ fn only_placeholder(s: &str) -> Option<&str> {
 	}
 }
 
-fn replace(s: &str, mut f: impl FnMut(&str) -> Result<String, TemplateError>) -> Result<String, TemplateError> {
+fn replace(
+	s: &str,
+	mut f: impl FnMut(&str) -> Result<String, TemplateError>,
+) -> Result<String, TemplateError> {
 	let mut out = String::with_capacity(s.len());
 	let mut last = 0;
 	for m in scan(s) {
@@ -155,8 +162,10 @@ pub fn strings_and_keys_of(v: &Value) -> Vec<&str> {
 /// `NAME` of `secret:NAME` (1–64 of `[A-Za-z0-9_-]`).
 pub fn secret_name(placeholder: &str) -> Option<&str> {
 	let n = placeholder.strip_prefix("secret:")?;
-	(!n.is_empty() && n.len() <= 64 && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
-		.then_some(n)
+	(!n.is_empty()
+		&& n.len() <= 64
+		&& n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
+	.then_some(n)
 }
 
 /// Follows `keys` from `start` (`length` of an array or string, numeric array indices).
@@ -175,7 +184,9 @@ fn walk(start: &Value, keys: &[&str]) -> Option<Value> {
 			}
 		}
 		cur = match cur {
-			Value::Array(a) if !key.is_empty() && key.bytes().all(|c| c.is_ascii_digit()) => a.get(key.parse::<usize>().ok()?)?,
+			Value::Array(a) if !key.is_empty() && key.bytes().all(|c| c.is_ascii_digit()) => {
+				a.get(key.parse::<usize>().ok()?)?
+			}
 			Value::Object(o) => o.get(*key)?,
 			_ => return None,
 		};
@@ -206,7 +217,11 @@ pub fn lookup(ctx: &TemplateContext, path: &str) -> Option<Value> {
 	}
 }
 
-fn resolve(ctx: &TemplateContext, placeholder: &str, opts: RenderOptions) -> Result<Option<Value>, TemplateError> {
+fn resolve(
+	ctx: &TemplateContext,
+	placeholder: &str,
+	opts: RenderOptions,
+) -> Result<Option<Value>, TemplateError> {
 	if let Some(name) = secret_name(placeholder) {
 		if !opts.secrets {
 			return err(format!("secrets are not allowed here ({{{{secret:{name}}}}})"));
@@ -247,12 +262,20 @@ pub fn as_text(v: Option<&Value>) -> String {
 }
 
 /// Renders a text template.
-pub fn render_text(template: &str, ctx: &TemplateContext, opts: RenderOptions) -> Result<String, TemplateError> {
+pub fn render_text(
+	template: &str,
+	ctx: &TemplateContext,
+	opts: RenderOptions,
+) -> Result<String, TemplateError> {
 	replace(template, |p| Ok(as_text(resolve(ctx, p, opts)?.as_ref())))
 }
 
 /// Renders a URL template: the result must be an https URL.
-pub fn render_url(template: &str, ctx: &TemplateContext, opts: RenderOptions) -> Result<String, TemplateError> {
+pub fn render_url(
+	template: &str,
+	ctx: &TemplateContext,
+	opts: RenderOptions,
+) -> Result<String, TemplateError> {
 	let url = match only_placeholder(template.trim()) {
 		Some(p) => as_text(resolve(ctx, p, opts)?.as_ref()),
 		None => replace(template, |p| Ok(js_encode(&as_text(resolve(ctx, p, opts)?.as_ref()))))?,
@@ -313,13 +336,19 @@ pub fn literal_origin(template: &str) -> Option<String> {
 }
 
 /// Renders a JSON value: strings are templated; a lone placeholder keeps the value's type.
-pub fn render_value(v: &Value, ctx: &TemplateContext, opts: RenderOptions) -> Result<Value, TemplateError> {
+pub fn render_value(
+	v: &Value,
+	ctx: &TemplateContext,
+	opts: RenderOptions,
+) -> Result<Value, TemplateError> {
 	Ok(match v {
 		Value::String(s) => match only_placeholder(s) {
 			Some(p) => resolve(ctx, p, opts)?.unwrap_or(Value::Null),
 			None => Value::String(render_text(s, ctx, opts)?),
 		},
-		Value::Array(a) => Value::Array(a.iter().map(|x| render_value(x, ctx, opts)).collect::<Result<_, _>>()?),
+		Value::Array(a) => {
+			Value::Array(a.iter().map(|x| render_value(x, ctx, opts)).collect::<Result<_, _>>()?)
+		}
 		Value::Object(o) => {
 			let mut out = Map::new();
 			for (k, x) in o {
@@ -332,7 +361,11 @@ pub fn render_value(v: &Value, ctx: &TemplateContext, opts: RenderOptions) -> Re
 }
 
 /// Renders a JSON template string (a webhook body) and parses it.
-pub fn render_json(template: &str, ctx: &TemplateContext, opts: RenderOptions) -> Result<Value, TemplateError> {
+pub fn render_json(
+	template: &str,
+	ctx: &TemplateContext,
+	opts: RenderOptions,
+) -> Result<Value, TemplateError> {
 	let mut out = String::with_capacity(template.len());
 	let mut in_string = false;
 	let mut i = 0;
@@ -402,14 +435,29 @@ mod tests {
 	fn rendering() {
 		let c = ctx();
 		let o = RenderOptions::default();
-		assert_eq!(render_text("{{self}} {{steps.p.value.text}} {{steps.p.value.list.length}}", &c, o).unwrap(), "did:plc:me hi 2");
+		assert_eq!(
+			render_text("{{self}} {{steps.p.value.text}} {{steps.p.value.list.length}}", &c, o)
+				.unwrap(),
+			"did:plc:me hi 2"
+		);
 		assert_eq!(render_text("{{missing}}|{{steps.p.value.list}}", &c, o).unwrap(), "|[1,2]");
-		assert_eq!(render_value(&json!({"n": "{{steps.p.value.n}}", "t": "x{{today}}"}), &c, o).unwrap(), json!({"n": 3, "t": "x2026-12-01"}));
-		assert_eq!(render_url("https://h.example/{{event.record.text}}", &c, o).unwrap(), "https://h.example/a%20b");
+		assert_eq!(
+			render_value(&json!({"n": "{{steps.p.value.n}}", "t": "x{{today}}"}), &c, o).unwrap(),
+			json!({"n": 3, "t": "x2026-12-01"})
+		);
+		assert_eq!(
+			render_url("https://h.example/{{event.record.text}}", &c, o).unwrap(),
+			"https://h.example/a%20b"
+		);
 		assert!(render_url("{{event.uri}}", &c, o).is_err());
 		assert!(render_text("{{secret:K}}", &c, o).is_err());
 		assert_eq!(
-			render_json(r#"{"a": "say {{event.record.text}} \"q\"", "n": {{steps.p.value.n}}}"#, &c, o).unwrap(),
+			render_json(
+				r#"{"a": "say {{event.record.text}} \"q\"", "n": {{steps.p.value.n}}}"#,
+				&c,
+				o
+			)
+			.unwrap(),
 			json!({"a": "say a b \"q\"", "n": 3})
 		);
 	}

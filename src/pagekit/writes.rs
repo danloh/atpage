@@ -107,7 +107,12 @@ impl PageEdit {
 
 /// The page record for `edit`, on top of `base` (the current record, kept
 /// fields and all). `tags` always follows the description.
-pub fn page_record(base: Option<&Value>, edit: &PageEdit, created_at: &str, updated_at: &str) -> Value {
+pub fn page_record(
+	base: Option<&Value>,
+	edit: &PageEdit,
+	created_at: &str,
+	updated_at: &str,
+) -> Value {
 	let mut m: Map<String, Value> = base.and_then(Value::as_object).cloned().unwrap_or_default();
 	m.insert("$type".into(), json!(PAGE));
 	m.insert("title".into(), json!(edit.title.trim()));
@@ -184,20 +189,33 @@ pub async fn create_page(auth: &AuthData, edit: &PageEdit) -> Result<repo::Write
 }
 
 /// Rewrites the page; fails if it changed since `swap_cid` was read.
-pub async fn update_page(auth: &AuthData, rkey: &str, record: &Value, swap_cid: &str) -> Result<repo::WriteOut, XrpcError> {
+pub async fn update_page(
+	auth: &AuthData,
+	rkey: &str,
+	record: &Value,
+	swap_cid: &str,
+) -> Result<repo::WriteOut, XrpcError> {
 	check_page(record, rkey)?;
 	repo::put_record(auth, PAGE, rkey, record, Some(swap_cid)).await
 }
 
 /// Saves `edit` over the current record `current` (`uri`, `cid`, value).
-pub async fn save_page(auth: &AuthData, current: &RawRecord, edit: &PageEdit) -> Result<repo::WriteOut, XrpcError> {
+pub async fn save_page(
+	auth: &AuthData,
+	current: &RawRecord,
+	edit: &PageEdit,
+) -> Result<repo::WriteOut, XrpcError> {
 	let rkey = current.uri.rsplit('/').next().unwrap_or_default();
 	let created = str_of(&current.value, "createdAt").map(str::to_string).unwrap_or_else(now_iso);
 	let record = page_record(Some(&current.value), edit, &created, &now_iso());
 	update_page(auth, rkey, &record, &current.cid).await
 }
 
-async fn list_own(auth: &AuthData, collection: &str, page_uri: &str) -> Result<Vec<String>, XrpcError> {
+async fn list_own(
+	auth: &AuthData,
+	collection: &str,
+	page_uri: &str,
+) -> Result<Vec<String>, XrpcError> {
 	let pds = identity::pds_for(&auth.did).await?;
 	let (records, _) = repo::list_all(&pds, &auth.did, collection, 10_000).await?;
 	Ok(records
@@ -214,10 +232,19 @@ pub async fn delete_page(auth: &AuthData, page_uri: &str) -> Result<(), XrpcErro
 	let rkey = page_uri.rsplit('/').next().unwrap_or_default().to_string();
 	let items = list_own(auth, PAGE_ITEM, page_uri).await?;
 	let reviews = list_own(auth, PAGE_REVIEW, page_uri).await?;
-	let all: Vec<repo::Write> = std::iter::once(repo::Write::Delete { collection: PAGE.into(), rkey })
-		.chain(items.into_iter().map(|k| repo::Write::Delete { collection: PAGE_ITEM.into(), rkey: k }))
-		.chain(reviews.into_iter().map(|k| repo::Write::Delete { collection: PAGE_REVIEW.into(), rkey: k }))
-		.collect();
+	let all: Vec<repo::Write> =
+		std::iter::once(repo::Write::Delete { collection: PAGE.into(), rkey })
+			.chain(
+				items
+					.into_iter()
+					.map(|k| repo::Write::Delete { collection: PAGE_ITEM.into(), rkey: k }),
+			)
+			.chain(
+				reviews
+					.into_iter()
+					.map(|k| repo::Write::Delete { collection: PAGE_REVIEW.into(), rkey: k }),
+			)
+			.collect();
 	for chunk in all.chunks(APPLY_WRITES_MAX) {
 		repo::apply_writes(auth, chunk).await?;
 	}
@@ -273,7 +300,11 @@ pub async fn add_item(auth: &AuthData, input: &ItemInput) -> Result<repo::WriteO
 }
 
 /// Rewrites one's own entry (keeping when it was collected).
-pub async fn update_item(auth: &AuthData, current: &RawRecord, input: &ItemInput) -> Result<repo::WriteOut, XrpcError> {
+pub async fn update_item(
+	auth: &AuthData,
+	current: &RawRecord,
+	input: &ItemInput,
+) -> Result<repo::WriteOut, XrpcError> {
 	let rkey = current.uri.rsplit('/').next().unwrap_or_default();
 	let created = str_of(&current.value, "createdAt").map(str::to_string).unwrap_or_else(now_iso);
 	let record = item_record(input, &created, Some(&current.value));
@@ -353,20 +384,28 @@ pub fn superseded_reviews(existing: &[RawRecord], did: &str, input: &ReviewInput
 /// Writes reviews, deleting the reviews each one supersedes in the same
 /// `applyWrites`. If a review to delete is already gone the call fails as a
 /// whole; it is then sent again without the deletes (same keys, never twice).
-pub async fn write_reviews(auth: &AuthData, inputs: &[ReviewInput], existing: &[RawRecord]) -> Result<(), XrpcError> {
+pub async fn write_reviews(
+	auth: &AuthData,
+	inputs: &[ReviewInput],
+	existing: &[RawRecord],
+) -> Result<(), XrpcError> {
 	let mut replaced = std::collections::BTreeSet::new();
 	let mut ops: Vec<(repo::Write, Vec<repo::Write>)> = Vec::new();
 	for input in inputs {
 		let rkey = next_tid();
 		let record = review_record(input, &now_iso());
-		let review: PageReview = serde_json::from_value(record.clone()).map_err(|e| bad(e.to_string()))?;
+		let review: PageReview =
+			serde_json::from_value(record.clone()).map_err(|e| bad(e.to_string()))?;
 		review.validate(&rkey).map_err(|e| bad(e.0))?;
 		let deletes = superseded_reviews(existing, &auth.did, input)
 			.into_iter()
 			.filter(|k| replaced.insert(k.clone()))
 			.map(|k| repo::Write::Delete { collection: PAGE_REVIEW.into(), rkey: k })
 			.collect();
-		ops.push((repo::Write::Create { collection: PAGE_REVIEW.into(), rkey: Some(rkey), value: record }, deletes));
+		ops.push((
+			repo::Write::Create { collection: PAGE_REVIEW.into(), rkey: Some(rkey), value: record },
+			deletes,
+		));
 	}
 	let mut chunks: Vec<Vec<(repo::Write, Vec<repo::Write>)>> = Vec::new();
 	let mut n = 0;
@@ -384,7 +423,9 @@ pub async fn write_reviews(auth: &AuthData, inputs: &[ReviewInput], existing: &[
 	for chunk in chunks {
 		let with: Vec<repo::Write> = chunk
 			.iter()
-			.flat_map(|(c, d)| std::iter::once(c.clone()).chain(d.iter().take(APPLY_WRITES_MAX - 1).cloned()))
+			.flat_map(|(c, d)| {
+				std::iter::once(c.clone()).chain(d.iter().take(APPLY_WRITES_MAX - 1).cloned())
+			})
 			.collect();
 		let has_deletes = with.len() > chunk.len();
 		if let Err(e) = repo::apply_writes(auth, &with).await {
@@ -407,7 +448,13 @@ pub struct OwnerDecides {
 	pub position: bool,
 }
 
-pub fn owner_decides(page_uri: &str, owner: &str, reviews: &[RawRecord], entry: &StrongRef, viewer: &str) -> OwnerDecides {
+pub fn owner_decides(
+	page_uri: &str,
+	owner: &str,
+	reviews: &[RawRecord],
+	entry: &StrongRef,
+	viewer: &str,
+) -> OwnerDecides {
 	let mut out = OwnerDecides::default();
 	if viewer.is_empty() || viewer == owner {
 		return out;
@@ -473,7 +520,12 @@ pub async fn follow_page(auth: &AuthData, page_uri: &str) -> Result<repo::WriteO
 /// Deletes every follow record of the page.
 pub async fn unfollow_page(auth: &AuthData, page_uri: &str) -> Result<(), XrpcError> {
 	let prefix = format!("at://{}/{PAGE_FOLLOW}/", auth.did);
-	let uris = follows(&auth.did).await?.into_iter().find(|(s, _)| s == page_uri).map(|(_, u)| u).unwrap_or_default();
+	let uris = follows(&auth.did)
+		.await?
+		.into_iter()
+		.find(|(s, _)| s == page_uri)
+		.map(|(_, u)| u)
+		.unwrap_or_default();
 	let writes: Vec<repo::Write> = uris
 		.iter()
 		.filter_map(|u| u.strip_prefix(&prefix))
@@ -503,11 +555,16 @@ mod tests {
 			..Default::default()
 		};
 		let base = json!({"title": "old", "langs": ["en"], "collaboration": {"mode": "editors", "editors": ["did:plc:e"]}});
-		let r = page_record(Some(&base), &edit, "2026-01-01T00:00:00.000Z", "2026-01-02T00:00:00.000Z");
+		let r =
+			page_record(Some(&base), &edit, "2026-01-01T00:00:00.000Z", "2026-01-02T00:00:00.000Z");
 		assert_eq!(r["title"], "Rust");
 		assert_eq!(r["tags"], json!(["rust"]));
 		assert_eq!(r["langs"], json!(["en"]));
-		assert!(r.get("collaboration").is_none() && r.get("layout").is_none() && r.get("view").is_none());
+		assert!(
+			r.get("collaboration").is_none()
+				&& r.get("layout").is_none()
+				&& r.get("view").is_none()
+		);
 		check_page(&r, "3l2aaaaaaaaaa").unwrap();
 		let e = PageEdit { mode: "editors".into(), discoverable: false, ..edit.clone() };
 		let r = page_record(None, &e, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
@@ -531,14 +588,27 @@ mod tests {
 		let r = item_record(&input, "2026-01-01T00:00:00.000Z", None);
 		check_item(&r, "3l2aaaaaaaaab").unwrap();
 		assert!(r.get("labels").is_none());
-		let bad_link = ItemInput { subject: json!({"$type": "app.atpage.pageItem#linkSubject", "uri": "javascript:x"}), ..input };
-		assert!(check_item(&item_record(&bad_link, "2026-01-01T00:00:00.000Z", None), "3l2aaaaaaaaab").is_err());
+		let bad_link = ItemInput {
+			subject: json!({"$type": "app.atpage.pageItem#linkSubject", "uri": "javascript:x"}),
+			..input
+		};
+		assert!(
+			check_item(&item_record(&bad_link, "2026-01-01T00:00:00.000Z", None), "3l2aaaaaaaaab")
+				.is_err()
+		);
 
-		let item = StrongRef { uri: "at://did:plc:o/app.atpage.pageItem/3l2aaaaaaaaab".into(), cid: "c1".into() };
+		let item = StrongRef {
+			uri: "at://did:plc:o/app.atpage.pageItem/3l2aaaaaaaaab".into(),
+			cid: "c1".into(),
+		};
 		let rev = |rkey: &str, decision: &str, extra: Value| {
 			let mut v = json!({"page": PAGE_URI, "item": {"uri": item.uri, "cid": "c1"}, "decision": decision});
 			v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-			RawRecord { uri: format!("at://did:plc:o/app.atpage.pageReview/{rkey}"), cid: "x".into(), value: v }
+			RawRecord {
+				uri: format!("at://did:plc:o/app.atpage.pageReview/{rkey}"),
+				cid: "x".into(),
+				value: v,
+			}
 		};
 		let existing = vec![
 			rev("a", "none", json!({"position": "1"})),
@@ -546,13 +616,22 @@ mod tests {
 			rev("c", "hide", json!({})),
 			rev("d", "accept", json!({})),
 		];
-		let mv = ReviewInput { page: PAGE_URI.into(), item: item.clone(), decision: "none".into(), labels: None, position: Some("2".into()) };
+		let mv = ReviewInput {
+			page: PAGE_URI.into(),
+			item: item.clone(),
+			decision: "none".into(),
+			labels: None,
+			position: Some("2".into()),
+		};
 		assert_eq!(superseded_reviews(&existing, "did:plc:o", &mv), vec!["a"]);
 		let hide = ReviewInput { decision: "hide".into(), position: None, ..mv.clone() };
 		assert_eq!(superseded_reviews(&existing, "did:plc:o", &hide), vec!["c", "d"]);
 		assert!(superseded_reviews(&existing, "did:plc:e", &hide).is_empty());
 		let od = owner_decides(PAGE_URI, "did:plc:o", &existing, &item, "did:plc:e");
 		assert_eq!(od, OwnerDecides { decision: true, labels: true, position: true });
-		assert_eq!(review_record(&ReviewInput { labels: Some(vec![]), ..mv }, "t")["labels"], json!([]));
+		assert_eq!(
+			review_record(&ReviewInput { labels: Some(vec![]), ..mv }, "t")["labels"],
+			json!([])
+		);
 	}
 }

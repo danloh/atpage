@@ -37,7 +37,13 @@ fn drafts_of(labels: &[Value]) -> Vec<LabelDraft> {
 		.enumerate()
 		.map(|(i, l)| {
 			let s = |k: &str| l.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-			LabelDraft { key: i as u32, id: Some(s("id")), name: s("name"), color: s("color"), description: s("description") }
+			LabelDraft {
+				key: i as u32,
+				id: Some(s("id")),
+				name: s("name"),
+				color: s("color"),
+				description: s("description"),
+			}
 		})
 		.collect()
 }
@@ -76,7 +82,12 @@ pub fn TopicEditPage() -> impl IntoView {
 		navigate.try_with_value(|n| n(&path, NavigateOptions::default()));
 	};
 
-	let edit = RwSignal::new(PageEdit { layout: "list".into(), mode: "closed".into(), discoverable: true, ..Default::default() });
+	let edit = RwSignal::new(PageEdit {
+		layout: "list".into(),
+		mode: "closed".into(),
+		discoverable: true,
+		..Default::default()
+	});
 	let labels = RwSignal::new(Vec::<LabelDraft>::new());
 	let next_key = StoredValue::new(1000u32);
 	let current = RwSignal::new(None::<RawRecord>);
@@ -119,7 +130,9 @@ pub fn TopicEditPage() -> impl IntoView {
 		busy.set(true);
 		spawn_local(async move {
 			match identity::resolve_actor(who.trim().trim_start_matches('@')).await {
-				Ok(did) if did == current_session().did => error.set(Some("You own the page already.".into())),
+				Ok(did) if did == current_session().did => {
+					error.set(Some("You own the page already.".into()))
+				}
 				Ok(did) => {
 					let got = graph::profiles(std::slice::from_ref(&did)).await;
 					names.update(|n| n.extend(got));
@@ -138,7 +151,10 @@ pub fn TopicEditPage() -> impl IntoView {
 	};
 
 	let on_cover = move |ev: leptos::ev::Event| {
-		let Some(input) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok()) else { return };
+		let Some(input) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+		else {
+			return;
+		};
 		let Some(file) = input.files().and_then(|f| f.get(0)) else { return };
 		let mime = file.type_();
 		if !["image/png", "image/jpeg", "image/webp"].contains(&mime.as_str()) {
@@ -153,7 +169,9 @@ pub fn TopicEditPage() -> impl IntoView {
 		spawn_local(async move {
 			let blob = gloo::file::Blob::from(web_sys::Blob::from(file));
 			let res = match gloo::file::futures::read_as_bytes(&blob).await {
-				Ok(bytes) => repo::upload_blob(&current_session(), bytes, &mime).await.map_err(|e| e.to_string()),
+				Ok(bytes) => repo::upload_blob(&current_session(), bytes, &mime)
+					.await
+					.map_err(|e| e.to_string()),
 				Err(e) => Err(e.to_string()),
 			};
 			match res {
@@ -201,7 +219,9 @@ pub fn TopicEditPage() -> impl IntoView {
 	let remove = move |_| {
 		let Some(c) = current.get_untracked() else { return };
 		if !window()
-			.confirm_with_message("Delete this page and your entries and reviews in it? Editors' entries stay in their repos.")
+			.confirm_with_message(
+				"Delete this page and your entries and reviews in it? Editors' entries stay in their repos.",
+			)
 			.unwrap_or(false)
 		{
 			return;
@@ -218,7 +238,10 @@ pub fn TopicEditPage() -> impl IntoView {
 		});
 	};
 
-	let text = move |label: &'static str, max: &'static str, get: fn(&PageEdit) -> String, set: fn(&mut PageEdit, String)| {
+	let text = move |label: &'static str,
+	                 max: &'static str,
+	                 get: fn(&PageEdit) -> String,
+	                 set: fn(&mut PageEdit, String)| {
 		view! {
 			<label class="label">{label}</label>
 			<input
@@ -322,7 +345,9 @@ pub fn TopicEditPage() -> impl IntoView {
 		let blob = if e.remove_cover {
 			None
 		} else {
-			e.cover.clone().or_else(|| current.with(|c| c.as_ref().and_then(|c| c.value.get("cover").cloned())))
+			e.cover.clone().or_else(|| {
+				current.with(|c| c.as_ref().and_then(|c| c.value.get("cover").cloned()))
+			})
 		};
 		blob.and_then(|b| blob_thumb_url(&did, &b)).map(|src| view! {
 			<div class="flex items-end gap-2">

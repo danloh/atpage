@@ -24,11 +24,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::conditions::evaluate_all;
-use super::limits::{CALLS_PER_RUN, MAX_REQUEST_BODY_BYTES, READS_PER_RUN, STEPS_PER_RUN, UsageKind, WRITES_PER_RUN};
+use super::limits::{
+	CALLS_PER_RUN, MAX_REQUEST_BODY_BYTES, READS_PER_RUN, STEPS_PER_RUN, UsageKind, WRITES_PER_RUN,
+};
 use super::rkey::deterministic_rkey;
 use super::template::{
-	RenderOptions, TemplateContext, TemplateError, is_https_url, literal_origin, lookup, render_json, render_text,
-	render_url, render_value, strings_and_keys_of, url_host,
+	RenderOptions, TemplateContext, TemplateError, is_https_url, literal_origin, lookup,
+	render_json, render_text, render_url, render_value, strings_and_keys_of, url_host,
 };
 use super::time::{automation_time_zone, local_date};
 use super::types::{Automation, Header, SourceEvent, Step, StrongRef};
@@ -81,7 +83,9 @@ impl SearchRequest {
 			SearchRequest::Backlinks { subject, backlink_source, limit } => {
 				json!({"source": "backlinks", "subject": subject, "backlinkSource": backlink_source, "limit": limit})
 			}
-			SearchRequest::Posts { query, limit } => json!({"source": "posts", "query": query, "limit": limit}),
+			SearchRequest::Posts { query, limit } => {
+				json!({"source": "posts", "query": query, "limit": limit})
+			}
 		}
 	}
 }
@@ -137,11 +141,22 @@ pub trait Effects {
 	async fn search(&self, req: &SearchRequest) -> EffectResult<Vec<FoundRecord>>;
 	/// `format`: `json`, `text` or `linkMeta`.
 	async fn fetch_url(&self, req: &HttpRequest, format: &str) -> EffectResult<HttpResponse>;
-	async fn create_record(&self, collection: &str, rkey: &str, record: &Map<String, Value>) -> EffectResult<StrongRef>;
-	async fn update_record(&self, uri: &str, patch: &Map<String, Value>, swap: bool) -> EffectResult<StrongRef>;
+	async fn create_record(
+		&self,
+		collection: &str,
+		rkey: &str,
+		record: &Map<String, Value>,
+	) -> EffectResult<StrongRef>;
+	async fn update_record(
+		&self,
+		uri: &str,
+		patch: &Map<String, Value>,
+		swap: bool,
+	) -> EffectResult<StrongRef>;
 	async fn delete_record(&self, uri: &str) -> EffectResult<()>;
 	async fn post(&self, req: &PostRequest) -> EffectResult<StrongRef>;
-	async fn webhook(&self, req: &HttpRequest, idempotency_key: &str) -> EffectResult<HttpResponse>;
+	async fn webhook(&self, req: &HttpRequest, idempotency_key: &str)
+	-> EffectResult<HttpResponse>;
 	async fn notify(&self, req: &NotifyRequest) -> EffectResult<()>;
 }
 
@@ -166,7 +181,10 @@ pub enum SecretLookup {
 pub enum WriteOutcome {
 	Failed,
 	/// `cid` (absent for deletes) and the operation.
-	Done { cid: Option<String>, op: &'static str },
+	Done {
+		cid: Option<String>,
+		op: &'static str,
+	},
 }
 
 pub type SecretFn<'a> = dyn Fn(&str, &str) -> SecretLookup + 'a;
@@ -196,7 +214,13 @@ pub struct RunInput<'a, E: Effects> {
 }
 
 impl<'a, E: Effects> RunInput<'a, E> {
-	pub fn new(automation: &'a Automation, uri: &'a str, self_did: &'a str, effects: &'a E, source: RunSource) -> Self {
+	pub fn new(
+		automation: &'a Automation,
+		uri: &'a str,
+		self_did: &'a str,
+		effects: &'a E,
+		source: RunSource,
+	) -> Self {
 		RunInput {
 			automation,
 			uri,
@@ -297,7 +321,9 @@ impl From<EffectError> for StepErr {
 	fn from(e: EffectError) -> Self {
 		match e {
 			EffectError::Duplicate { uri, existing } => StepErr::Dup { uri, existing },
-			EffectError::Failed { message, permanent } => StepErr::Stop(Stop::Fail { message, permanent }),
+			EffectError::Failed { message, permanent } => {
+				StepErr::Stop(Stop::Fail { message, permanent })
+			}
 		}
 	}
 }
@@ -336,7 +362,10 @@ fn host_key(host: &str) -> String {
 fn parse_at_uri(uri: &str) -> Option<(&str, &str, &str)> {
 	let (did, collection, rkey) = crate::xrpc::split_at_uri(uri)?;
 	let ok_did = did.starts_with("did:")
-		&& did.split(':').nth(1).is_some_and(|m| !m.is_empty() && m.bytes().all(|c| c.is_ascii_lowercase()))
+		&& did
+			.split(':')
+			.nth(1)
+			.is_some_and(|m| !m.is_empty() && m.bytes().all(|c| c.is_ascii_lowercase()))
 		&& did.bytes().all(|c| c.is_ascii_alphanumeric() || b"._:%-".contains(&c));
 	let ok_col = collection.bytes().all(|c| c.is_ascii_alphanumeric() || b".-".contains(&c));
 	let ok_rkey = rkey.bytes().all(|c| c.is_ascii_alphanumeric() || b"._:~-".contains(&c));
@@ -393,7 +422,9 @@ impl<'a, E: Effects> Exec<'a, E> {
 		match v {
 			Value::String(s) => Value::String(self.scrub(&s)),
 			Value::Array(a) => Value::Array(a.into_iter().map(|x| self.scrub_value(x)).collect()),
-			Value::Object(o) => Value::Object(o.into_iter().map(|(k, x)| (self.scrub(&k), self.scrub_value(x))).collect()),
+			Value::Object(o) => Value::Object(
+				o.into_iter().map(|(k, x)| (self.scrub(&k), self.scrub_value(x))).collect(),
+			),
 			other => other,
 		}
 	}
@@ -447,7 +478,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 			*n
 		};
 		if n > max {
-			return Err(Stop::Halt(RunStatus::Limited, Some(format!("more than {max} {kind} in one run"))));
+			return Err(Stop::Halt(
+				RunStatus::Limited,
+				Some(format!("more than {max} {kind} in one run")),
+			));
 		}
 		let usage = match kind {
 			"reads" => Some(UsageKind::Reads),
@@ -463,7 +497,12 @@ impl<'a, E: Effects> Exec<'a, E> {
 	}
 
 	fn rkey_for(&self, step_key: &str) -> String {
-		deterministic_rkey(&self.automation_rkey, &self.input.source.key, step_key, self.input.source.time_us)
+		deterministic_rkey(
+			&self.automation_rkey,
+			&self.input.source.key,
+			step_key,
+			self.input.source.time_us,
+		)
 	}
 
 	fn headers_of(
@@ -524,7 +563,8 @@ impl<'a, E: Effects> Exec<'a, E> {
 	) -> LocalBoxFuture<'s, Result<(), Stop>> {
 		Box::pin(async move {
 			for (i, step) in steps.iter().enumerate() {
-				self.run_step(step, c, suffix.clone(), has_following || i + 1 < steps.len()).await?;
+				self.run_step(step, c, suffix.clone(), has_following || i + 1 < steps.len())
+					.await?;
 			}
 			Ok(())
 		})
@@ -542,12 +582,22 @@ impl<'a, E: Effects> Exec<'a, E> {
 			let id = format!("{}{suffix}", step.id());
 			let ix = {
 				let mut logs = self.logs.borrow_mut();
-				logs.push(StepLog { id: id.clone(), type_: step.short().into(), status: StepStatus::Ok, detail: None, error: None });
+				logs.push(StepLog {
+					id: id.clone(),
+					type_: step.short().into(),
+					status: StepStatus::Ok,
+					detail: None,
+					error: None,
+				});
 				logs.len() - 1
 			};
 			if step.is_write() {
 				self.count("writes", WRITES_PER_RUN)?;
-				let why = if self.input.dry_run { None } else { self.input.before_write.and_then(|f| f()) };
+				let why = if self.input.dry_run {
+					None
+				} else {
+					self.input.before_write.and_then(|f| f())
+				};
 				if let Some(why) = why {
 					return Err(Stop::Halt(RunStatus::Limited, Some(why)));
 				}
@@ -576,7 +626,8 @@ impl<'a, E: Effects> Exec<'a, E> {
 							}
 						}
 						let found = found.unwrap_or(StrongRef { uri, cid: String::new() });
-						c.steps.insert(name.to_string(), json!({"uri": found.uri, "cid": found.cid}));
+						c.steps
+							.insert(name.to_string(), json!({"uri": found.uri, "cid": found.cid}));
 					}
 					Ok(())
 				}
@@ -616,7 +667,9 @@ impl<'a, E: Effects> Exec<'a, E> {
 		match step {
 			Step::Condition(s) => {
 				let holds = evaluate_all(&s.assertions, s.match_.as_deref(), c)?;
-				self.set_log(ix, |l| l.status = if holds { StepStatus::True } else { StepStatus::False });
+				self.set_log(ix, |l| {
+					l.status = if holds { StepStatus::True } else { StepStatus::False }
+				});
 				let then = s.then.as_deref().unwrap_or(&[]);
 				let else_ = s.else_.as_deref().unwrap_or(&[]);
 				if then.is_empty() && else_.is_empty() {
@@ -663,7 +716,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 						backlink_source: s.backlink_source.clone().unwrap_or_default(),
 						limit,
 					},
-					_ => SearchRequest::Posts { query: render_text(s.query.as_deref().unwrap_or(""), c, plain)?, limit },
+					_ => SearchRequest::Posts {
+						query: render_text(s.query.as_deref().unwrap_or(""), c, plain)?,
+						limit,
+					},
 				};
 				self.assert_secrets_stay_with(None, &req.to_json())?;
 				if matches!(req, SearchRequest::Backlinks { .. }) {
@@ -705,8 +761,11 @@ impl<'a, E: Effects> Exec<'a, E> {
 				let secret_host = literal_origin(&s.url).map(|h| h.to_lowercase());
 				let opts = RenderOptions { secrets: allow, secret_host: secret_host.as_deref() };
 				let url = render_url(&s.url, c, opts)?;
-				let headers =
-					if allow { self.headers_of(s.headers.as_ref(), c, None, secret_host.as_deref())? } else { BTreeMap::new() };
+				let headers = if allow {
+					self.headers_of(s.headers.as_ref(), c, None, secret_host.as_deref())?
+				} else {
+					BTreeMap::new()
+				};
 				let body = match (&s.body, method) {
 					(Some(b), "POST") => Some(render_text(b, c, plain)?),
 					_ => None,
@@ -716,7 +775,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 				}
 				let host = url_host(&url).map(|h| host_key(&h));
 				if allow {
-					self.assert_secrets_stay_with(host.as_deref(), &json!({"url": url, "headers": headers, "body": body}))?;
+					self.assert_secrets_stay_with(
+						host.as_deref(),
+						&json!({"url": url, "headers": headers, "body": body}),
+					)?;
 				} else {
 					self.assert_secrets_stay_with(None, &json!({"url": url}))?;
 				}
@@ -773,7 +835,13 @@ impl<'a, E: Effects> Exec<'a, E> {
 				for (i, item) in items.into_iter().enumerate() {
 					c.locals.insert(as_.clone(), item);
 					c.locals.insert(index_key.clone(), json!(i));
-					self.run_steps(&s.steps, c, format!("{suffix}[{i}]"), has_following || i + 1 < n).await?;
+					self.run_steps(
+						&s.steps,
+						c,
+						format!("{suffix}[{i}]"),
+						has_following || i + 1 < n,
+					)
+					.await?;
 				}
 				for (k, v) in [(as_, saved.0), (index_key, saved.1)] {
 					match v {
@@ -787,7 +855,11 @@ impl<'a, E: Effects> Exec<'a, E> {
 				let rkey = self.rkey_for(id);
 				let record = as_object(render_value(&s.record, c, plain)?, "record")?;
 				if is_denied_collection(&s.collection) {
-					return Err(TemplateError(format!("automations cannot write {}", s.collection)).into());
+					return Err(TemplateError(format!(
+						"automations cannot write {}",
+						s.collection
+					))
+					.into());
 				}
 				let mut body = record;
 				let created = body.get("createdAt").and_then(Value::as_str).map(str::to_string);
@@ -810,7 +882,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 						return Err(e.into());
 					}
 				};
-				self.wrote_result(&out.uri, WriteOutcome::Done { cid: Some(out.cid.clone()), op: "create" });
+				self.wrote_result(
+					&out.uri,
+					WriteOutcome::Done { cid: Some(out.cid.clone()), op: "create" },
+				);
 				self.fresh.set(true);
 				self.wrote.borrow_mut().push(out.uri.clone());
 				store(c, s.name.as_deref(), json!({"uri": out.uri, "cid": out.cid}));
@@ -838,7 +913,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 						return Err(e.into());
 					}
 				};
-				self.wrote_result(&out.uri, WriteOutcome::Done { cid: Some(out.cid.clone()), op: "update" });
+				self.wrote_result(
+					&out.uri,
+					WriteOutcome::Done { cid: Some(out.cid.clone()), op: "update" },
+				);
 				self.fresh.set(true);
 				self.wrote.borrow_mut().push(out.uri.clone());
 				store(c, s.name.as_deref(), json!({"uri": out.uri, "cid": out.cid}));
@@ -864,7 +942,9 @@ impl<'a, E: Effects> Exec<'a, E> {
 			}
 			Step::Post(s) => {
 				let rkey = self.rkey_for(id);
-				let opt = |v: &Option<String>, c: &TemplateContext| -> Result<Option<String>, TemplateError> {
+				let opt = |v: &Option<String>,
+				           c: &TemplateContext|
+				 -> Result<Option<String>, TemplateError> {
 					Ok(match v {
 						Some(t) => Some(render_text(t, c, plain)?).filter(|x| !x.is_empty()),
 						None => None,
@@ -901,7 +981,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 						return Err(e.into());
 					}
 				};
-				self.wrote_result(&out.uri, WriteOutcome::Done { cid: Some(out.cid.clone()), op: "create" });
+				self.wrote_result(
+					&out.uri,
+					WriteOutcome::Done { cid: Some(out.cid.clone()), op: "create" },
+				);
 				self.fresh.set(true);
 				self.wrote.borrow_mut().push(out.uri.clone());
 				store(c, s.name.as_deref(), json!({"uri": out.uri, "cid": out.cid}));
@@ -924,10 +1007,19 @@ impl<'a, E: Effects> Exec<'a, E> {
 				let secret_host = literal_origin(&s.url).map(|h| h.to_lowercase());
 				let opts = RenderOptions { secrets: true, secret_host: secret_host.as_deref() };
 				let url = render_url(&s.url, c, opts)?;
-				let content_type = if format == "json" { "application/json" } else { "text/plain; charset=utf-8" };
-				let headers = self.headers_of(s.headers.as_ref(), c, Some(content_type), secret_host.as_deref())?;
+				let content_type =
+					if format == "json" { "application/json" } else { "text/plain; charset=utf-8" };
+				let headers = self.headers_of(
+					s.headers.as_ref(),
+					c,
+					Some(content_type),
+					secret_host.as_deref(),
+				)?;
 				let host = url_host(&url).map(|h| host_key(&h));
-				self.assert_secrets_stay_with(host.as_deref(), &json!({"url": url, "headers": headers, "body": body}))?;
+				self.assert_secrets_stay_with(
+					host.as_deref(),
+					&json!({"url": url, "headers": headers, "body": body}),
+				)?;
 				let shown = {
 					let saved = c.secret;
 					c.secret = Some(self.mask);
@@ -942,10 +1034,17 @@ impl<'a, E: Effects> Exec<'a, E> {
 					return Ok(());
 				}
 				self.count("calls", CALLS_PER_RUN)?;
-				let req = HttpRequest { url, method: method.to_string(), headers, body: Some(body.clone()) };
+				let req = HttpRequest {
+					url,
+					method: method.to_string(),
+					headers,
+					body: Some(body.clone()),
+				};
 				let res = effects.webhook(&req, &self.rkey_for(id)).await?;
 				self.fresh.set(true);
-				detail(json!({"method": method, "url": shown, "body": clip(json!(body)), "status": res.status}));
+				detail(
+					json!({"method": method, "url": shown, "body": clip(json!(body)), "status": res.status}),
+				);
 				store(c, s.name.as_deref(), json!({"status": res.status, "body": res.body}));
 				Ok(())
 			}
@@ -963,7 +1062,10 @@ impl<'a, E: Effects> Exec<'a, E> {
 					},
 				};
 				if let Some(link) = &req.link {
-					let host = url::Url::parse(link).ok().and_then(|_| url_host(link)).map(|h| host_key(&h));
+					let host = url::Url::parse(link)
+						.ok()
+						.and_then(|_| url_host(link))
+						.map(|h| host_key(&h));
 					self.assert_secrets_stay_with(host.as_deref(), &json!({"link": link}))?;
 				}
 				detail(serde_json::to_value(&req).unwrap_or_default());
@@ -1014,7 +1116,9 @@ pub async fn run_automation<E: Effects>(input: &RunInput<'_, E>) -> RunResult {
 			SecretLookup::Missing => Ok(None),
 		}
 	};
-	let mask = |_: &str, _: Option<&str>| -> Result<Option<String>, TemplateError> { Ok(Some("•••".into())) };
+	let mask = |_: &str, _: Option<&str>| -> Result<Option<String>, TemplateError> {
+		Ok(Some("•••".into()))
+	};
 
 	let now = format_datetime_ms(input.now_ms);
 	let mut ctx = TemplateContext {
@@ -1049,14 +1153,26 @@ pub async fn run_automation<E: Effects>(input: &RunInput<'_, E>) -> RunResult {
 		}
 	}
 	let wrote = exec.wrote.take();
-	let result = |status, error: Option<String>, permanent| RunResult { status, steps: Vec::new(), wrote: Vec::new(), error, permanent };
+	let result = |status, error: Option<String>, permanent| RunResult {
+		status,
+		steps: Vec::new(),
+		wrote: Vec::new(),
+		error,
+		permanent,
+	};
 	let mut r = match outcome {
 		Ok(()) => match exec.dup_message.take() {
-			Some(m) if !exec.fresh.get() => result(RunStatus::Duplicate, Some(exec.scrub(&m)), false),
+			Some(m) if !exec.fresh.get() => {
+				result(RunStatus::Duplicate, Some(exec.scrub(&m)), false)
+			}
 			_ => result(RunStatus::Ok, None, false),
 		},
-		Err(Stop::Halt(status, m)) => result(status, m.filter(|m| m != status.as_str()).map(|m| exec.scrub(&m)), false),
-		Err(Stop::Fail { message, permanent }) => result(RunStatus::Failed, Some(exec.scrub(&message)), permanent),
+		Err(Stop::Halt(status, m)) => {
+			result(status, m.filter(|m| m != status.as_str()).map(|m| exec.scrub(&m)), false)
+		}
+		Err(Stop::Fail { message, permanent }) => {
+			result(RunStatus::Failed, Some(exec.scrub(&message)), permanent)
+		}
 	};
 	r.steps = steps;
 	r.wrote = wrote;

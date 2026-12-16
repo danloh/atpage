@@ -56,8 +56,9 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 /// A usable record body, else `None`.
 fn as_record(v: Option<&Value>) -> Option<Value> {
 	let v = v?;
-	(v.get("enabledApps").is_some_and(Value::is_array) && v.get("updatedAt").is_some_and(Value::is_string))
-		.then(|| v.clone())
+	(v.get("enabledApps").is_some_and(Value::is_array)
+		&& v.get("updatedAt").is_some_and(Value::is_string))
+	.then(|| v.clone())
 }
 
 /// Reads any account's settings record (public; this device's copy untouched).
@@ -97,8 +98,18 @@ pub async fn sync(auth: Option<&AuthData>, did: &str) -> Result<Cached, XrpcErro
 }
 
 /// The record body for `next` (unknown ids of `previous` kept).
-pub fn record_for(dir: &Directory, next: &FeedPrefs, previous: Option<&Value>, did: &str, now_iso: &str) -> Value {
-	let enabled = dir.keep_unknown(&next.enabled_apps, &strings(previous.and_then(|p| p.get("enabledApps"))), did);
+pub fn record_for(
+	dir: &Directory,
+	next: &FeedPrefs,
+	previous: Option<&Value>,
+	did: &str,
+	now_iso: &str,
+) -> Value {
+	let enabled = dir.keep_unknown(
+		&next.enabled_apps,
+		&strings(previous.and_then(|p| p.get("enabledApps"))),
+		did,
+	);
 	let order = dir.keep_unknown(&next.order, &strings(previous.and_then(|p| p.get("order"))), did);
 	json!({
 		"$type": FEED_PREFS,
@@ -109,14 +120,19 @@ pub fn record_for(dir: &Directory, next: &FeedPrefs, previous: Option<&Value>, d
 }
 
 /// Writes a change: applied locally at once (as dirty), then to the repo.
-pub async fn update(auth: &AuthData, dir: &Directory, next: &FeedPrefs) -> Result<Cached, XrpcError> {
+pub async fn update(
+	auth: &AuthData,
+	dir: &Directory,
+	next: &FeedPrefs,
+) -> Result<Cached, XrpcError> {
 	let did = auth.did.clone();
 	let mut cached = load_local(&did);
 	let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 	let record = record_for(dir, next, cached.record.as_ref(), &did, &now);
 	cached = Cached { record: Some(record.clone()), cid: cached.cid, dirty: true };
 	save_local(&did, &cached);
-	let first = repo::put_record(auth, FEED_PREFS, FEED_PREFS_RKEY, &record, cached.cid.as_deref()).await;
+	let first =
+		repo::put_record(auth, FEED_PREFS, FEED_PREFS_RKEY, &record, cached.cid.as_deref()).await;
 	let out = match first {
 		Ok(o) => o,
 		Err(e) if e.error == "InvalidSwap" => {
@@ -129,8 +145,14 @@ pub async fn update(auth: &AuthData, dir: &Directory, next: &FeedPrefs) -> Resul
 				save_local(&did, &c);
 				return Ok(c);
 			}
-			repo::put_record(auth, FEED_PREFS, FEED_PREFS_RKEY, &record, current.as_ref().map(|r| r.cid.as_str()))
-				.await?
+			repo::put_record(
+				auth,
+				FEED_PREFS,
+				FEED_PREFS_RKEY,
+				&record,
+				current.as_ref().map(|r| r.cid.as_str()),
+			)
+			.await?
 		}
 		Err(e) => return Err(e),
 	};

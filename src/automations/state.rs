@@ -163,14 +163,18 @@ impl DeviceState {
 		let has = |k: String| self.wrote.iter().any(|(m, _)| *m == k);
 		match op {
 			"delete" => has(format!("{uri}@delete")),
-			"create" => has(format!("{uri}@create")) || cid.is_some_and(|c| has(format!("{uri}@{c}"))),
+			"create" => {
+				has(format!("{uri}@create")) || cid.is_some_and(|c| has(format!("{uri}@{c}")))
+			}
 			_ => cid.is_some_and(|c| has(format!("{uri}@{c}"))),
 		}
 	}
 
 	pub fn schedule_retry(&mut self, item: PendingRetry, now_ms: i64) {
 		let cutoff = (now_ms - MAX_CATCH_UP_MS) * 1000;
-		self.retries.retain(|r| r.time_us >= cutoff && !(r.automation == item.automation && r.key == item.key));
+		self.retries.retain(|r| {
+			r.time_us >= cutoff && !(r.automation == item.automation && r.key == item.key)
+		});
 		if item.time_us >= cutoff {
 			self.retries.push(item);
 		}
@@ -215,7 +219,9 @@ impl Secrets {
 	pub fn for_host(&self, name: &str, host: &str) -> SecretLookup {
 		match self.0.get(name) {
 			None => SecretLookup::Missing,
-			Some(e) if e.allowed_hosts.contains(&norm_host(host)) => SecretLookup::Found(e.value.clone()),
+			Some(e) if e.allowed_hosts.contains(&norm_host(host)) => {
+				SecretLookup::Found(e.value.clone())
+			}
 			Some(_) => SecretLookup::HostDenied,
 		}
 	}
@@ -227,7 +233,8 @@ impl Secrets {
 				self.0.remove(name);
 			}
 			Some(value) => {
-				let mut allowed = self.0.get(name).map(|e| e.allowed_hosts.clone()).unwrap_or_default();
+				let mut allowed =
+					self.0.get(name).map(|e| e.allowed_hosts.clone()).unwrap_or_default();
 				allowed.extend(hosts.iter().map(|h| norm_host(h)).filter(|h| !h.is_empty()));
 				allowed.sort();
 				allowed.dedup();
@@ -326,7 +333,11 @@ pub mod store {
 	async fn get<T: serde::de::DeserializeOwned>(store: &str, did: &str) -> IdbResult<Option<T>> {
 		let db = db().await?;
 		let t = idb::transaction(&db, &[store], false)?;
-		let req = t.object_store(store).map_err(|e| format!("{e:?}"))?.get(&JsValue::from_str(did)).map_err(|e| format!("{e:?}"))?;
+		let req = t
+			.object_store(store)
+			.map_err(|e| format!("{e:?}"))?
+			.get(&JsValue::from_str(did))
+			.map_err(|e| format!("{e:?}"))?;
 		let v = idb::request(req).await?;
 		if v.is_undefined() || v.is_null() {
 			return Ok(None);
@@ -338,7 +349,10 @@ pub mod store {
 		let row = idb::to_js(&Row { did: did.to_string(), value })?;
 		let db = db().await?;
 		let t = idb::transaction(&db, &[store], true)?;
-		t.object_store(store).map_err(|e| format!("{e:?}"))?.put(&row).map_err(|e| format!("{e:?}"))?;
+		t.object_store(store)
+			.map_err(|e| format!("{e:?}"))?
+			.put(&row)
+			.map_err(|e| format!("{e:?}"))?;
 		idb::done(&t).await
 	}
 
@@ -356,40 +370,43 @@ pub mod store {
 	/// Reads the account's state and secrets (moving localStorage ones in).
 	pub async fn load(s: &Shared) {
 		let did = s.borrow().did.clone();
-		let (state, secrets) = match (get::<DeviceState>(META, &did).await, get::<Secrets>(SECRETS, &did).await) {
-			(Ok(state), Ok(secrets)) => {
-				let old_state = LocalStorage::get::<DeviceState>(state_key(&did)).ok();
-				let old_secrets = LocalStorage::get::<Secrets>(secrets_key(&did)).ok();
-				let state = match (state, old_state) {
-					(Some(st), _) => st,
-					(None, Some(old)) => {
-						if put(META, &did, &old).await.is_ok() {
-							LocalStorage::delete(state_key(&did));
+		let (state, secrets) =
+			match (get::<DeviceState>(META, &did).await, get::<Secrets>(SECRETS, &did).await) {
+				(Ok(state), Ok(secrets)) => {
+					let old_state = LocalStorage::get::<DeviceState>(state_key(&did)).ok();
+					let old_secrets = LocalStorage::get::<Secrets>(secrets_key(&did)).ok();
+					let state = match (state, old_state) {
+						(Some(st), _) => st,
+						(None, Some(old)) => {
+							if put(META, &did, &old).await.is_ok() {
+								LocalStorage::delete(state_key(&did));
+							}
+							old
 						}
-						old
-					}
-					(None, None) => DeviceState::default(),
-				};
-				let secrets = match (secrets, old_secrets) {
-					(Some(sec), _) => sec,
-					(None, Some(old)) => {
-						if put(SECRETS, &did, &old).await.is_ok() {
-							LocalStorage::delete(secrets_key(&did));
+						(None, None) => DeviceState::default(),
+					};
+					let secrets = match (secrets, old_secrets) {
+						(Some(sec), _) => sec,
+						(None, Some(old)) => {
+							if put(SECRETS, &did, &old).await.is_ok() {
+								LocalStorage::delete(secrets_key(&did));
+							}
+							old
 						}
-						old
-					}
-					(None, None) => Secrets::default(),
-				};
-				(state, secrets)
-			}
-			(Err(e), _) | (_, Err(e)) => {
-				leptos::logging::warn!("[atpage] automation state: IndexedDB unavailable ({e}); using localStorage");
-				(
-					LocalStorage::get::<DeviceState>(state_key(&did)).unwrap_or_default(),
-					LocalStorage::get::<Secrets>(secrets_key(&did)).unwrap_or_default(),
-				)
-			}
-		};
+						(None, None) => Secrets::default(),
+					};
+					(state, secrets)
+				}
+				(Err(e), _) | (_, Err(e)) => {
+					leptos::logging::warn!(
+						"[atpage] automation state: IndexedDB unavailable ({e}); using localStorage"
+					);
+					(
+						LocalStorage::get::<DeviceState>(state_key(&did)).unwrap_or_default(),
+						LocalStorage::get::<Secrets>(secrets_key(&did)).unwrap_or_default(),
+					)
+				}
+			};
 		let mut st = s.borrow_mut();
 		st.state = state;
 		st.secrets = secrets;

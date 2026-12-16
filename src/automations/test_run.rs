@@ -13,7 +13,9 @@ async fn newest_record(collection: &str, dids: &[String]) -> Result<Option<Sourc
 	let mut best: Option<SourceEvent> = None;
 	for did in dids.iter().take(5) {
 		let Ok(pds) = identity::pds_for(did).await else { continue };
-		let Ok(out) = repo::list_records(&pds, did, collection, 1, None, false).await else { continue };
+		let Ok(out) = repo::list_records(&pds, did, collection, 1, None, false).await else {
+			continue;
+		};
 		let Some(r) = out.records.into_iter().next() else { continue };
 		let Some((_, col, rkey)) = crate::xrpc::split_at_uri(&r.uri) else { continue };
 		let ev = SourceEvent {
@@ -37,7 +39,10 @@ async fn newest_record(collection: &str, dids: &[String]) -> Result<Option<Sourc
 
 /// What the test runs on: the event (if the trigger has one) and a line
 /// saying which, or an error when there is nothing to test on.
-async fn test_source(a: &Automation, self_did: &str) -> Result<(Option<SourceEvent>, String), String> {
+async fn test_source(
+	a: &Automation,
+	self_did: &str,
+) -> Result<(Option<SourceEvent>, String), String> {
 	match &a.trigger {
 		Trigger::Record(t) => {
 			let dids: Vec<String> = match t.actors() {
@@ -53,10 +58,15 @@ async fn test_source(a: &Automation, self_did: &str) -> Result<(Option<SourceEve
 			}
 		}
 		Trigger::Notification(t) => {
-			let (list, _) = list_notifications(&t.reasons, None, 25).await.map_err(|e| e.to_string())?;
+			let (list, _) =
+				list_notifications(&t.reasons, None, 25).await.map_err(|e| e.to_string())?;
 			match list.iter().filter_map(notification_event).find(|e| e.did != self_did) {
 				Some(ev) => {
-					let line = format!("On the newest notification ({}): {}", ev.reason.clone().unwrap_or_default(), ev.uri);
+					let line = format!(
+						"On the newest notification ({}): {}",
+						ev.reason.clone().unwrap_or_default(),
+						ev.uri
+					);
 					Ok((Some(ev), line))
 				}
 				None => Err("No matching notification found to test on.".into()),
@@ -67,7 +77,10 @@ async fn test_source(a: &Automation, self_did: &str) -> Result<(Option<SourceEve
 }
 
 /// Runs `a` once in dry run; secrets come from this device.
-pub async fn dry_run(a: &Automation, secrets: &super::state::Secrets) -> Result<(String, RunResult), String> {
+pub async fn dry_run(
+	a: &Automation,
+	secrets: &super::state::Secrets,
+) -> Result<(String, RunResult), String> {
 	let did = current_session().did;
 	if did.is_empty() {
 		return Err("Sign in first.".into());

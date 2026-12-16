@@ -52,8 +52,12 @@ impl Directory {
 	fn rebuild(&mut self) {
 		let mut apps = self.catalog.apps.clone();
 		for app in &self.custom {
-			let collections: Vec<CollectionSpec> =
-				app.collections.iter().filter(|c| self.catalog_app_for(&c.nsid).is_none()).cloned().collect();
+			let collections: Vec<CollectionSpec> = app
+				.collections
+				.iter()
+				.filter(|c| self.catalog_app_for(&c.nsid).is_none())
+				.cloned()
+				.collect();
 			if !collections.is_empty() {
 				apps.push(AppEntry { collections, ..app.clone() });
 			}
@@ -72,7 +76,12 @@ impl Directory {
 	}
 
 	/// Sets the signed-in user's custom apps (`owner` when the list is complete).
-	pub fn set_custom_apps(&mut self, owner: Option<String>, apps: Vec<AppEntry>, existing: Vec<String>) {
+	pub fn set_custom_apps(
+		&mut self,
+		owner: Option<String>,
+		apps: Vec<AppEntry>,
+		existing: Vec<String>,
+	) {
 		self.custom = apps.into_iter().filter(|a| is_custom_app_id(&a.id)).collect();
 		self.custom_existing = existing.into_iter().filter(|id| is_custom_app_id(id)).collect();
 		self.custom_owner = owner;
@@ -127,7 +136,10 @@ impl Directory {
 			None => self.default_enabled_apps().into_iter().collect(),
 			Some(o) => self.known_ids(o.get("enabledApps")).into_iter().collect(),
 		};
-		FeedPrefs { enabled_apps: order.iter().filter(|id| enabled.contains(*id)).cloned().collect(), order }
+		FeedPrefs {
+			enabled_apps: order.iter().filter(|id| enabled.contains(*id)).cloned().collect(),
+			order,
+		}
 	}
 
 	pub fn with_app_enabled(&self, prefs: &FeedPrefs, id: &str, on: bool) -> FeedPrefs {
@@ -141,7 +153,12 @@ impl Directory {
 			set.remove(id);
 		}
 		FeedPrefs {
-			enabled_apps: prefs.order.iter().filter(|x| set.contains(x.as_str())).cloned().collect(),
+			enabled_apps: prefs
+				.order
+				.iter()
+				.filter(|x| set.contains(x.as_str()))
+				.cloned()
+				.collect(),
 			order: prefs.order.clone(),
 		}
 	}
@@ -149,7 +166,10 @@ impl Directory {
 	pub fn with_order(&self, prefs: &FeedPrefs, order: &[String]) -> FeedPrefs {
 		let next = self.display_order(Some(&Value::from(order.to_vec())));
 		let set: BTreeSet<&String> = prefs.enabled_apps.iter().collect();
-		FeedPrefs { enabled_apps: next.iter().filter(|x| set.contains(x)).cloned().collect(), order: next }
+		FeedPrefs {
+			enabled_apps: next.iter().filter(|x| set.contains(x)).cloned().collect(),
+			order: next,
+		}
 	}
 
 	/// Collections the Feed reads for these app ids, one rule per NSID
@@ -188,7 +208,10 @@ impl Directory {
 				continue;
 			}
 			for spec in &app.collections {
-				if spec.nsid != collection || (spec.tid_keys() && !tid) || !accepts_record(spec, value, did_refs) {
+				if spec.nsid != collection
+					|| (spec.tid_keys() && !tid)
+					|| !accepts_record(spec, value, did_refs)
+				{
 					continue;
 				}
 				if best.is_none_or(|(_, b)| filter_count(spec) > filter_count(b)) {
@@ -218,7 +241,11 @@ impl Directory {
 			}
 		}
 		for id in previous {
-			if !valid(id) || out.contains(id) || self.get_app(id).is_some() || self.is_stale_app_id(id, did) {
+			if !valid(id)
+				|| out.contains(id)
+				|| self.get_app(id).is_some()
+				|| self.is_stale_app_id(id, did)
+			{
 				continue;
 			}
 			out.push(id.clone());
@@ -240,7 +267,10 @@ pub struct FeedPrefs {
 /// Two apps reading one collection: read it once with the broader rule.
 pub fn merge_specs(a: &CollectionSpec, b: &CollectionSpec) -> CollectionSpec {
 	let (va, vb) = (a.visibility(), b.visibility());
-	let visibility = if va.len() == 1 && vb.len() == 1 && va[0].field == vb[0].field && va[0].default == vb[0].default
+	let visibility = if va.len() == 1
+		&& vb.len() == 1
+		&& va[0].field == vb[0].field
+		&& va[0].default == vb[0].default
 	{
 		let mut public = va[0].public.clone();
 		for p in &vb[0].public {
@@ -284,7 +314,8 @@ mod tests {
 		let p = d.resolve_prefs(Some(&rec));
 		assert_eq!(p.enabled_apps, vec!["pinksea", "leaflet"]);
 		assert_eq!(p.order[0], "pinksea");
-		let kept = d.keep_unknown(&p.enabled_apps, &["future-app".into(), "bluesky".into()], "did:plc:x");
+		let kept =
+			d.keep_unknown(&p.enabled_apps, &["future-app".into(), "bluesky".into()], "did:plc:x");
 		assert_eq!(kept, vec!["pinksea", "leaflet", "future-app"]);
 	}
 
@@ -295,10 +326,12 @@ mod tests {
 		let doc = both.iter().find(|c| c.nsid == "site.standard.document").unwrap();
 		assert!(doc.visibility.is_none(), "union of a filter and none is unfiltered");
 		let leaflet_doc = json!({"content": {"$type": "pub.leaflet.content"}});
-		let (app, _) = d.app_for_record("site.standard.document", &leaflet_doc, None, None, None).unwrap();
+		let (app, _) =
+			d.app_for_record("site.standard.document", &leaflet_doc, None, None, None).unwrap();
 		assert_eq!(app.id, "leaflet");
 		let other = json!({"textContent": "x"});
-		let (app, _) = d.app_for_record("site.standard.document", &other, None, None, None).unwrap();
+		let (app, _) =
+			d.app_for_record("site.standard.document", &other, None, None, None).unwrap();
 		assert_eq!(app.id, "standard");
 	}
 }

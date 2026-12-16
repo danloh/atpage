@@ -4,10 +4,10 @@
 use leptos::prelude::*;
 use serde_json::Value;
 
-use crate::feed::text::host_of;
 use crate::feed::card::{label_warning, post_labels};
-use crate::pages::feed::{CardBody, LabelCover};
+use crate::feed::text::host_of;
 use crate::pagekit::load::SubjectView;
+use crate::pages::feed::{CardBody, LabelCover};
 
 fn s<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
 	let mut cur = v;
@@ -43,12 +43,20 @@ pub fn PostView(post: Value) -> impl IntoView {
 		.and_then(Value::as_array)
 		.map(|a| {
 			a.iter()
-				.filter_map(|i| Some((s(i, &["thumb"])?.to_string(), s(i, &["alt"]).unwrap_or_default().to_string())))
+				.filter_map(|i| {
+					Some((
+						s(i, &["thumb"])?.to_string(),
+						s(i, &["alt"]).unwrap_or_default().to_string(),
+					))
+				})
 				.take(4)
 				.collect()
 		})
 		.unwrap_or_default();
-	let external = embed.get("external").or_else(|| embed.get("media").and_then(|m| m.get("external"))).cloned();
+	let external = embed
+		.get("external")
+		.or_else(|| embed.get("media").and_then(|m| m.get("external")))
+		.cloned();
 	// A labelled post (`porn`, `!warn`…) stays behind a cover until clicked;
 	// its images aren't fetched until then.
 	let (labels, by_author) = post_labels(&post);

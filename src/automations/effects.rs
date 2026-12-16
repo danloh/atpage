@@ -8,7 +8,8 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use super::engine::run::{
-	EffectError, EffectResult, Effects, FoundRecord, HttpRequest, HttpResponse, NotifyRequest, PostRequest, SearchRequest,
+	EffectError, EffectResult, Effects, FoundRecord, HttpRequest, HttpResponse, NotifyRequest,
+	PostRequest, SearchRequest,
 };
 use super::engine::types::StrongRef;
 use super::engine::validate::{is_denied_collection, miscased_atpage_collection};
@@ -23,11 +24,14 @@ pub const POST_MAX_CHARS: usize = 300;
 const MAX_BODY: usize = 256 * 1024;
 
 const PASSING_STATUS: [u16; 4] = [401, 408, 425, 429];
-const PASSING_CODES: [&str; 5] = ["ExpiredToken", "InvalidToken", "AuthRequired", "RateLimitExceeded", "NotConfigured"];
+const PASSING_CODES: [&str; 5] =
+	["ExpiredToken", "InvalidToken", "AuthRequired", "RateLimitExceeded", "NotConfigured"];
 
 /// Whether an XRPC error would come back on every retry.
 pub fn is_permanent(e: &XrpcError) -> bool {
-	(400..500).contains(&e.status) && !PASSING_STATUS.contains(&e.status) && !PASSING_CODES.contains(&e.error.as_str())
+	(400..500).contains(&e.status)
+		&& !PASSING_STATUS.contains(&e.status)
+		&& !PASSING_CODES.contains(&e.error.as_str())
 		|| e.error == "InvalidInput"
 }
 
@@ -40,13 +44,17 @@ fn check_atpage(collection: &str, record: &Value, rkey: &str) -> EffectResult<()
 	let bad = |e: String| EffectError::permanent(format!("{collection}: {e}"));
 	match collection {
 		nsid::PAGE => crate::pagekit::writes::check_page(record, rkey).map_err(|e| bad(e.message)),
-		nsid::PAGE_ITEM => crate::pagekit::writes::check_item(record, rkey).map_err(|e| bad(e.message)),
+		nsid::PAGE_ITEM => {
+			crate::pagekit::writes::check_item(record, rkey).map_err(|e| bad(e.message))
+		}
 		nsid::PAGE_REVIEW => {
-			let r: PageReview = serde_json::from_value(record.clone()).map_err(|e| bad(e.to_string()))?;
+			let r: PageReview =
+				serde_json::from_value(record.clone()).map_err(|e| bad(e.to_string()))?;
 			r.validate(rkey).map_err(|e| bad(e.0))
 		}
 		nsid::PAGE_FOLLOW => {
-			let r: PageFollow = serde_json::from_value(record.clone()).map_err(|e| bad(e.to_string()))?;
+			let r: PageFollow =
+				serde_json::from_value(record.clone()).map_err(|e| bad(e.to_string()))?;
 			r.validate(rkey).map_err(|e| bad(e.0))
 		}
 		c if c.starts_with("app.atpage.") => Err(bad("this app cannot check these records".into())),
@@ -90,11 +98,16 @@ pub fn notification_target(link: Option<&str>) -> Option<String> {
 
 /// The browser's notification permission: `granted`, `denied` or `default`.
 pub fn notification_permission() -> String {
-	let Ok(ctor) = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()) else { return "unsupported".into() };
+	let Ok(ctor) = js_sys::Reflect::get(&js_sys::global(), &"Notification".into()) else {
+		return "unsupported".into();
+	};
 	if ctor.is_undefined() {
 		return "unsupported".into();
 	}
-	js_sys::Reflect::get(&ctor, &"permission".into()).ok().and_then(|p| p.as_string()).unwrap_or_default()
+	js_sys::Reflect::get(&ctor, &"permission".into())
+		.ok()
+		.and_then(|p| p.as_string())
+		.unwrap_or_default()
 }
 
 /// Asks for permission to show notifications (call from a click).
@@ -128,7 +141,12 @@ impl WebEffects {
 		Some(StrongRef { uri: r.uri, cid: r.cid })
 	}
 
-	async fn create(&self, collection: &str, rkey: &str, record: &Value) -> EffectResult<StrongRef> {
+	async fn create(
+		&self,
+		collection: &str,
+		rkey: &str,
+		record: &Value,
+	) -> EffectResult<StrongRef> {
 		writable(collection)?;
 		check_atpage(collection, record, rkey)?;
 		let auth = self.auth()?;
@@ -164,7 +182,8 @@ impl WebEffects {
 			))
 		})?;
 		let status = res.status().as_u16();
-		let ct = res.headers().get("content-type").and_then(|v| v.to_str().ok()).map(str::to_string);
+		let ct =
+			res.headers().get("content-type").and_then(|v| v.to_str().ok()).map(str::to_string);
 		let mut text = res.text().await.map_err(|e| EffectError::transient(e.to_string()))?;
 		if text.len() > MAX_BODY {
 			let mut cut = MAX_BODY;
@@ -188,7 +207,9 @@ impl WebEffects {
 					Err(_) => continue,
 				},
 			};
-			facets.push(json!({"index": {"byteStart": start, "byteEnd": end}, "features": [feature]}));
+			facets.push(
+				json!({"index": {"byteStart": start, "byteEnd": end}, "features": [feature]}),
+			);
 		}
 		let mut record = Map::new();
 		record.insert("$type".into(), json!("app.bsky.feed.post"));
@@ -205,14 +226,13 @@ impl WebEffects {
 			struct Posts {
 				posts: Vec<Value>,
 			}
-			let out: Posts = query(APPVIEW, "app.bsky.feed.getPosts", &[("uris", parent_uri.as_str())])
-				.await
-				.map_err(effect_err)?;
-			let parent = out
-				.posts
-				.into_iter()
-				.next()
-				.ok_or_else(|| EffectError::permanent(format!("cannot reply: {parent_uri} not found")))?;
+			let out: Posts =
+				query(APPVIEW, "app.bsky.feed.getPosts", &[("uris", parent_uri.as_str())])
+					.await
+					.map_err(effect_err)?;
+			let parent = out.posts.into_iter().next().ok_or_else(|| {
+				EffectError::permanent(format!("cannot reply: {parent_uri} not found"))
+			})?;
 			let parent_ref = json!({"uri": parent["uri"], "cid": parent["cid"]});
 			let root = parent["record"]["reply"]["root"].clone();
 			let root = if root.get("uri").is_some() { root } else { parent_ref.clone() };
@@ -220,11 +240,19 @@ impl WebEffects {
 		}
 		if let Some(q) = &req.quote {
 			let r = repo::get_record_by_uri(q).await.map_err(|e| {
-				if e.is_not_found() { EffectError::permanent(format!("record not found: {q}")) } else { effect_err(e) }
+				if e.is_not_found() {
+					EffectError::permanent(format!("record not found: {q}"))
+				} else {
+					effect_err(e)
+				}
 			})?;
-			record.insert("embed".into(), json!({"$type": "app.bsky.embed.record", "record": {"uri": r.uri, "cid": r.cid}}));
+			record.insert(
+				"embed".into(),
+				json!({"$type": "app.bsky.embed.record", "record": {"uri": r.uri, "cid": r.cid}}),
+			);
 		} else if let Some(link) = &req.embed_link {
-			let (title, description, _) = crate::pagekit::resolve::link_meta(link).await.unwrap_or_default();
+			let (title, description, _) =
+				crate::pagekit::resolve::link_meta(link).await.unwrap_or_default();
 			record.insert(
 				"embed".into(),
 				json!({"$type": "app.bsky.embed.external", "external": {"uri": link, "title": title, "description": description}}),
@@ -248,15 +276,28 @@ impl Effects for WebEffects {
 	async fn get_record(&self, uri: &str) -> EffectResult<FoundRecord> {
 		match repo::get_record_by_uri(uri).await {
 			Ok(r) => Ok(FoundRecord { uri: r.uri, cid: r.cid, value: r.value }),
-			Err(e) if e.is_not_found() || e.error == "InvalidUri" => Err(EffectError::permanent(format!("record not found: {uri}"))),
+			Err(e) if e.is_not_found() || e.error == "InvalidUri" => {
+				Err(EffectError::permanent(format!("record not found: {uri}")))
+			}
 			Err(e) => Err(effect_err(e)),
 		}
 	}
 
 	async fn get_profile(&self, actor: &str) -> EffectResult<Value> {
-		let p: Value = query(APPVIEW, "app.bsky.actor.getProfile", &[("actor", actor)]).await.map_err(effect_err)?;
+		let p: Value = query(APPVIEW, "app.bsky.actor.getProfile", &[("actor", actor)])
+			.await
+			.map_err(effect_err)?;
 		let mut out = Map::new();
-		for k in ["did", "handle", "displayName", "description", "avatar", "followersCount", "followsCount", "postsCount"] {
+		for k in [
+			"did",
+			"handle",
+			"displayName",
+			"description",
+			"avatar",
+			"followersCount",
+			"followsCount",
+			"postsCount",
+		] {
 			if let Some(v) = p.get(k) {
 				out.insert(k.into(), v.clone());
 			}
@@ -269,17 +310,27 @@ impl Effects for WebEffects {
 			SearchRequest::Repo { repo: who, collection, limit } => {
 				let did = identity::resolve_actor(who).await.map_err(effect_err)?;
 				let pds = identity::pds_for(&did).await.map_err(effect_err)?;
-				let page = repo::list_records(&pds, &did, collection, *limit as u32, None, false).await.map_err(effect_err)?;
-				Ok(page.records.into_iter().map(|r| FoundRecord { uri: r.uri, cid: r.cid, value: r.value }).collect())
+				let page = repo::list_records(&pds, &did, collection, *limit as u32, None, false)
+					.await
+					.map_err(effect_err)?;
+				Ok(page
+					.records
+					.into_iter()
+					.map(|r| FoundRecord { uri: r.uri, cid: r.cid, value: r.value })
+					.collect())
 			}
 			// No backlink index here: nothing found.
 			SearchRequest::Backlinks { .. } => Ok(Vec::new()),
 			SearchRequest::Posts { query: q, limit } => {
 				let auth = self.auth()?;
 				let limit = limit.to_string();
-				let out: Value = auth_query(&auth, "app.bsky.feed.searchPosts", &[("q", q.as_str()), ("limit", limit.as_str())])
-					.await
-					.map_err(effect_err)?;
+				let out: Value = auth_query(
+					&auth,
+					"app.bsky.feed.searchPosts",
+					&[("q", q.as_str()), ("limit", limit.as_str())],
+				)
+				.await
+				.map_err(effect_err)?;
 				Ok(out["posts"]
 					.as_array()
 					.into_iter()
@@ -296,8 +347,9 @@ impl Effects for WebEffects {
 
 	async fn fetch_url(&self, req: &HttpRequest, format: &str) -> EffectResult<HttpResponse> {
 		if format == "linkMeta" {
-			let (title, description, image) =
-				crate::pagekit::resolve::link_meta(&req.url).await.map_err(|e| EffectError::transient(format!("link preview failed: {e}")))?;
+			let (title, description, image) = crate::pagekit::resolve::link_meta(&req.url)
+				.await
+				.map_err(|e| EffectError::transient(format!("link preview failed: {e}")))?;
 			return Ok(HttpResponse {
 				status: 200,
 				body: json!({"url": req.url, "title": title, "description": description, "image": image}),
@@ -307,11 +359,21 @@ impl Effects for WebEffects {
 		Ok(response(status, text, ct, format))
 	}
 
-	async fn create_record(&self, collection: &str, rkey: &str, record: &Map<String, Value>) -> EffectResult<StrongRef> {
+	async fn create_record(
+		&self,
+		collection: &str,
+		rkey: &str,
+		record: &Map<String, Value>,
+	) -> EffectResult<StrongRef> {
 		self.create(collection, rkey, &Value::Object(record.clone())).await
 	}
 
-	async fn update_record(&self, uri: &str, patch: &Map<String, Value>, swap: bool) -> EffectResult<StrongRef> {
+	async fn update_record(
+		&self,
+		uri: &str,
+		patch: &Map<String, Value>,
+		swap: bool,
+	) -> EffectResult<StrongRef> {
 		let (did, collection, rkey) = parse_uri(uri)?;
 		if did != self.did {
 			return Err(EffectError::permanent(format!("not your record: {uri}")));
@@ -319,7 +381,11 @@ impl Effects for WebEffects {
 		writable(&collection)?;
 		let pds = identity::pds_for(&did).await.map_err(effect_err)?;
 		let current = repo::get_record(&pds, &did, &collection, &rkey).await.map_err(|e| {
-			if e.is_not_found() { EffectError::permanent(format!("record not found: {uri}")) } else { effect_err(e) }
+			if e.is_not_found() {
+				EffectError::permanent(format!("record not found: {uri}"))
+			} else {
+				effect_err(e)
+			}
 		})?;
 		let mut record = current.value.as_object().cloned().unwrap_or_default();
 		for (k, v) in patch {
@@ -329,7 +395,8 @@ impl Effects for WebEffects {
 		check_atpage(&collection, &record, &rkey)?;
 		let auth = self.auth()?;
 		let swap = (swap && !current.cid.is_empty()).then_some(current.cid.as_str());
-		let out = repo::put_record(&auth, &collection, &rkey, &record, swap).await.map_err(effect_err)?;
+		let out =
+			repo::put_record(&auth, &collection, &rkey, &record, swap).await.map_err(effect_err)?;
 		Ok(StrongRef { uri: out.uri, cid: out.cid })
 	}
 
@@ -348,7 +415,11 @@ impl Effects for WebEffects {
 		self.create("app.bsky.feed.post", &req.rkey, &record).await
 	}
 
-	async fn webhook(&self, req: &HttpRequest, idempotency_key: &str) -> EffectResult<HttpResponse> {
+	async fn webhook(
+		&self,
+		req: &HttpRequest,
+		idempotency_key: &str,
+	) -> EffectResult<HttpResponse> {
 		let mut r = req.clone();
 		r.headers.insert("idempotency-key".into(), idempotency_key.into());
 		let (status, text, ct) = self.http(&r).await?;
@@ -356,9 +427,19 @@ impl Effects for WebEffects {
 		if !(200..300).contains(&status) {
 			let snippet = match &out.body {
 				Value::String(s) => s.chars().take(120).collect::<String>(),
-				v => v.get("message").and_then(Value::as_str).unwrap_or_default().chars().take(120).collect(),
+				v => v
+					.get("message")
+					.and_then(Value::as_str)
+					.unwrap_or_default()
+					.chars()
+					.take(120)
+					.collect(),
 			};
-			let message = if snippet.is_empty() { format!("webhook HTTP {status}") } else { format!("webhook HTTP {status} ({snippet})") };
+			let message = if snippet.is_empty() {
+				format!("webhook HTTP {status}")
+			} else {
+				format!("webhook HTTP {status} ({snippet})")
+			};
 			let permanent = (400..500).contains(&status) && !PASSING_STATUS.contains(&status);
 			return Err(EffectError::Failed { message, permanent });
 		}
@@ -368,8 +449,14 @@ impl Effects for WebEffects {
 	async fn notify(&self, req: &NotifyRequest) -> EffectResult<()> {
 		match notification_permission().as_str() {
 			"granted" => {}
-			"unsupported" => return Err(EffectError::permanent("this browser shows no notifications")),
-			_ => return Err(EffectError::permanent("notifications are not allowed for this site (turn them on in Automations)")),
+			"unsupported" => {
+				return Err(EffectError::permanent("this browser shows no notifications"));
+			}
+			_ => {
+				return Err(EffectError::permanent(
+					"notifications are not allowed for this site (turn them on in Automations)",
+				));
+			}
 		}
 		let opts = web_sys::NotificationOptions::new();
 		if let Some(b) = &req.body {
@@ -396,7 +483,11 @@ impl Effects for WebEffects {
 }
 
 /// One page of the owner's notifications of `reasons`, newest first.
-pub async fn list_notifications(reasons: &[String], cursor: Option<&str>, limit: usize) -> Result<(Vec<Value>, Option<String>), XrpcError> {
+pub async fn list_notifications(
+	reasons: &[String],
+	cursor: Option<&str>,
+	limit: usize,
+) -> Result<(Vec<Value>, Option<String>), XrpcError> {
 	let auth = current_session();
 	if auth.is_null() {
 		return Err(XrpcError::local("AuthRequired", "signed out"));

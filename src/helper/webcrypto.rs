@@ -5,10 +5,13 @@
 //! structured-cloneable), so a session survives reloads.
 
 use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{CryptoKey, CryptoKeyPair, EcKeyGenParams, EcdsaParams, IdbDatabase, IdbTransaction, SubtleCrypto};
+use web_sys::{
+	CryptoKey, CryptoKeyPair, EcKeyGenParams, EcdsaParams, IdbDatabase, IdbTransaction,
+	SubtleCrypto,
+};
 
 use super::idb;
 
@@ -49,14 +52,18 @@ pub async fn sha256(data: &[u8]) -> CryptoResult<Vec<u8>> {
 pub async fn generate_es256() -> CryptoResult<CryptoKeyPair> {
 	let params = EcKeyGenParams::new("ECDSA", "P-256");
 	let usages = Array::of2(&"sign".into(), &"verify".into());
-	let pair = wait(subtle()?.generate_key_with_object(params.unchecked_ref::<Object>(), false, &usages)).await?;
+	let pair =
+		wait(subtle()?.generate_key_with_object(params.unchecked_ref::<Object>(), false, &usages))
+			.await?;
 	Ok(pair.unchecked_into())
 }
 
 /// The public half as a JWK (`kty`, `crv`, `x`, `y` only).
 pub async fn public_jwk(pair: &CryptoKeyPair) -> CryptoResult<Value> {
 	let jwk = wait(subtle()?.export_key("jwk", &pair.get_public_key())).await?;
-	let get = |k: &str| Reflect::get(&jwk, &k.into()).ok().and_then(|v| v.as_string()).unwrap_or_default();
+	let get = |k: &str| {
+		Reflect::get(&jwk, &k.into()).ok().and_then(|v| v.as_string()).unwrap_or_default()
+	};
 	let (x, y) = (get("x"), get("y"));
 	if x.is_empty() || y.is_empty() {
 		return Err("could not export the public key".into());
@@ -67,7 +74,9 @@ pub async fn public_jwk(pair: &CryptoKeyPair) -> CryptoResult<Value> {
 /// An ES256 signature of `data`, in JWS form (`r || s`, 64 bytes).
 pub async fn sign_es256(key: &CryptoKey, data: &[u8]) -> CryptoResult<Vec<u8>> {
 	let params = EcdsaParams::new_with_str("ECDSA", "SHA-256");
-	let sig = wait(subtle()?.sign_with_object_and_u8_array(params.unchecked_ref::<Object>(), key, data)).await?;
+	let sig =
+		wait(subtle()?.sign_with_object_and_u8_array(params.unchecked_ref::<Object>(), key, data))
+			.await?;
 	Ok(Uint8Array::new(&sig).to_vec())
 }
 

@@ -64,14 +64,20 @@ pub fn trigger_text(t: &Trigger) -> String {
 			let interval = interval_text(s.every_minutes);
 			match &s.time_of_day {
 				Some(time) if s.every_minutes % 1440 == 0 => {
-					format!("Runs {interval} at {time} ({})", s.time_zone.as_deref().unwrap_or("UTC"))
+					format!(
+						"Runs {interval} at {time} ({})",
+						s.time_zone.as_deref().unwrap_or("UTC")
+					)
 				}
 				_ => format!("Runs {interval}"),
 			}
 		}
 		Trigger::Manual(_) => "Runs when you press Run".into(),
 		Trigger::Notification(n) => {
-			format!("When someone {}", or_list(&n.reasons.iter().map(|r| notified_text(r)).collect::<Vec<_>>()))
+			format!(
+				"When someone {}",
+				or_list(&n.reasons.iter().map(|r| notified_text(r)).collect::<Vec<_>>())
+			)
 		}
 		Trigger::Record(r) => {
 			let what = collection_name(&r.collection);
@@ -88,7 +94,10 @@ pub fn trigger_text(t: &Trigger) -> String {
 			match r.actors() {
 				"self" => format!("When you {own} a {what}"),
 				"follows" => format!("When someone you follow {op} a {what}"),
-				"dids" => format!("When one of {} accounts {op} a {what}", r.dids.as_ref().map_or(0, Vec::len)),
+				"dids" => format!(
+					"When one of {} accounts {op} a {what}",
+					r.dids.as_ref().map_or(0, Vec::len)
+				),
 				_ => format!("When anyone {op} a {what}"),
 			}
 		}
@@ -105,7 +114,11 @@ fn assertion_text(x: &Assertion) -> String {
 }
 
 fn clip(s: &str, n: usize) -> String {
-	if s.chars().count() > n { format!("{}…", s.chars().take(n - 1).collect::<String>()) } else { s.to_string() }
+	if s.chars().count() > n {
+		format!("{}…", s.chars().take(n - 1).collect::<String>())
+	} else {
+		s.to_string()
+	}
 }
 
 /// One line per step (children are shown under it).
@@ -114,7 +127,9 @@ pub fn step_text(step: &Step) -> String {
 		Step::Condition(c) => {
 			let join = if c.match_.as_deref() == Some("any") { " or " } else { " and " };
 			let cond = c.assertions.iter().map(assertion_text).collect::<Vec<_>>().join(join);
-			if c.then.as_ref().is_some_and(|l| !l.is_empty()) || c.else_.as_ref().is_some_and(|l| !l.is_empty()) {
+			if c.then.as_ref().is_some_and(|l| !l.is_empty())
+				|| c.else_.as_ref().is_some_and(|l| !l.is_empty())
+			{
 				format!("If {cond}")
 			} else {
 				format!("Continue only if {cond}")
@@ -128,14 +143,23 @@ pub fn step_text(step: &Step) -> String {
 				s.collection.as_deref().unwrap_or("?"),
 				s.repo.as_deref().unwrap_or("?")
 			),
-			"backlinks" => format!("Find records linking to {} (not available here)", s.subject.as_deref().unwrap_or("?")),
+			"backlinks" => format!(
+				"Find records linking to {} (not available here)",
+				s.subject.as_deref().unwrap_or("?")
+			),
 			_ => format!("Search posts for “{}”", s.query.as_deref().unwrap_or("")),
 		},
 		Step::FetchUrl(s) => {
-			format!("Fetch {} ({})", clip(&s.url, 80), s.response_format.as_deref().unwrap_or("json"))
+			format!(
+				"Fetch {} ({})",
+				clip(&s.url, 80),
+				s.response_format.as_deref().unwrap_or("json")
+			)
 		}
 		Step::SetVariable(s) => format!("Set {} to “{}”", s.name, clip(&s.value, 60)),
-		Step::ForEach(f) => format!("For each item of {} (at most {})", f.path, f.max_items.unwrap_or(10)),
+		Step::ForEach(f) => {
+			format!("For each item of {} (at most {})", f.path, f.max_items.unwrap_or(10))
+		}
 		Step::CreateRecord(s) => format!("Create a {}", collection_name(&s.collection)),
 		Step::UpdateRecord(s) => format!("Edit the record {}", s.uri),
 		Step::DeleteRecord(s) => format!("Delete the record {}", s.uri),
@@ -199,19 +223,33 @@ pub fn permissions(a: &Automation) -> Permissions {
 	let mut p = Permissions { trigger: trigger_text(&a.trigger), ..Default::default() };
 	for (step, _) in walk_steps(&a.steps) {
 		match step {
-			Step::FetchUrl(s) if s.response_format.as_deref() != Some("linkMeta") => {
-				add_request(&mut p, &s.url, s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str()))
-			}
+			Step::FetchUrl(s) if s.response_format.as_deref() != Some("linkMeta") => add_request(
+				&mut p,
+				&s.url,
+				s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str()),
+			),
 			Step::FetchUrl(_) => {
 				p.hosts.insert("cardyb.bsky.app (link preview)".into());
 			}
-			Step::Webhook(s) => add_request(&mut p, &s.url, s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str())),
-			Step::CreateRecord(s) => p.writes.push((format!("creates a {}", collection_name(&s.collection)), false)),
-			Step::UpdateRecord(s) => p.writes.push((format!("edits {}", s.uri), fixed_target(&s.uri))),
-			Step::DeleteRecord(s) => p.writes.push((format!("deletes {}", s.uri), fixed_target(&s.uri))),
+			Step::Webhook(s) => add_request(
+				&mut p,
+				&s.url,
+				s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str()),
+			),
+			Step::CreateRecord(s) => {
+				p.writes.push((format!("creates a {}", collection_name(&s.collection)), false))
+			}
+			Step::UpdateRecord(s) => {
+				p.writes.push((format!("edits {}", s.uri), fixed_target(&s.uri)))
+			}
+			Step::DeleteRecord(s) => {
+				p.writes.push((format!("deletes {}", s.uri), fixed_target(&s.uri)))
+			}
 			Step::Post(s) => {
 				p.posts = true;
-				for (what, v) in [("replies to", &s.reply_to), ("quotes", &s.quote), ("links", &s.embed_link)] {
+				for (what, v) in
+					[("replies to", &s.reply_to), ("quotes", &s.quote), ("links", &s.embed_link)]
+				{
 					if let Some(v) = v {
 						p.writes.push((format!("post {what} {v}"), fixed_target(v)));
 					}
@@ -249,10 +287,16 @@ pub fn secret_hosts(steps: &[Step]) -> BTreeMap<String, BTreeSet<String>> {
 	let mut p = Permissions::default();
 	for (step, _) in walk_steps(steps) {
 		match step {
-			Step::FetchUrl(s) if s.response_format.as_deref() != Some("linkMeta") => {
-				add_request(&mut p, &s.url, s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str()))
-			}
-			Step::Webhook(s) => add_request(&mut p, &s.url, s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str())),
+			Step::FetchUrl(s) if s.response_format.as_deref() != Some("linkMeta") => add_request(
+				&mut p,
+				&s.url,
+				s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str()),
+			),
+			Step::Webhook(s) => add_request(
+				&mut p,
+				&s.url,
+				s.headers.as_deref().unwrap_or(&[]).iter().map(|h| h.value.as_str()),
+			),
 			_ => {}
 		}
 	}
@@ -273,7 +317,10 @@ mod tests {
 			v["createdAt"] = "2026-12-01T00:00:00.000Z".into();
 			serde_json::from_value(v).unwrap()
 		};
-		assert_eq!(summary(&a("notify-replies-mentions")), "When someone replies to you or mentions you → notify me");
+		assert_eq!(
+			summary(&a("notify-replies-mentions")),
+			"When someone replies to you or mentions you → notify me"
+		);
 		assert_eq!(trigger_text(&a("daily-reminder").trigger), "Runs every day at 09:00 (UTC)");
 		assert_eq!(summary(&a("save-liked-links")), "When you create a like → create a page entry");
 		let p = permissions(&a("webhook-posts"));
@@ -281,6 +328,9 @@ mod tests {
 		assert_eq!(p.secrets["WEBHOOK_TOKEN"].iter().collect::<Vec<_>>(), ["example.com"]);
 		let p = permissions(&a("announce-pages"));
 		assert!(p.posts);
-		assert_eq!(p.writes, vec![("post links https://atpage.app/page/{{self}}/{{event.rkey}}".to_string(), true)]);
+		assert_eq!(
+			p.writes,
+			vec![("post links https://atpage.app/page/{{self}}/{{event.rkey}}".to_string(), true)]
+		);
 	}
 }

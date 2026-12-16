@@ -187,7 +187,9 @@ pub fn FeedPage() -> impl IntoView {
 				let follows = match graph::cached_follows(&a.did) {
 					_ if scope_now == Scope::Mine => Vec::new(),
 					Some(f) => f,
-					None if scope_now == Scope::Following => graph::follows(&a.did, false).await.unwrap_or_default(),
+					None if scope_now == Scope::Following => {
+						graph::follows(&a.did, false).await.unwrap_or_default()
+					}
 					None => Vec::new(),
 				};
 				if generation.try_get_value() != Some(generation_now) {
@@ -205,7 +207,11 @@ pub fn FeedPage() -> impl IntoView {
 			match identity::resolve_actor(&h).await {
 				Ok(did) => {
 					// A DID in the URL: show its handle on the tab when known.
-					let handle = if h.starts_with("did:") { identity::handle_for(&did).await.unwrap_or(h) } else { h };
+					let handle = if h.starts_with("did:") {
+						identity::handle_for(&did).await.unwrap_or(h)
+					} else {
+						h
+					};
 					if did == auth.get_untracked().did {
 						let _ = tab_on.try_set(Tab::Mine);
 					} else {
@@ -227,7 +233,8 @@ pub fn FeedPage() -> impl IntoView {
 		if resolving.get() {
 			return;
 		}
-		let search = handle.map(|h| format!("?h={}", js_sys::encode_uri_component(&h))).unwrap_or_default();
+		let search =
+			handle.map(|h| format!("?h={}", js_sys::encode_uri_component(&h))).unwrap_or_default();
 		let now = web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default();
 		if now != search {
 			let opts = NavigateOptions { replace: true, scroll: false, ..Default::default() };
@@ -257,7 +264,11 @@ pub fn FeedPage() -> impl IntoView {
 
 	let chip_apps = Signal::derive(move || {
 		let dir = st.dir.get();
-		st.prefs().enabled_apps.into_iter().filter_map(|id| dir.get_app(&id).map(|a| (id.clone(), a.name.clone()))).collect()
+		st.prefs()
+			.enabled_apps
+			.into_iter()
+			.filter_map(|id| dir.get_app(&id).map(|a| (id.clone(), a.name.clone())))
+			.collect()
 	});
 
 	let tab = move |t: Tab, label: &'static str| {
@@ -352,26 +363,41 @@ pub fn FeedPage() -> impl IntoView {
 /// The app filter: `All`, then one chip per app (id, name), on one line that
 /// scrolls sideways. Chips toggle apps in `filter`; `All` empties it.
 #[component]
-pub fn AppChips(apps: Signal<Vec<(String, String)>>, filter: RwSignal<BTreeSet<String>>) -> impl IntoView {
+pub fn AppChips(
+	apps: Signal<Vec<(String, String)>>,
+	filter: RwSignal<BTreeSet<String>>,
+) -> impl IntoView {
 	// `All` is on while no listed app is picked (a filter of other apps shows all).
 	let all_on = move || filter.with(|f| apps.with(|a| !a.iter().any(|(id, _)| f.contains(id))));
-	let chip_class = |on: bool| if on { "btn btn-xs btn-primary shrink-0 at-app-chip" } else { "btn btn-xs btn-outline shrink-0 at-app-chip" };
+	let chip_class = |on: bool| {
+		if on {
+			"btn btn-xs btn-primary shrink-0 at-app-chip"
+		} else {
+			"btn btn-xs btn-outline shrink-0 at-app-chip"
+		}
+	};
 	let row = NodeRef::<Div>::new();
 	// Mouse drag: (pointer id, start x, start scrollLeft) while the button is down;
 	// `dragged` once it moved past a few px, so the release is not a chip click.
 	let drag = StoredValue::new(None::<(i32, i32, i32)>);
 	let dragged = StoredValue::new(false);
 	let on_down = move |ev: web_sys::PointerEvent| {
-		if ev.pointer_type() != "mouse" || ev.button() != 0 { return; }
+		if ev.pointer_type() != "mouse" || ev.button() != 0 {
+			return;
+		}
 		let Some(el) = row.get_untracked() else { return };
 		drag.set_value(Some((ev.pointer_id(), ev.client_x(), el.scroll_left())));
 		dragged.set_value(false);
 	};
 	let on_move = move |ev: web_sys::PointerEvent| {
-		let (Some((id, x0, left0)), Some(el)) = (drag.get_value(), row.get_untracked()) else { return };
+		let (Some((id, x0, left0)), Some(el)) = (drag.get_value(), row.get_untracked()) else {
+			return;
+		};
 		let dx = ev.client_x() - x0;
 		if !dragged.get_value() {
-			if dx.abs() < 5 { return; }
+			if dx.abs() < 5 {
+				return;
+			}
 			dragged.set_value(true);
 			let _ = el.set_pointer_capture(id);
 		}
@@ -382,10 +408,14 @@ pub fn AppChips(apps: Signal<Vec<(String, String)>>, filter: RwSignal<BTreeSet<S
 	let on_wheel = move |ev: web_sys::WheelEvent| {
 		let Some(el) = row.get_untracked() else { return };
 		let (dx, dy) = (ev.delta_x(), ev.delta_y());
-		if dy == 0.0 || dx.abs() > dy.abs() { return; }
+		if dy == 0.0 || dx.abs() > dy.abs() {
+			return;
+		}
 		let max = el.scroll_width() - el.client_width();
 		let left = el.scroll_left();
-		if max <= 0 || (dy < 0.0 && left <= 0) || (dy > 0.0 && left >= max) { return; }
+		if max <= 0 || (dy < 0.0 && left <= 0) || (dy > 0.0 && left >= max) {
+			return;
+		}
 		ev.prevent_default();
 		// deltaMode 1 = lines
 		let step = if ev.delta_mode() == 1 { dy * 16.0 } else { dy };
@@ -433,10 +463,12 @@ pub fn Card(
 	profiles: RwSignal<HashMap<String, ProfileRes>>,
 	#[prop(optional)] filter: Option<RwSignal<BTreeSet<String>>>,
 	/// "Add to page" (signed-in Feed).
-	#[prop(optional)] add: Option<Callback<CardView>>,
+	#[prop(optional)]
+	add: Option<Callback<CardView>>,
 	/// Makes the handle a button that shows this account's records:
 	/// `(did, handle)` (signed-in Feed).
-	#[prop(optional)] on_handle: Option<Callback<(String, String)>>,
+	#[prop(optional)]
+	on_handle: Option<Callback<(String, String)>>,
 ) -> impl IntoView {
 	let did = c.did.clone();
 	let did2 = did.clone();
@@ -460,10 +492,16 @@ pub fn Card(
 			}
 			.into_any()
 		}
-		_ => view! { <span class="min-w-0 shrink-[3] opacity-60 truncate at-hdl">{handle}</span> }.into_any(),
+		_ => view! { <span class="min-w-0 shrink-[3] opacity-60 truncate at-hdl">{handle}</span> }
+			.into_any(),
 	};
 	let did3 = c.did.clone();
-	let profile_href = move || crate::helper::base::href(&format!("/{}", profile.get().map(|p| p.handle).unwrap_or_else(|| did3.clone())));
+	let profile_href = move || {
+		crate::helper::base::href(&format!(
+			"/{}",
+			profile.get().map(|p| p.handle).unwrap_or_else(|| did3.clone())
+		))
+	};
 	let when = time_ago(&c.time, now_ms());
 	let app_chip = c.app_id.clone().zip(c.app_name.clone()).map(|(id, app_name)| match filter {
 		Some(f) => view! {
@@ -476,8 +514,12 @@ pub fn Card(
 	});
 	// `at-*` classes are hooks for a page's custom CSS.
 	let card_class = match &c.app_id {
-		Some(id) => format!("card card-border bg-base-100 w-full p-3 flex flex-col gap-2 break-words at-card at-card-{}", app_class(id)),
-		None => "card card-border bg-base-100 w-full p-3 flex flex-col gap-2 break-words at-card".to_string(),
+		Some(id) => format!(
+			"card card-border bg-base-100 w-full p-3 flex flex-col gap-2 break-words at-card at-card-{}",
+			app_class(id)
+		),
+		None => "card card-border bg-base-100 w-full p-3 flex flex-col gap-2 break-words at-card"
+			.to_string(),
 	};
 	view! {
 		<article class=card_class>
@@ -508,7 +550,8 @@ pub fn Card(
 pub fn CardBody(
 	c: CardView,
 	/// "Add to page", on the link's line.
-	#[prop(default = None)] add: Option<Callback<CardView>>,
+	#[prop(default = None)]
+	add: Option<Callback<CardView>>,
 ) -> impl IntoView {
 	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
 		view! {
@@ -519,7 +562,8 @@ pub fn CardBody(
 		let c = c.clone();
 		view! { <button class="btn btn-xs btn-ghost shrink-0 ml-auto" on:click=move |_| f.run(c.clone())>"Add to page"</button> }
 	});
-	let footer = (link.is_some() || add.is_some()).then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}</div> });
+	let footer = (link.is_some() || add.is_some())
+		.then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}</div> });
 	// A labelled record (`porn`, `!warn`…) stays behind a cover until the
 	// viewer clicks it; its image isn't fetched until then.
 	let warning = (!c.labels.is_empty()).then(|| label_warning(&c.labels));
@@ -528,7 +572,8 @@ pub fn CardBody(
 		let image = c.image.clone().map(|src| {
 			view! { <img class="rounded block mx-auto max-w-full h-auto max-h-[70vh] object-contain at-image" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
 		});
-		let meta = (!c.meta.is_empty()).then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
+		let meta = (!c.meta.is_empty())
+			.then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
 		view! {
 			{c.title.clone().map(|t| view! { <h3 class="font-bold at-title">{t}</h3> })}
 			{meta}
@@ -555,7 +600,11 @@ pub fn LabelCover(
 	by_author: bool,
 	revealed: RwSignal<bool>,
 ) -> impl IntoView {
-	let note = if by_author { "Labelled by the author · click to show" } else { "Labelled · click to show" };
+	let note = if by_author {
+		"Labelled by the author · click to show"
+	} else {
+		"Labelled · click to show"
+	};
 	view! {
 		<button
 			class="w-full rounded bg-base-200 px-3 py-6 flex flex-col items-center gap-1 text-sm hover:bg-base-300 at-cover"

@@ -1,6 +1,6 @@
 use leptos::prelude::request_animation_frame;
-use leptos_router::hooks::use_navigate;
 use leptos_router::NavigateOptions;
+use leptos_router::hooks::use_navigate;
 
 /// navigate page
 pub fn go_to(page: impl AsRef<str>) {

@@ -9,7 +9,9 @@ use crate::automations::engine::types::Step;
 pub fn status_badge(s: RunStatus) -> impl IntoView {
 	let class = match s {
 		RunStatus::Ok => "badge badge-sm badge-success",
-		RunStatus::Gated | RunStatus::Stopped | RunStatus::Duplicate => "badge badge-sm badge-ghost",
+		RunStatus::Gated | RunStatus::Stopped | RunStatus::Duplicate => {
+			"badge badge-sm badge-ghost"
+		}
 		RunStatus::Limited => "badge badge-sm badge-warning",
 		RunStatus::Failed => "badge badge-sm badge-error",
 	};

@@ -11,9 +11,13 @@ use serde_json::Value;
 use super::conditions::OPERATORS;
 use super::limits::{DEPTH, READS_PER_RUN, STEPS_PER_AUTOMATION};
 use super::regex::compile_linear_regex;
-use super::template::{ROOTS, is_https_origin, literal_origin, placeholders, secret_name, strings_of};
+use super::template::{
+	ROOTS, is_https_origin, literal_origin, placeholders, secret_name, strings_of,
+};
 use super::time::{is_valid_time_zone, parse_time_of_day};
-use super::types::{Assertion, Automation, Header, Step, Trigger, is_notification_reason, t, walk_steps};
+use super::types::{
+	Assertion, Automation, Header, Step, Trigger, is_notification_reason, t, walk_steps,
+};
 use crate::core::time::parse_datetime_ms;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +81,9 @@ pub const ALL_ACTORS: [&str; 4] = ["self", "follows", "dids", "any"];
 /// automations themselves, the account's own settings and identity, chat.
 pub fn is_denied_collection(nsid: &str) -> bool {
 	let n = nsid.to_lowercase();
-	DENIED_EXACT.contains(&n.as_str()) || n.starts_with("chat.bsky.") || n.starts_with("com.atproto.")
+	DENIED_EXACT.contains(&n.as_str())
+		|| n.starts_with("chat.bsky.")
+		|| n.starts_with("com.atproto.")
 }
 
 /// The exact name of an `app.atpage.*` collection spelled in another case.
@@ -108,16 +114,22 @@ pub fn is_nsid(s: &str) -> bool {
 	s.len() <= 317
 		&& parts.len() >= 3
 		&& parts.iter().all(|p| {
-			!p.is_empty() && p.len() <= 63 && p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+			!p.is_empty()
+				&& p.len() <= 63
+				&& p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
 		}) && parts[0].as_bytes()[0].is_ascii_alphabetic()
-		&& parts.last().is_some_and(|n| n.as_bytes()[0].is_ascii_alphabetic() && n.bytes().all(|c| c.is_ascii_alphanumeric()))
+		&& parts.last().is_some_and(|n| {
+			n.as_bytes()[0].is_ascii_alphabetic() && n.bytes().all(|c| c.is_ascii_alphanumeric())
+		})
 }
 
 fn is_language(s: &str) -> bool {
 	let mut parts = s.split('-');
 	let first = parts.next().unwrap_or_default();
-	(matches!(first, "i" | "x") || (2..=3).contains(&first.len()) && first.bytes().all(|c| c.is_ascii_alphabetic()))
-		&& parts.all(|p| !p.is_empty() && p.len() <= 8 && p.bytes().all(|c| c.is_ascii_alphanumeric()))
+	(matches!(first, "i" | "x")
+		|| (2..=3).contains(&first.len()) && first.bytes().all(|c| c.is_ascii_alphabetic()))
+		&& parts
+			.all(|p| !p.is_empty() && p.len() <= 8 && p.bytes().all(|c| c.is_ascii_alphanumeric()))
 }
 
 fn is_uri(s: &str) -> bool {
@@ -139,7 +151,14 @@ impl Issues {
 	/// Lexicon string limits: UTF-8 bytes `min..=max`, and graphemes.
 	fn text(&mut self, path: &str, s: &str, min: usize, max: usize, max_graphemes: Option<usize>) {
 		if s.len() < min {
-			self.add(path, if min == 1 { "must not be empty".to_string() } else { format!("at least {min} bytes") });
+			self.add(
+				path,
+				if min == 1 {
+					"must not be empty".to_string()
+				} else {
+					format!("at least {min} bytes")
+				},
+			);
 		} else if s.len() > max {
 			self.add(path, format!("at most {max} bytes"));
 		} else if let Some(g) = max_graphemes
@@ -193,7 +212,10 @@ fn unknown_types(value: &Value, issues: &mut Issues) {
 			let ty = s.get("$type").and_then(Value::as_str);
 			if !ty.is_some_and(|ty| t::STEPS.contains(&ty)) {
 				let id = s.get("id").and_then(Value::as_str).unwrap_or("?");
-				issues.add(format!("$.steps({id})"), format!("unsupported step {}", ty.unwrap_or("(none)")));
+				issues.add(
+					format!("$.steps({id})"),
+					format!("unsupported step {}", ty.unwrap_or("(none)")),
+				);
 				continue;
 			}
 			for key in ["then", "else", "steps"] {
@@ -391,17 +413,27 @@ pub struct ValidateOptions {
 
 /// Validates a record: the automation, or every issue found. `rkey`, when
 /// known, must be a TID.
-pub fn validate_record(value: &Value, rkey: Option<&str>, opts: &ValidateOptions) -> Result<Automation, Vec<ValidationIssue>> {
+pub fn validate_record(
+	value: &Value,
+	rkey: Option<&str>,
+	opts: &ValidateOptions,
+) -> Result<Automation, Vec<ValidationIssue>> {
 	if let Some(k) = rkey
 		&& !crate::core::lexicon::is_tid(k)
 	{
-		return Err(vec![ValidationIssue { path: "$".into(), message: format!("record key {k} is not a TID") }]);
+		return Err(vec![ValidationIssue {
+			path: "$".into(),
+			message: format!("record key {k} is not a TID"),
+		}]);
 	}
 	validate_automation(value, opts)
 }
 
 /// Validates a record's value: the automation, or every issue found.
-pub fn validate_automation(value: &Value, opts: &ValidateOptions) -> Result<Automation, Vec<ValidationIssue>> {
+pub fn validate_automation(
+	value: &Value,
+	opts: &ValidateOptions,
+) -> Result<Automation, Vec<ValidationIssue>> {
 	let mut issues = Issues(Vec::new());
 	if !value.is_object() {
 		issues.add("$", "must be a JSON object");
@@ -448,7 +480,10 @@ fn engine(a: &Automation, opts: &ValidateOptions, i: &mut Issues) {
 				i.add("$.trigger.operations", "unknown operation");
 			}
 			if ops.iter().any(|o| o == "delete") && ops.len() > 1 {
-				i.add("$.trigger.operations", "'delete' cannot be combined with 'create' or 'update'");
+				i.add(
+					"$.trigger.operations",
+					"'delete' cannot be combined with 'create' or 'update'",
+				);
 			}
 			let actors = r.actors();
 			let enabled: &[&str] = if opts.all_actors { &ALL_ACTORS } else { &ENABLED_ACTORS };
@@ -460,7 +495,10 @@ fn engine(a: &Automation, opts: &ValidateOptions, i: &mut Issues) {
 			if actors == "dids" && r.dids.as_ref().is_none_or(Vec::is_empty) {
 				i.add("$.trigger.dids", "list at least one account");
 			}
-			if actors == "any" && HIGH_VOLUME_COLLECTIONS.contains(&r.collection.as_str()) && !has_leading_event_gate(&a.steps) {
+			if actors == "any"
+				&& HIGH_VOLUME_COLLECTIONS.contains(&r.collection.as_str())
+				&& !has_leading_event_gate(&a.steps)
+			{
 				i.add(
 					"$.steps[0]",
 					format!(
@@ -477,14 +515,22 @@ fn engine(a: &Automation, opts: &ValidateOptions, i: &mut Issues) {
 			}
 			for r in &n.reasons {
 				if !is_notification_reason(r) {
-					i.add("$.trigger.reasons", format!("'{r}' is not a notification reason (lowercase letters, digits and -)"));
+					i.add(
+						"$.trigger.reasons",
+						format!(
+							"'{r}' is not a notification reason (lowercase letters, digits and -)"
+						),
+					);
 				}
 			}
 		}
 		Trigger::Schedule(s) => {
 			if let Some(tod) = &s.time_of_day {
 				if parse_time_of_day(tod).is_none() {
-					i.add("$.trigger.timeOfDay", format!("'{tod}' is not a time of day (HH:MM, 24-hour)"));
+					i.add(
+						"$.trigger.timeOfDay",
+						format!("'{tod}' is not a time of day (HH:MM, 24-hour)"),
+					);
 				} else if s.every_minutes % 1440 != 0 {
 					i.add("$.trigger.timeOfDay", "a time of day needs a period of whole days");
 				}
@@ -492,7 +538,10 @@ fn engine(a: &Automation, opts: &ValidateOptions, i: &mut Issues) {
 			if let Some(z) = &s.time_zone
 				&& !is_valid_time_zone(z)
 			{
-				i.add("$.trigger.timeZone", format!("'{z}' is not a known time zone (e.g. Asia/Shanghai)"));
+				i.add(
+					"$.trigger.timeZone",
+					format!("'{z}' is not a known time zone (e.g. Asia/Shanghai)"),
+				);
 			}
 		}
 		Trigger::Manual(_) => {}
@@ -509,18 +558,28 @@ fn engine(a: &Automation, opts: &ValidateOptions, i: &mut Issues) {
 	let mut names = HashSet::new();
 	for (step, _) in &all {
 		if !ids.insert(step.id()) {
-			i.add(format!("$.steps({})", step.id()), format!("step id '{}' is used twice", step.id()));
+			i.add(
+				format!("$.steps({})", step.id()),
+				format!("step id '{}' is used twice", step.id()),
+			);
 		}
 		if let Some(n) = step.output_name() {
 			if !is_ident(n) {
-				i.add(format!("$.steps({}).name", step.id()), format!("'{n}' is not a valid name (letters, digits, _)"));
+				i.add(
+					format!("$.steps({}).name", step.id()),
+					format!("'{n}' is not a valid name (letters, digits, _)"),
+				);
 			}
 			if !names.insert(n) {
-				i.add(format!("$.steps({}).name", step.id()), format!("output name '{n}' is used twice"));
+				i.add(
+					format!("$.steps({}).name", step.id()),
+					format!("output name '{n}' is used twice"),
+				);
 			}
 		}
 	}
-	let mut scope = Scope { outputs: HashSet::new(), vars: HashSet::new(), locals: HashSet::new(), has_event };
+	let mut scope =
+		Scope { outputs: HashSet::new(), vars: HashSet::new(), locals: HashSet::new(), has_event };
 	check_steps(&a.steps, "$.steps", &mut scope, i);
 }
 
@@ -617,7 +676,10 @@ fn check_ref(r: &str, path: &str, scope: &Scope, i: &mut Issues, secrets: bool) 
 	if r.starts_with("secret:") {
 		match secret_name(r) {
 			None => i.add(path, format!("bad secret placeholder {{{{{r}}}}}")),
-			Some(n) if !secrets => i.add(path, format!("{{{{secret:{n}}}}} is only allowed in request URLs and headers")),
+			Some(n) if !secrets => i.add(
+				path,
+				format!("{{{{secret:{n}}}}} is only allowed in request URLs and headers"),
+			),
 			_ => {}
 		}
 		return;
@@ -693,7 +755,10 @@ fn check_steps(steps: &[Step], base: &str, scope: &mut Scope, i: &mut Issues) {
 			}
 			Step::SetVariable(v) => {
 				if !is_ident(&v.name) {
-					i.add(format!("{path}.name"), format!("'{}' is not a valid name (letters, digits, _)", v.name));
+					i.add(
+						format!("{path}.name"),
+						format!("'{}' is not a valid name (letters, digits, _)", v.name),
+					);
 				}
 				scope.vars.insert(v.name.clone());
 			}
@@ -715,11 +780,17 @@ fn check_url_step(path: &str, url: &str, headers: Option<&Vec<Header>>, i: &mut 
 		&& trimmed.ends_with("}}")
 		&& !trimmed[2..trimmed.len() - 2].contains(['{', '}']);
 	if !single && literal_origin(url).is_none() {
-		i.add(format!("{path}.url"), "must start with a literal https://host/ (or be a single placeholder)");
+		i.add(
+			format!("{path}.url"),
+			"must start with a literal https://host/ (or be a single placeholder)",
+		);
 	}
 	let in_headers = headers.into_iter().flatten().any(|h| uses_secret(&h.value));
 	if (uses_secret(url) || in_headers) && literal_origin(url).is_none() {
-		i.add(format!("{path}.url"), "a request carrying secrets needs a literal https://host/ in its URL");
+		i.add(
+			format!("{path}.url"),
+			"a request carrying secrets needs a literal https://host/ in its URL",
+		);
 	}
 }
 
@@ -746,7 +817,10 @@ fn check_step(step: &Step, path: &str, i: &mut Issues) {
 			&& let Some(v) = &x.value
 		{
 			if v.contains("{{") {
-				i.add(format!("{path}.{key}[{k}].value"), "a regular expression cannot contain placeholders");
+				i.add(
+					format!("{path}.{key}[{k}].value"),
+					"a regular expression cannot contain placeholders",
+				);
 			} else if compile_linear_regex(v, true).is_none() {
 				i.add(
 					format!("{path}.{key}[{k}].value"),
@@ -756,21 +830,34 @@ fn check_step(step: &Step, path: &str, i: &mut Issues) {
 		}
 	}
 	match step {
-		Step::Condition(c) => i.known(&format!("{path}.match"), c.match_.as_deref(), &["all", "any"]),
+		Step::Condition(c) => {
+			i.known(&format!("{path}.match"), c.match_.as_deref(), &["all", "any"])
+		}
 		Step::SearchRecords(s) => {
 			let limit = s.limit.unwrap_or(10);
 			match s.source.as_str() {
-				"repo" if s.repo.as_deref().is_none_or(str::is_empty) || s.collection.as_deref().is_none_or(str::is_empty) => {
+				"repo"
+					if s.repo.as_deref().is_none_or(str::is_empty)
+						|| s.collection.as_deref().is_none_or(str::is_empty) =>
+				{
 					i.add(path, "'repo' search needs repo and collection")
 				}
-				"backlinks" if s.subject.as_deref().is_none_or(str::is_empty) || s.backlink_source.as_deref().is_none_or(str::is_empty) => {
+				"backlinks"
+					if s.subject.as_deref().is_none_or(str::is_empty)
+						|| s.backlink_source.as_deref().is_none_or(str::is_empty) =>
+				{
 					i.add(path, "'backlinks' search needs subject and backlinkSource")
 				}
 				"backlinks" if limit >= READS_PER_RUN as i64 => i.add(
 					format!("{path}.limit"),
-					format!("'backlinks' search limit must be at most {} (each found record counts as a read)", READS_PER_RUN - 1),
+					format!(
+						"'backlinks' search limit must be at most {} (each found record counts as a read)",
+						READS_PER_RUN - 1
+					),
 				),
-				"posts" if s.query.as_deref().is_none_or(str::is_empty) => i.add(path, "'posts' search needs a query"),
+				"posts" if s.query.as_deref().is_none_or(str::is_empty) => {
+					i.add(path, "'posts' search needs a query")
+				}
 				"repo" | "backlinks" | "posts" => {}
 				other => i.add(path, format!("unknown search source '{other}'")),
 			}
@@ -778,7 +865,11 @@ fn check_step(step: &Step, path: &str, i: &mut Issues) {
 		Step::FetchUrl(s) => {
 			check_url_step(path, &s.url, s.headers.as_ref(), i);
 			i.known(&format!("{path}.method"), s.method.as_deref(), &["GET", "POST"]);
-			i.known(&format!("{path}.responseFormat"), s.response_format.as_deref(), &["json", "text", "linkMeta"]);
+			i.known(
+				&format!("{path}.responseFormat"),
+				s.response_format.as_deref(),
+				&["json", "text", "linkMeta"],
+			);
 		}
 		Step::Webhook(s) => {
 			check_url_step(path, &s.url, s.headers.as_ref(), i);
@@ -806,7 +897,10 @@ fn check_step(step: &Step, path: &str, i: &mut Issues) {
 		}
 		Step::Hook(s) => {
 			if s.endpoint.as_deref().is_some_and(|e| !is_https_origin(e)) {
-				i.add(format!("{path}.endpoint"), "must be an https origin (https://host, no path or query)");
+				i.add(
+					format!("{path}.endpoint"),
+					"must be an https origin (https://host, no path or query)",
+				);
 			}
 			// This app has no hook client.
 			i.add(path, "hook steps are not supported in this app");

@@ -42,10 +42,14 @@ pub fn candidates(me: &str, follows: &[String], network: Option<&[String]>) -> V
 		Some(network) => {
 			let listed: BTreeSet<&String> = network.iter().collect();
 			let me = me.to_string();
-			let near: Vec<String> =
-				std::iter::once(&me).chain(follows.iter()).filter(|d| listed.contains(d)).cloned().collect();
+			let near: Vec<String> = std::iter::once(&me)
+				.chain(follows.iter())
+				.filter(|d| listed.contains(d))
+				.cloned()
+				.collect();
 			let near_set: BTreeSet<&String> = near.iter().collect();
-			let rest: Vec<String> = network.iter().filter(|d| **d != me && !near_set.contains(d)).cloned().collect();
+			let rest: Vec<String> =
+				network.iter().filter(|d| **d != me && !near_set.contains(d)).cloned().collect();
 			for d in near.iter().take(SAMPLE_REPOS.div_ceil(2)) {
 				push(d, &mut out);
 			}
@@ -71,7 +75,11 @@ async fn list(did: &str, nsid: &str, limit: u32) -> Result<Vec<SampleRecord>, Xr
 }
 
 /// Samples `nsid`: from `account` when given, else from the network.
-pub async fn sample_collection(nsid: &str, me: &str, account: Option<&str>) -> Result<Sample, XrpcError> {
+pub async fn sample_collection(
+	nsid: &str,
+	me: &str,
+	account: Option<&str>,
+) -> Result<Sample, XrpcError> {
 	if let Some(account) = account {
 		let did = identity::resolve_actor(account).await?;
 		let records = list(&did, nsid, SAMPLE_RECORDS * 2).await?;
@@ -83,7 +91,9 @@ pub async fn sample_collection(nsid: &str, me: &str, account: Option<&str>) -> R
 	let network = network.ok();
 	let follows = follows.unwrap_or_default();
 	let picked = candidates(me, &follows, network.as_deref());
-	let pages = pool(picked.clone(), SAMPLE_REPOS, |d| async move { list(&d, nsid, SAMPLE_RECORDS).await }).await;
+	let pages =
+		pool(picked.clone(), SAMPLE_REPOS, |d| async move { list(&d, nsid, SAMPLE_RECORDS).await })
+			.await;
 	let mut sample = Sample { network_repos: network.map(|n| n.len()), ..Default::default() };
 	for (did, page) in picked.into_iter().zip(pages) {
 		if let Ok(recs) = page

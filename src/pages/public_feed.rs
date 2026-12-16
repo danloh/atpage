@@ -21,7 +21,8 @@ use crate::resources::auth::{AuthData, ProfileRes, session};
 async fn directory_of(did: &str) -> (Directory, Vec<String>) {
 	let mut dir = Directory::new(bundled_catalog());
 	if let Ok((entries, complete)) = custom::list_custom_apps(did).await {
-		let apps: Vec<_> = entries.iter().filter_map(|e| e.app.clone().ok()).take(MAX_CUSTOM_APPS).collect();
+		let apps: Vec<_> =
+			entries.iter().filter_map(|e| e.app.clone().ok()).take(MAX_CUSTOM_APPS).collect();
 		let existing = entries.iter().map(|e| custom::custom_app_id(&e.rkey)).collect();
 		dir.set_custom_apps(complete.then(|| did.to_string()), apps, existing);
 	}
@@ -46,7 +47,9 @@ pub fn PublicFeed(
 	let hidden = move || account_hidden && signed_out();
 	let dir = RwSignal::new(None::<Directory>);
 	let enabled = RwSignal::new(Vec::<String>::new());
-	let filter = RwSignal::new(only.into_iter().filter(|f| !f.trim().is_empty()).collect::<BTreeSet<String>>());
+	let filter = RwSignal::new(
+		only.into_iter().filter(|f| !f.trim().is_empty()).collect::<BTreeSet<String>>(),
+	);
 	let cards = RwSignal::new(Vec::<CardView>::new());
 	let cursor = RwSignal::new(None::<String>);
 	let done = RwSignal::new(false);
@@ -133,7 +136,9 @@ pub fn PublicFeed(
 		if list.len() < 2 {
 			return Vec::new();
 		}
-		list.into_iter().filter_map(|id| d.get_app(&id).map(|a| (id.clone(), a.name.clone()))).collect()
+		list.into_iter()
+			.filter_map(|id| d.get_app(&id).map(|a| (id.clone(), a.name.clone())))
+			.collect()
 	});
 
 	let visible = move || {

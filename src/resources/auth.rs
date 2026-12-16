@@ -12,7 +12,7 @@ use leptos_use_storage::use_local_storage;
 use serde::{Deserialize, Serialize};
 
 use super::oauth::OAuthSession;
-use crate::xrpc::{self, identity, XrpcError, APPVIEW};
+use crate::xrpc::{self, APPVIEW, XrpcError, identity};
 
 #[derive(Deserialize)]
 #[allow(non_snake_case)]
@@ -242,9 +242,7 @@ async fn do_refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
 	}
 	let url = format!("https://{}/xrpc/com.atproto.server.refreshSession", stale.host);
 	let text = xrpc::send_text(xrpc::client().post(url).bearer_auth(&stale.refresh)).await?;
-	let fresh = AuthData::new(&stale.host, &text)
-		.await
-		.map_err(XrpcError::decode)?;
+	let fresh = AuthData::new(&stale.host, &text).await.map_err(XrpcError::decode)?;
 	set_session(fresh.clone());
 	Ok(fresh)
 }

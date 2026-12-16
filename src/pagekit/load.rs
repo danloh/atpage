@@ -29,7 +29,13 @@ pub enum SubjectView {
 	Post(Value),
 	/// A record of another app, as a Feed card.
 	Record(CardView),
-	Link { uri: String, title: Option<String>, description: Option<String>, site_name: Option<String>, thumb: Option<String> },
+	Link {
+		uri: String,
+		title: Option<String>,
+		description: Option<String>,
+		site_name: Option<String>,
+		thumb: Option<String>,
+	},
 }
 
 /// An entry hidden by a review, shown to the owner and editors so they can restore it.
@@ -67,7 +73,8 @@ impl LoadedPage {
 
 	/// The owner or a current editor.
 	pub fn is_curator(&self, did: &str) -> bool {
-		!did.is_empty() && (did == self.assembly.owner || self.assembly.editors.iter().any(|e| e == did))
+		!did.is_empty()
+			&& (did == self.assembly.owner || self.assembly.editors.iter().any(|e| e == did))
 	}
 
 	pub fn rkey(&self) -> &str {
@@ -127,7 +134,9 @@ async fn record_card(uri: &str, cid: &str, value: Value) -> Option<CardView> {
 }
 
 fn link_view(subject: &Value, collector: &str) -> SubjectView {
-	let s = |k: &str| subject.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string);
+	let s = |k: &str| {
+		subject.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string)
+	};
 	SubjectView::Link {
 		uri: s("uri").unwrap_or_default(),
 		title: s("title"),
@@ -157,8 +166,10 @@ pub async fn load_page(
 	let signed_out = viewer.is_none();
 
 	let assemble = |hidden: &BTreeSet<String>, times: &HashMap<String, String>| {
-		let mut subject_times: Vec<SubjectTime> =
-			times.iter().map(|(s, t)| SubjectTime { subject: s.clone(), time: t.clone() }).collect();
+		let mut subject_times: Vec<SubjectTime> = times
+			.iter()
+			.map(|(s, t)| SubjectTime { subject: s.clone(), time: t.clone() })
+			.collect();
 		subject_times.sort_by(|a, b| a.subject.cmp(&b.subject));
 		page_assemble(&PageAssembleRequest {
 			page: gathered.page.clone(),
@@ -174,12 +185,16 @@ pub async fn load_page(
 
 	let mut assembly = assemble(&hidden, &times)?;
 	// Owner, editors, and (signed out) everyone whose visibility matters.
-	let mut people: Vec<String> = std::iter::once(assembly.owner.clone()).chain(assembly.editors.iter().cloned()).collect();
-	people.extend(gathered.items.iter().filter_map(|i| split_at_uri(&i.uri).map(|(d, _, _)| d.to_string())));
+	let mut people: Vec<String> =
+		std::iter::once(assembly.owner.clone()).chain(assembly.editors.iter().cloned()).collect();
+	people.extend(
+		gathered.items.iter().filter_map(|i| split_at_uri(&i.uri).map(|(d, _, _)| d.to_string())),
+	);
 	people.sort();
 	people.dedup();
 	profiles.extend(graph::profiles(&people).await);
-	let owner_hidden = signed_out && profiles.get(&assembly.owner).is_some_and(ProfileRes::no_unauthenticated);
+	let owner_hidden =
+		signed_out && profiles.get(&assembly.owner).is_some_and(ProfileRes::no_unauthenticated);
 	if signed_out {
 		for i in &gathered.items {
 			if let Some((d, _, _)) = split_at_uri(&i.uri)
@@ -203,7 +218,8 @@ pub async fn load_page(
 			}
 			None => assembly.entries.clone(),
 		};
-		let todo: Vec<&PageEntry> = shown.iter().filter(|e| !checked.contains(&e.subject_key)).collect();
+		let todo: Vec<&PageEntry> =
+			shown.iter().filter(|e| !checked.contains(&e.subject_key)).collect();
 		if todo.is_empty() {
 			break;
 		}
@@ -217,7 +233,9 @@ pub async fn load_page(
 					subjects.insert(e.subject_key.clone(), link_view(&e.subject, &e.collector));
 				}
 				_ => match subject_record_uri(&e.subject) {
-					Some(u) if split_at_uri(&u).is_some_and(|(_, c, _)| c == POST) => post_uris.push(u),
+					Some(u) if split_at_uri(&u).is_some_and(|(_, c, _)| c == POST) => {
+						post_uris.push(u)
+					}
 					Some(u) => record_uris.push(u),
 					None => {
 						hidden.insert(e.subject_key.clone());
@@ -308,9 +326,11 @@ pub async fn load_page(
 		profiles.extend(graph::profiles(&more).await);
 	}
 
-	let curator = viewer.is_some_and(|v| v == assembly.owner || assembly.editors.iter().any(|e| e == v));
+	let curator =
+		viewer.is_some_and(|v| v == assembly.owner || assembly.editors.iter().any(|e| e == v));
 	let hidden_entries = if curator && latest.is_none() {
-		let by_uri: HashMap<&str, &RawRecord> = gathered.items.iter().map(|i| (i.uri.as_str(), i)).collect();
+		let by_uri: HashMap<&str, &RawRecord> =
+			gathered.items.iter().map(|i| (i.uri.as_str(), i)).collect();
 		assembly
 			.rejected
 			.iter()
@@ -326,8 +346,12 @@ pub async fn load_page(
 	};
 
 	let latest_entries = latest.map(|n| {
-		let mut e: Vec<PageEntry> =
-			assembly.entries.iter().filter(|e| subjects.contains_key(&e.subject_key)).cloned().collect();
+		let mut e: Vec<PageEntry> = assembly
+			.entries
+			.iter()
+			.filter(|e| subjects.contains_key(&e.subject_key))
+			.cloned()
+			.collect();
 		e.sort_by(|a, b| b.collected_at.cmp(&a.collected_at).then(b.uri.cmp(&a.uri)));
 		e.truncate(n);
 		e

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
-use super::{client, now_ms, query, send, XrpcError, APPVIEW, PLC};
+use super::{APPVIEW, PLC, XrpcError, client, now_ms, query, send};
 use crate::core::lexicon::is_did;
 
 const TTL_MS: i64 = 24 * 60 * 60 * 1000;
@@ -81,8 +81,8 @@ async fn resolve(did: &str) -> Result<Cached, XrpcError> {
 	let url = did_doc_url(did)
 		.ok_or_else(|| XrpcError::local("UnsupportedDid", format!("cannot resolve {did}")))?;
 	let doc: DidDoc = send(client().get(url)).await?;
-	let pds = pds_of(&doc)
-		.ok_or_else(|| XrpcError::local("NoPds", format!("{did} names no PDS")))?;
+	let pds =
+		pds_of(&doc).ok_or_else(|| XrpcError::local("NoPds", format!("{did} names no PDS")))?;
 	Ok(Cached { pds, handle: handle_of(&doc), at_ms: now_ms() })
 }
 
@@ -107,7 +107,11 @@ fn save_soon() {
 		SAVING.with(|s| *s.borrow_mut() = None);
 		let now = now_ms();
 		let mut list: Vec<(String, Cached)> = DIDS.with(|m| {
-			m.borrow().iter().filter(|(_, c)| now - c.at_ms < TTL_MS).map(|(k, v)| (k.clone(), v.clone())).collect()
+			m.borrow()
+				.iter()
+				.filter(|(_, c)| now - c.at_ms < TTL_MS)
+				.map(|(k, v)| (k.clone(), v.clone()))
+				.collect()
 		});
 		list.sort_by_key(|(_, c)| std::cmp::Reverse(c.at_ms));
 		list.truncate(STORE_MAX);
@@ -161,7 +165,8 @@ pub async fn resolve_handle(handle: &str) -> Result<String, XrpcError> {
 		return Ok(did);
 	}
 	let res: HandleRes =
-		query(APPVIEW, "com.atproto.identity.resolveHandle", &[("handle", handle.as_str())]).await?;
+		query(APPVIEW, "com.atproto.identity.resolveHandle", &[("handle", handle.as_str())])
+			.await?;
 	if !is_did(&res.did) {
 		return Err(XrpcError::decode(format!("not a DID: {}", res.did)));
 	}

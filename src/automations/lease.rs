@@ -91,15 +91,24 @@ pub fn parse_lease(value: &Value) -> Option<Lease> {
 pub enum Claim {
 	Held,
 	/// Another device holds it until then.
-	NotHeld { until_ms: i64 },
+	NotHeld {
+		until_ms: i64,
+	},
 }
 
 /// Claims or renews the lease (`force`: even another device's live one).
-pub async fn claim(io: &impl LeaseIo, device: &str, now: i64, force: bool) -> Result<Claim, String> {
+pub async fn claim(
+	io: &impl LeaseIo,
+	device: &str,
+	now: i64,
+	force: bool,
+) -> Result<Claim, String> {
 	let read = io.read().await?;
 	let h = holder(&read, device, now);
 	if h == Holder::Other && !force {
-		return Ok(Claim::NotHeld { until_ms: read.lease.map(|l| l.until_ms).unwrap_or(now + RETRY_MS) });
+		return Ok(Claim::NotHeld {
+			until_ms: read.lease.map(|l| l.until_ms).unwrap_or(now + RETRY_MS),
+		});
 	}
 	let record = lease_record(device, now, now + LEASE_MS);
 	if io.write(&record, read.cid.as_deref()).await? {
@@ -160,7 +169,10 @@ impl LeaseIo for PdsLease {
 	async fn read(&self) -> Result<LeaseRead, String> {
 		let pds = crate::xrpc::identity::pds_for(&self.did).await.map_err(|e| e.to_string())?;
 		match crate::xrpc::repo::get_record(&pds, &self.did, RUNNER, "self").await {
-			Ok(r) => Ok(LeaseRead { lease: parse_lease(&r.value), cid: Some(r.cid).filter(|c| !c.is_empty()) }),
+			Ok(r) => Ok(LeaseRead {
+				lease: parse_lease(&r.value),
+				cid: Some(r.cid).filter(|c| !c.is_empty()),
+			}),
 			Err(e) if e.is_not_found() => Ok(LeaseRead::default()),
 			Err(e) => Err(e.to_string()),
 		}
@@ -172,8 +184,12 @@ impl LeaseIo for PdsLease {
 			return Err("signed out".into());
 		}
 		let out = match cid {
-			None => crate::xrpc::repo::create_record(&auth, RUNNER, Some("self"), record).await.map(|_| ()),
-			Some(c) => crate::xrpc::repo::put_record(&auth, RUNNER, "self", record, Some(c)).await.map(|_| ()),
+			None => crate::xrpc::repo::create_record(&auth, RUNNER, Some("self"), record)
+				.await
+				.map(|_| ()),
+			Some(c) => crate::xrpc::repo::put_record(&auth, RUNNER, "self", record, Some(c))
+				.await
+				.map(|_| ()),
 		};
 		match out {
 			Ok(()) => Ok(true),
@@ -249,9 +265,15 @@ mod tests {
 	fn respects_a_live_lease_unless_forced() {
 		let io = Mock::default();
 		io.put(lease_record("deviceBBB", NOW, NOW + LEASE_MS));
-		assert_eq!(block_on(claim(&io, "deviceAAA", NOW, false)), Ok(Claim::NotHeld { until_ms: NOW + LEASE_MS }));
+		assert_eq!(
+			block_on(claim(&io, "deviceAAA", NOW, false)),
+			Ok(Claim::NotHeld { until_ms: NOW + LEASE_MS })
+		);
 		assert_eq!(block_on(claim(&io, "deviceAAA", NOW, true)), Ok(Claim::Held));
-		assert_eq!(block_on(claim(&io, "deviceBBB", NOW + 1, false)), Ok(Claim::NotHeld { until_ms: NOW + LEASE_MS }));
+		assert_eq!(
+			block_on(claim(&io, "deviceBBB", NOW + 1, false)),
+			Ok(Claim::NotHeld { until_ms: NOW + LEASE_MS })
+		);
 	}
 
 	#[test]
@@ -265,7 +287,10 @@ mod tests {
 	fn loses_a_race_to_another_device() {
 		let io = Mock::default();
 		*io.race.borrow_mut() = Some(lease_record("deviceBBB", NOW, NOW + LEASE_MS));
-		assert_eq!(block_on(claim(&io, "deviceAAA", NOW, false)), Ok(Claim::NotHeld { until_ms: NOW + LEASE_MS }));
+		assert_eq!(
+			block_on(claim(&io, "deviceAAA", NOW, false)),
+			Ok(Claim::NotHeld { until_ms: NOW + LEASE_MS })
+		);
 	}
 
 	#[test]

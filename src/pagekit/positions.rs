@@ -105,7 +105,11 @@ pub fn key_between(a: Option<&str>, b: Option<&str>) -> Result<String, String> {
 }
 
 /// `count` ascending keys between `lo` and `hi`, by balanced subdivision.
-pub fn keys_between(lo: Option<&str>, hi: Option<&str>, count: usize) -> Result<Vec<String>, String> {
+pub fn keys_between(
+	lo: Option<&str>,
+	hi: Option<&str>,
+	count: usize,
+) -> Result<Vec<String>, String> {
 	if count == 0 {
 		return Ok(Vec::new());
 	}
@@ -141,7 +145,11 @@ fn usable(p: &Option<String>) -> Option<&str> {
 /// Moves `order[from]` to index `to` and returns the position writes that make
 /// it so: the moved entry, plus entries before it with no position yet or out
 /// of order (core shows positioned entries first, then the others).
-pub fn plan_move(order: &[Positioned], from: usize, to: usize) -> Result<Vec<PositionWrite>, String> {
+pub fn plan_move(
+	order: &[Positioned],
+	from: usize,
+	to: usize,
+) -> Result<Vec<PositionWrite>, String> {
 	if from == to || from >= order.len() || to >= order.len() {
 		return Ok(Vec::new());
 	}
@@ -154,8 +162,8 @@ pub fn plan_move(order: &[Positioned], from: usize, to: usize) -> Result<Vec<Pos
 	while i < list.len() {
 		let e = list[i];
 		let is_moved = i == to;
-		let in_order = !is_moved
-			&& usable(&e.position).is_some_and(|p| prev.as_deref().is_none_or(|q| p > q));
+		let in_order =
+			!is_moved && usable(&e.position).is_some_and(|p| prev.as_deref().is_none_or(|q| p > q));
 		if i > to && (in_order || usable(&e.position).is_none()) {
 			break;
 		}
@@ -189,7 +197,11 @@ pub fn plan_move(order: &[Positioned], from: usize, to: usize) -> Result<Vec<Pos
 		};
 		for (k, key) in keys.iter().enumerate() {
 			let item = list[i + k];
-			writes.push(PositionWrite { uri: item.uri.clone(), cid: item.cid.clone(), position: key.clone() });
+			writes.push(PositionWrite {
+				uri: item.uri.clone(),
+				cid: item.cid.clone(),
+				position: key.clone(),
+			});
 		}
 		prev = keys.last().cloned();
 		i = end;
@@ -214,7 +226,8 @@ pub fn plan_move_within(
 	let Some(full_from) = full.iter().position(|e| e.uri == moved.uri) else {
 		return plan_move(within, from, to);
 	};
-	let rest: Vec<&Positioned> = full.iter().enumerate().filter(|(i, _)| *i != full_from).map(|(_, e)| e).collect();
+	let rest: Vec<&Positioned> =
+		full.iter().enumerate().filter(|(i, _)| *i != full_from).map(|(_, e)| e).collect();
 	let Some(at) = rest.iter().position(|e| e.uri == target.uri) else {
 		return plan_move(within, from, to);
 	};
@@ -235,7 +248,10 @@ mod tests {
 			.iter()
 			.map(|e| {
 				let w = writes.iter().find(|w| w.uri == e.uri);
-				Positioned { position: w.map(|w| w.position.clone()).or(e.position.clone()), ..e.clone() }
+				Positioned {
+					position: w.map(|w| w.position.clone()).or(e.position.clone()),
+					..e.clone()
+				}
 			})
 			.collect();
 		v.sort_by(|a, b| match (&a.position, &b.position) {

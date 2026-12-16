@@ -39,7 +39,9 @@ impl RateWindow {
 	/// The window `(ms, max)` one more write at `now` would exceed.
 	pub fn would_exceed(&mut self, now: i64) -> Option<(i64, usize)> {
 		self.prune(now);
-		RATE_WINDOWS.into_iter().find(|(ms, max)| self.times.iter().filter(|t| **t > now - ms).count() + 1 > *max)
+		RATE_WINDOWS
+			.into_iter()
+			.find(|(ms, max)| self.times.iter().filter(|t| **t > now - ms).count() + 1 > *max)
 	}
 
 	pub fn snapshot(&self) -> Vec<i64> {
@@ -88,7 +90,10 @@ pub struct UsageWindow {
 
 impl UsageWindow {
 	pub fn new(snapshot: &BTreeMap<String, usize>) -> Self {
-		Self { recent: Vec::new(), hours: snapshot.iter().filter_map(|(h, n)| Some((h.parse().ok()?, *n))).collect() }
+		Self {
+			recent: Vec::new(),
+			hours: snapshot.iter().filter_map(|(h, n)| Some((h.parse().ok()?, *n))).collect(),
+		}
 	}
 
 	pub fn would_exceed(&mut self, kind: UsageKind, now: i64) -> Option<String> {
