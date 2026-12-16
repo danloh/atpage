@@ -13,6 +13,26 @@
     scrollbar-width: none;  /* Firefox */
   }
 
+  /* Thin scrollbar that only shows on hover (space kept, so no layout shift) */
+  .hover-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .hover-scrollbar:hover,
+  .hover-scrollbar:focus-within {
+    scrollbar-color: color-mix(in oklab, currentColor 35%, transparent) transparent;
+  }
+
+  /* Setup: softer, lighter placeholders */
+  .setup-form ::placeholder {
+    opacity: 0.45;
+    font-style: italic;
+    font-weight: 300;
+  }
+  .setup-form :focus::placeholder {
+    opacity: 0.3;
+  }
+
   .anchor {
     text-decoration: none;
   }

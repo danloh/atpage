@@ -63,7 +63,7 @@ pub fn Home() -> impl IntoView {
 					<a href=crate::helper::base::href("/apps") class="link" style="color: #d2e823;">"Apps"</a>
 				</div>
 				<div class="flex items-center justify-center gap-4 mt-8 absolute bottom-8">
-					<a href="https://bsky.app/profile/atpage.app" target="_blank" title="Bluesky">
+					<a href="https://atpage.app/profile/atpage.app" target="_blank">
 						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/bluesky.svg") loading="lazy" />
 					</a>
 					<a href=crate::helper::base::href("/atpage.app") title="ATPage">
@@ -107,7 +107,7 @@ pub fn SetupPage() -> impl IntoView {
 													loading="lazy"
 												/>
 												<a
-													href={format!("https://bsky.app/profile/{}", profile.handle.clone())}
+													href={format!("https://atpage.app/profile/{}", profile.handle.clone())}
 													target="_blank"
 													class="link link-hover"
 												>
@@ -164,8 +164,8 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 
 	let links: RwSignal<Vec<LinkEntry>> = RwSignal::new(sorted_links(val.links));
 	let disable_btn = RwSignal::new(false);
-	let show_add = RwSignal::new(false);
-	let link_form: RwSignal<LinkEntry> = RwSignal::new(LinkEntry::default());
+	// the link form: None = closed, Some("") = adding, Some(url) = editing that link
+	let editing: RwSignal<Option<String>> = RwSignal::new(None);
 
 	let UseTextareaAutosizeReturn { content: _, set_content: set_desc, trigger_resize: _ } =
 		use_textarea_autosize(desc_ref);
@@ -177,7 +177,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 		use_textarea_autosize(script_ref);
 
 	view! {
-		<div class="flex flex-col gap-2 w-full h-full mb-4">
+		<div class="setup-form flex flex-col gap-2 w-full h-full mb-4">
 		  <b class="text-start hidden">"Title"</b>
 			<textarea
 				node_ref=title_ref
@@ -208,17 +208,14 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 			  <b class="text-start">"Links on my atpage"</b>
 				<button
 					class="btn btn-xs btn-ghost rounded-sm p-1 m-1 text-success"
-					title="Add Link"
-					on:click=move |_| {
-						show_add.set(!show_add.get());
-						link_form.set(Default::default());
-					}
+					title="Add a link"
+					on:click=move |_| editing.update(|e| *e = if e.as_deref() == Some("") { None } else { Some(String::new()) })
 				>
-					{move || if show_add.get() {"Cancel"} else {"Add Link"}}
+					{move || if editing.with(|e| e.as_deref() == Some("")) { "Cancel" } else { "+ Add Link" }}
 				</button>
 			</div>
-			<Show when=move || { show_add.get() }>
-				<LinkForm links link=link_form.get() show=show_add />
+			<Show when=move || editing.with(|e| e.as_deref() == Some(""))>
+				<LinkForm links link=LinkEntry::default() editing />
 			</Show>
 			<div class="flex flex-col items-center justify-center gap-2 w-full">
 				{move || {
@@ -228,10 +225,13 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 						.into_iter()
 						.enumerate()
 						.map(|(i, link)| {
-							view! { <LinkBox links link idx=i count=n link_form show_add /> }
+							view! { <LinkBox links link idx=i count=n editing /> }
 						})
 						.collect_view()
 				}}
+				<Show when=move || links.with(|l| l.is_empty()) && editing.with(|e| e.is_none())>
+					<p class="text-xs opacity-60">"No links yet."</p>
+				</Show>
 			</div>
 			<div class="flex flex-wrap items-center justify-between gap-2">
 			  <b class="text-start">"Customize styles of my atpage(Optional)"</b>
@@ -322,11 +322,12 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 	}
 }
 
+/// The form that adds a link, or edits `link` (a link with a url) in place.
 #[component]
 pub fn LinkForm(
 	links: RwSignal<Vec<LinkEntry>>,
 	link: LinkEntry,
-	show: RwSignal<bool>,
+	editing: RwSignal<Option<String>>,
 ) -> impl IntoView {
 	let name_ref = NodeRef::<Input>::new();
 	let url_ref = NodeRef::<Input>::new();
@@ -335,57 +336,106 @@ pub fn LinkForm(
 	let icon_ref = NodeRef::<Input>::new();
 	let style_ref = NodeRef::<Textarea>::new();
 
-	let disable_btn = RwSignal::new(false);
-	let more_option = RwSignal::new(false);
-	// set when editing an existing link: its url (which may change) and createdAt
-	let orig_url = link.url.clone();
-	let orig_created = link.createdAt;
+	let is_edit = !link.url.is_empty();
+	// open the extra options when the link already uses them
+	let more_option = RwSignal::new(
+		link.style.as_deref().is_some_and(|s| !s.is_empty()) || link.category.as_deref().is_some_and(|s| !s.is_empty()),
+	);
+	let error = RwSignal::new(None::<&'static str>);
+	let orig = link.clone();
+
+	// focus the first field when the form opens
+	Effect::new(move || {
+		if let Some(el) = name_ref.get() {
+			let _ = el.focus();
+		}
+	});
+
+	let close = move || editing.set(None);
+	let save = move || {
+		let name = name_ref.get_untracked().map(|e| e.value().trim().to_string()).unwrap_or_default();
+		let url = url_ref.get_untracked().map(|e| e.value().trim().to_string()).unwrap_or_default();
+		if name.is_empty() || url.is_empty() {
+			error.set(Some("Name and link address are required."));
+			return;
+		}
+		// hidden fields (options folded) keep their old values
+		let new_link = LinkEntry {
+			url: url.clone(),
+			name,
+			description: desc_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.description.clone()),
+			category: category_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.category.clone()),
+			style: style_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.style.clone()),
+			icon: icon_ref.get_untracked().map(|e| e.value().trim().to_string()).or(orig.icon.clone()),
+			createdAt: if orig.createdAt > 0 { orig.createdAt } else { (js_sys::Date::now() / 1000.0) as i64 },
+			..Default::default()
+		};
+		links.update(|lnks| {
+			// an edited link keeps its place, a new one goes last;
+			// any other link with the same url is dropped
+			let key = if orig.url.is_empty() { url.clone() } else { orig.url.clone() };
+			match lnks.iter().position(|l| l.url == key) {
+				Some(i) => {
+					lnks[i] = new_link;
+					let mut k = 0;
+					lnks.retain(|l| {
+						let keep = k == i || l.url != url;
+						k += 1;
+						keep
+					});
+				}
+				None => {
+					lnks.retain(|l| l.url != url);
+					lnks.push(new_link);
+				}
+			}
+		});
+		close();
+	};
+	let save2 = save.clone();
+	let field = "flex flex-col gap-1 w-full";
+	let label = "text-xs font-semibold opacity-70";
+	let input = "input input-sm w-full";
 
 	view! {
-		<div class="card w-full h-full mb-4">
-			<input
-				node_ref=name_ref
-				type="text"
-				name="name"
-				id="name"
-				title="Name"
-				class="input w-full"
-				value={link.name}
-				placeholder="Name"
-				required
-			/>
-			<input
-				node_ref=url_ref
-				name="url"
-				id="url"
-				title="Link Address"
-				class="input w-full"
-				placeholder="Link Address"
-				prop:value={link.url}
-				required
-			/>
-			<input
-				node_ref=icon_ref
-				name="icon"
-				id="icon"
-				title="icon link"
-				class="input w-full"
-				placeholder="icon link for the link(Optional)"
-				prop:value={link.icon.clone().unwrap_or_default()}
-			/>
-			<input
-				node_ref=desc_ref
-				name="description"
-				id="description"
-				title="description"
-				class="input w-full"
-				placeholder="description(Optional)"
-				prop:value={link.description.unwrap_or_default()}
-			/>
-			<Show when=move || { more_option.get() }>
-			  <div class="flex flex-col mt-1">
-				  <div class="flex flex-wrap items-center justify-start gap-2">
-						<span class="text-sm text-primary my-1">"Style the Link"</span>
+		<div
+			class="at-link-form w-full flex flex-col gap-2 p-3 rounded-box border border-success/40 bg-base-100 shadow-sm"
+			on:keydown=move |ev| match ev.key().as_str() {
+				"Escape" => close(),
+				"Enter" if ev.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlInputElement>(t).ok()).is_some() => {
+					ev.prevent_default();
+					save2();
+				}
+				_ => {}
+			}
+		>
+			<b class="text-sm">{if is_edit { "Edit link" } else { "New link" }}</b>
+			<div class="grid gap-2 sm:grid-cols-2">
+				<label class=field>
+					<span class=label>"Name *"</span>
+					<input node_ref=name_ref type="text" class=input prop:value=link.name placeholder="My blog" on:input=move |_| error.set(None) />
+				</label>
+				<label class=field>
+					<span class=label>"Link address *"</span>
+					<input node_ref=url_ref type="url" class=input prop:value=link.url placeholder="https://example.com" on:input=move |_| error.set(None) />
+				</label>
+			</div>
+			<label class=field>
+				<span class=label>"Description"</span>
+				<input node_ref=desc_ref type="text" class=input prop:value=link.description.unwrap_or_default() placeholder="A few words about the link (optional)" />
+			</label>
+			<label class=field>
+				<span class=label>"Icon"</span>
+				<input node_ref=icon_ref type="url" class=input prop:value=link.icon.unwrap_or_default() placeholder="https://example.com/icon.png (optional)" />
+			</label>
+			<Show when=move || more_option.get()>
+				<label class=field>
+					<span class=label>"Category"</span>
+					<input node_ref=category_ref type="text" class=input prop:value=link.category.clone().unwrap_or_default() placeholder="e.g. Social, Projects (optional)" />
+				</label>
+				<div class=field>
+					<div class="flex flex-wrap items-center gap-2">
+						<span class=label>"Style"</span>
 						<button
 							class="btn btn-xs btn-ghost text-xs text-success"
 							on:click=move |_| _ = window().navigator().clipboard().write_text(LINK_STYLE)
@@ -393,84 +443,28 @@ pub fn LinkForm(
 							"Copy the snippet"
 						</button>
 					</div>
-					<code class="text-xs my-1">{LINK_STYLE}</code>
+					<code class="text-xs opacity-70 whitespace-pre-wrap">{LINK_STYLE}</code>
 					<textarea
 						node_ref=style_ref
-						name="style"
-						id="style"
-						title="style the link mt-1"
-						class="textarea w-full code-box"
-						placeholder="style the link as banner, card..."
-						prop:value={link.style.clone().unwrap_or_default()}
-					/>
-					<input
-						node_ref=category_ref
-						name="category"
-						id="category"
-						title="category"
-						class="input w-full my-1"
-						placeholder="category(Optional)"
-						prop:value={link.category.clone().unwrap_or_default()}
+						class="textarea textarea-sm w-full code-box"
+						placeholder="style the link as banner, card... (optional)"
+						prop:value=link.style.clone().unwrap_or_default()
 					/>
 				</div>
 			</Show>
-			<div class="flex flex-wrap items-start justify-between gap-2 mt-2">
-				<button
-					class="btn btn-xs btn-ghost text-xs text-success"
-					on:click=move |_| { more_option.set(!more_option.get()) }
-				>
-					{move || if more_option.get() {"Less Options"} else {"More options"}}
+			<Show when=move || error.get().is_some()>
+				<p class="text-xs text-error">{move || error.get()}</p>
+			</Show>
+			<div class="flex flex-wrap items-center justify-between gap-2 mt-1">
+				<button class="btn btn-xs btn-ghost text-xs" on:click=move |_| more_option.update(|m| *m = !*m)>
+					{move || if more_option.get() { "− Fewer options" } else { "+ More options" }}
 				</button>
-				<button
-					class="btn btn-sm text-success"
-					disabled={disable_btn}
-					on:click=move |event| {
-						event.prevent_default();
-						let orig_url = orig_url.clone();
-						spawn_local(async move {
-							disable_btn.set(true);
-							links.update(|lnks| {
-								let url = url_ref.get().unwrap().value();
-								let new_link = LinkEntry {
-									url: url.clone(),
-									name: name_ref.get().unwrap().value(),
-									description: desc_ref.get().map(|d| d.value()),
-									category: category_ref.get().map(|d| d.value()),
-									style: style_ref.get().map(|s| s.value()),
-									icon: icon_ref.get().map(|s| s.value()),
-									createdAt: if orig_created > 0 {
-										orig_created
-									} else {
-										(js_sys::Date::now() / 1000.0) as i64
-									},
-									..Default::default()
-								};
-								// an edited link keeps its place, a new one goes last;
-								// any other link with the same url is dropped
-								let key = if orig_url.is_empty() { url.clone() } else { orig_url.clone() };
-								match lnks.iter().position(|l| l.url == key) {
-									Some(i) => {
-										lnks[i] = new_link;
-										let mut k = 0;
-										lnks.retain(|l| {
-											let keep = k == i || l.url != url;
-											k += 1;
-											keep
-										});
-									}
-									None => {
-										lnks.retain(|l| l.url != url);
-										lnks.push(new_link);
-									}
-								}
-							});
-							disable_btn.set(false);
-							show.set(false);
-						});
-					}
-				>
-					"Add Link"
-				</button>
+				<div class="flex gap-2">
+					<button class="btn btn-sm btn-ghost" on:click=move |_| close()>"Cancel"</button>
+					<button class="btn btn-sm btn-success" on:click=move |_| save()>
+						{if is_edit { "Save" } else { "Add Link" }}
+					</button>
+				</div>
 			</div>
 		</div>
 	}
@@ -483,10 +477,12 @@ pub fn LinkBox(
 	/// position in the list, and the list's length
 	idx: usize,
 	count: usize,
-	link_form: RwSignal<LinkEntry>,
-	show_add: RwSignal<bool>,
+	editing: RwSignal<Option<String>>,
 ) -> impl IntoView {
 	let url = link.url.clone();
+	let url2 = url.clone();
+	let url3 = url.clone();
+	let is_open = Signal::derive(move || editing.with(|e| e.as_deref() == Some(url2.as_str())));
 	let link0 = link.clone();
 	let shift = move |by: isize| {
 		let j = idx as isize + by;
@@ -496,20 +492,24 @@ pub fn LinkBox(
 		links.update(|lnks| lnks.swap(idx, j as usize));
 	};
 	view! {
-		<div class="w-full flex flex-col items-center justify-center p-2 bg-base-300 rounded">
+		<div
+			class="w-full flex flex-col items-center justify-center p-2 bg-base-300 rounded"
+			class=("ring-2", move || is_open.get())
+			class=("ring-success/50", move || is_open.get())
+		>
 			<div class="w-full flex flex-wrap items-center justify-between gap-2">
 				<div class="flex items-center justify-start">
 				  <span class="text-start text-sm">{link.name}</span>
 					<button
 						class="btn btn-xs btn-ghost text-success"
-						title="Edit Link"
+						title=move || if is_open.get() { "Close editor" } else { "Edit Link" }
 						on:click=move |event| {
 							event.prevent_default();
-							link_form.set(link0.clone());
-							show_add.set(true);
+							let u = url3.clone();
+							editing.update(|e| *e = if e.as_deref() == Some(u.as_str()) { None } else { Some(u) });
 						}
 					>
-						"⋮"
+						{move || if is_open.get() { "−" } else { "✎" }}
 					</button>
 				</div>
 				<a href={link.url} target="_blank" class="link link-hover text-xs">
@@ -521,12 +521,8 @@ pub fn LinkBox(
 					on:click=move |event| {
 						event.prevent_default();
 						let url = url.clone();
-						spawn_local(async move {
-							links.update(|lnks| {
-								let url = url.clone();
-								lnks.retain(|l| l.url != url);
-							});
-						});
+						links.update(|lnks| lnks.retain(|l| l.url != url));
+						editing.update(|e| if e.as_deref() == Some(url.as_str()) { *e = None });
 					}
 				>
 					"X"
@@ -542,6 +538,9 @@ pub fn LinkBox(
 			<div class="w-full text-xs opacity-75">{link.icon}</div>
 			<code class="w-full text-xs opacity-75 mt-2">{link.style}</code>
 		</div>
+		<Show when=move || is_open.get()>
+			<LinkForm links link=link0.clone() editing />
+		</Show>
 	}
 }
 

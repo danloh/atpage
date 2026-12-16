@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
@@ -355,9 +356,52 @@ pub fn AppChips(apps: Signal<Vec<(String, String)>>, filter: RwSignal<BTreeSet<S
 	// `All` is on while no listed app is picked (a filter of other apps shows all).
 	let all_on = move || filter.with(|f| apps.with(|a| !a.iter().any(|(id, _)| f.contains(id))));
 	let chip_class = |on: bool| if on { "btn btn-xs btn-primary shrink-0 at-app-chip" } else { "btn btn-xs btn-outline shrink-0 at-app-chip" };
+	let row = NodeRef::<Div>::new();
+	// Mouse drag: (pointer id, start x, start scrollLeft) while the button is down;
+	// `dragged` once it moved past a few px, so the release is not a chip click.
+	let drag = StoredValue::new(None::<(i32, i32, i32)>);
+	let dragged = StoredValue::new(false);
+	let on_down = move |ev: web_sys::PointerEvent| {
+		if ev.pointer_type() != "mouse" || ev.button() != 0 { return; }
+		let Some(el) = row.get_untracked() else { return };
+		drag.set_value(Some((ev.pointer_id(), ev.client_x(), el.scroll_left())));
+		dragged.set_value(false);
+	};
+	let on_move = move |ev: web_sys::PointerEvent| {
+		let (Some((id, x0, left0)), Some(el)) = (drag.get_value(), row.get_untracked()) else { return };
+		let dx = ev.client_x() - x0;
+		if !dragged.get_value() {
+			if dx.abs() < 5 { return; }
+			dragged.set_value(true);
+			let _ = el.set_pointer_capture(id);
+		}
+		el.set_scroll_left(left0 - dx);
+	};
+	let on_up = move |_| drag.set_value(None);
+	// Vertical wheel scrolls the row sideways, until it hits an end (then the page scrolls).
+	let on_wheel = move |ev: web_sys::WheelEvent| {
+		let Some(el) = row.get_untracked() else { return };
+		let (dx, dy) = (ev.delta_x(), ev.delta_y());
+		if dy == 0.0 || dx.abs() > dy.abs() { return; }
+		let max = el.scroll_width() - el.client_width();
+		let left = el.scroll_left();
+		if max <= 0 || (dy < 0.0 && left <= 0) || (dy > 0.0 && left >= max) { return; }
+		ev.prevent_default();
+		// deltaMode 1 = lines
+		let step = if ev.delta_mode() == 1 { dy * 16.0 } else { dy };
+		el.set_scroll_left(left + step as i32);
+	};
 	view! {
-		<div class="flex flex-1 min-w-0 gap-1 items-center overflow-x-auto pb-1 [scrollbar-width:thin] at-app-chips">
-			<button class=move || chip_class(all_on()) on:click=move |_| filter.set(BTreeSet::new())>"All"</button>
+		<div
+			node_ref=row
+			class="flex flex-1 min-w-0 gap-1 items-center overflow-x-auto pb-1 select-none hover-scrollbar at-app-chips"
+			on:pointerdown=on_down
+			on:pointermove=on_move
+			on:pointerup=on_up
+			on:pointercancel=on_up
+			on:wheel=on_wheel
+		>
+			<button class=move || chip_class(all_on()) on:click=move |_| if !dragged.get_value() { filter.set(BTreeSet::new()) }>"All"</button>
 			<For each=move || apps.get() key=|(id, name)| (id.clone(), name.clone()) let:app>
 				{
 					let (id, name) = app;
@@ -366,7 +410,7 @@ pub fn AppChips(apps: Signal<Vec<(String, String)>>, filter: RwSignal<BTreeSet<S
 					view! {
 						<button
 							class=move || chip_class(on())
-							on:click=move |_| filter.update(|f| { if !f.remove(&id) { f.insert(id.clone()); } })
+							on:click=move |_| if !dragged.get_value() { filter.update(|f| { if !f.remove(&id) { f.insert(id.clone()); } }) }
 						>
 							{name}
 						</button>

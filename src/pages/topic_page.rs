@@ -116,6 +116,8 @@ pub fn TopicPage() -> impl IntoView {
 		load();
 	});
 
+	// the "Add entry" form, opened from the header row
+	let add_open = RwSignal::new(false);
 	let header = move || {
 		page.get().map(|p| {
 			let viewer = auth.get().did;
@@ -134,6 +136,7 @@ pub fn TopicPage() -> impl IntoView {
 			let mode = p.assembly.mode.clone();
 			let is_owner = viewer == owner;
 			let can_follow = !viewer.is_empty() && !p.is_curator(&viewer);
+			let can_add = p.is_curator(&viewer);
 			let share = page_share_url(&handle_or_did(&p.profiles, &owner), p.rkey());
 			let edit_href = crate::helper::base::href(&format!("/page-edit?uri={}", crate::feed::text::js_encode(&p.uri)));
 			let uri = p.uri.clone();
@@ -154,26 +157,20 @@ pub fn TopicPage() -> impl IntoView {
 				<header class="flex flex-col gap-2">
 					{cover.map(|c| view! { <img class="w-full max-h-56 object-cover rounded" src=c /> })}
 					<h1 class="text-2xl font-bold break-words">{p.page.title.clone()}</h1>
-					<div class="text-sm opacity-80 flex flex-wrap gap-1 items-center">
-						"by "<a class="link" href=owner_link>{owner_name}</a>
-						{(!editors.is_empty()).then(|| view! {
-							<span>" · editors: "</span>
-							{editors.into_iter().map(|(n, h)| view! { <a class="link mr-1" href=h>{n}</a> }).collect_view()}
-						})}
-					</div>
-					{(!description.is_empty()).then(|| view! { <p class="whitespace-pre-line break-words">{description}</p> })}
-					{(!tags.is_empty()).then(|| view! {
-						<div class="flex flex-wrap gap-1">
-							{tags.into_iter().map(|t| view! { <span class="badge badge-ghost badge-sm">{format!("#{t}")}</span> }).collect_view()}
-						</div>
-					})}
-					<div class="flex flex-wrap gap-2 items-center">
-						{is_owner.then(|| view! { <a class="btn btn-sm" href=edit_href>"Edit page"</a> })}
+					<div class="flex flex-wrap gap-x-2 gap-y-1 items-center">
+						<span class="text-sm opacity-80 mr-1">
+							"by "<a class="link" href=owner_link>{owner_name}</a>
+							{(!editors.is_empty()).then(|| view! {
+								<span>" · editors: "</span>
+								{editors.into_iter().map(|(n, h)| view! { <a class="link mr-1" href=h>{n}</a> }).collect_view()}
+							})}
+						</span>
+						{is_owner.then(|| view! { <a class="btn btn-xs btn-ghost" href=edit_href>"Edit"</a> })}
 						{can_follow.then(|| {
 							let uri = uri.clone();
 							view! {
 								<button
-									class="btn btn-sm"
+									class="btn btn-xs btn-ghost"
 									disabled=move || busy.get() || following.get().is_none()
 									on:click=move |_| {
 										let uri = uri.clone();
@@ -199,14 +196,29 @@ pub fn TopicPage() -> impl IntoView {
 							}
 						})}
 						<button
-							class="btn btn-sm btn-ghost"
+							class="btn btn-xs btn-ghost"
 							on:click=move |_| {
 								let _ = window().navigator().clipboard().write_text(&share);
 							}
 						>
 							"Copy link"
 						</button>
+						{can_add.then(|| view! {
+							<button
+								class="btn btn-xs btn-ghost"
+								class=("btn-active", move || add_open.get())
+								on:click=move |_| add_open.update(|o| *o = !*o)
+							>
+								"Add entry"
+							</button>
+						})}
 					</div>
+					{(!description.is_empty()).then(|| view! { <p class="whitespace-pre-line break-words">{description}</p> })}
+					{(!tags.is_empty()).then(|| view! {
+						<div class="flex flex-wrap gap-1">
+							{tags.into_iter().map(|t| view! { <span class="badge badge-ghost badge-sm">{format!("#{t}")}</span> }).collect_view()}
+						</div>
+					})}
 					{notices.into_iter().map(|n| view! { <div class="alert alert-info text-sm">{n}</div> }).collect_view()}
 				</header>
 			}
@@ -369,7 +381,7 @@ pub fn TopicPage() -> impl IntoView {
 			{header}
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			<Show when=can_add>
-				<AddEntry ctx=ctx />
+				<AddEntry ctx=ctx open=add_open />
 			</Show>
 			{view_bar}
 			<Show when=move || loading.get()>
@@ -510,41 +522,63 @@ fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, v
 					}).collect_view()}
 				</div>
 			})}
-			<footer class="flex flex-wrap items-center gap-2 text-xs opacity-80">
-				<span>"collected by "<a class="link" href=collector_href>{collector_name}</a>" · "{when}</span>
+			// no opacity here: it would trap the menu's z-index under the next card
+			<footer class="flex flex-wrap items-center gap-2 text-xs">
+				<span class="opacity-80">"collected by "<a class="link" href=collector_href>{collector_name}</a>" · "{when}</span>
 				<span class="flex-1"></span>
 				{can_move.then(|| view! {
 					<button class="btn btn-xs btn-ghost" title="Move up" disabled=move || first || ctx.busy.get() on:click=move |_| move_up(-1)>"▲"</button>
 					<button class="btn btn-xs btn-ghost" title="Move down" disabled=move || last || ctx.busy.get() on:click=move |_| move_by(1)>"▼"</button>
 				})}
 				{can_label.then(|| view! { <button class="btn btn-xs btn-ghost" on:click=move |_| relabeling.update(|x| *x = !*x)>"Labels"</button> })}
-				{can_hide.then(|| view! {
-					<button
-						class="btn btn-xs btn-ghost text-error"
-						disabled=move || ctx.busy.get()
-						on:click=move |_| {
-							if window().confirm_with_message("Hide this entry from the page?").unwrap_or(false) {
-								review_hide("hide", None, None);
-							}
-						}
-					>
-						"Hide"
-					</button>
-				})}
-				{own.then(|| view! {
-					<button class="btn btn-xs btn-ghost" on:click=move |_| editing.update(|x| *x = !*x)>"Edit"</button>
-					<button
-						class="btn btn-xs btn-ghost text-error"
-						disabled=move || ctx.busy.get()
-						on:click=move |_| {
-							if window().confirm_with_message("Delete your entry?").unwrap_or(false) {
-								let uri = delete_uri.clone();
-								ctx.act(async move { delete_item(&current_session(), &uri).await.map_err(|e| e.to_string()) });
-							}
-						}
-					>
-						"Delete"
-					</button>
+				{(own || can_hide).then(|| view! {
+					// A focus dropdown: it closes when focus leaves it; items blur to close it.
+					<div class="dropdown dropdown-end">
+						<div tabindex="0" role="button" class="btn btn-xs btn-ghost px-1" title="More" aria-label="More">"⋯"</div>
+						<ul tabindex="-1" class="dropdown-content menu menu-sm bg-base-100 rounded-box shadow border border-base-300 z-50 w-32 p-1 mt-1">
+							{can_hide.then(|| view! {
+								<li>
+									<button
+										class="text-error"
+										disabled=move || ctx.busy.get()
+										on:click=move |_| {
+											blur_active();
+											if window().confirm_with_message("Hide this entry from the page?").unwrap_or(false) {
+												review_hide("hide", None, None);
+											}
+										}
+									>
+										"Hide"
+									</button>
+								</li>
+							})}
+							{own.then(|| view! {
+							<li>
+								<button on:click=move |_| {
+									blur_active();
+									editing.update(|x| *x = !*x);
+								}>
+									{move || if editing.get() { "Close editor" } else { "Edit" }}
+								</button>
+							</li>
+							<li>
+								<button
+									class="text-error"
+									disabled=move || ctx.busy.get()
+									on:click=move |_| {
+										blur_active();
+										if window().confirm_with_message("Delete your entry?").unwrap_or(false) {
+											let uri = delete_uri.clone();
+											ctx.act(async move { delete_item(&current_session(), &uri).await.map_err(|e| e.to_string()) });
+										}
+									}
+								>
+									"Delete"
+								</button>
+							</li>
+							})}
+						</ul>
+					</div>
 				})}
 			</footer>
 			<Show when=move || relabeling.get()>
@@ -566,15 +600,23 @@ fn EntryCard(ctx: Ctx, page: Arc<LoadedPage>, entry: PageEntry, curator: bool, v
 				}
 			</Show>
 			<Show when=move || editing.get()>
-				{current_item.clone().map(|cur| view! { <EditEntry ctx=ctx current=cur labels=all_labels2.clone() /> })}
+				{current_item.clone().map(|cur| view! { <EditEntry ctx=ctx current=cur labels=all_labels2.clone() editing=editing /> })}
 			</Show>
 		</article>
 	}
 }
 
+/// Drops focus, which closes a focus dropdown.
+fn blur_active() {
+	use wasm_bindgen::JsCast;
+	if let Some(el) = document().active_element().and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+		let _ = el.blur();
+	}
+}
+
 /// Edits one's own entry: title, note, labels.
 #[component]
-fn EditEntry(ctx: Ctx, current: crate::core::feed::RawRecord, labels: Vec<PageLabel>) -> impl IntoView {
+fn EditEntry(ctx: Ctx, current: crate::core::feed::RawRecord, labels: Vec<PageLabel>, editing: RwSignal<bool>) -> impl IntoView {
 	let v = &current.value;
 	let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
 	let title = RwSignal::new(get("title"));
@@ -600,7 +642,10 @@ fn EditEntry(ctx: Ctx, current: crate::core::feed::RawRecord, labels: Vec<PageLa
 		<div class="flex flex-col gap-2 border-t border-base-300 pt-2">
 			<EntryFields title=title note=note />
 			<LabelPicker labels=labels selected=selected />
-			<button class="btn btn-xs btn-primary self-start" disabled=move || ctx.busy.get() on:click=save>"Save entry"</button>
+			<div class="flex gap-2">
+				<button class="btn btn-xs btn-primary" disabled=move || ctx.busy.get() on:click=save>"Save entry"</button>
+				<button class="btn btn-xs btn-ghost" on:click=move |_| editing.set(false)>"Cancel"</button>
+			</div>
 		</div>
 	}
 }
@@ -627,8 +672,7 @@ fn EntryFields(title: RwSignal<String>, note: RwSignal<String>) -> impl IntoView
 
 /// Adds an entry: a pasted link or at:// URI.
 #[component]
-fn AddEntry(ctx: Ctx) -> impl IntoView {
-	let open = RwSignal::new(false);
+fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 	let input = RwSignal::new(String::new());
 	let found = RwSignal::new(None::<Collect>);
 	let title = RwSignal::new(String::new());
@@ -683,10 +727,7 @@ fn AddEntry(ctx: Ctx) -> impl IntoView {
 	};
 	let labels = move || ctx.page.with(|p| p.as_ref().map(|p| p.page.labels.clone()).unwrap_or_default());
 	view! {
-		<Show
-			when=move || open.get()
-			fallback=move || view! { <button class="btn btn-sm btn-primary self-start" on:click=move |_| open.set(true)>"Add entry"</button> }
-		>
+		<Show when=move || open.get()>
 			<div class="card card-border p-3 flex flex-col gap-2">
 				<div class="flex gap-2">
 					<input
@@ -704,11 +745,13 @@ fn AddEntry(ctx: Ctx) -> impl IntoView {
 				<Show when=move || found.with(Option::is_some)>
 					<EntryFields title=title note=note />
 					{move || view! { <LabelPicker labels=labels() selected=selected /> }}
-					<div class="flex gap-2">
-						<button class="btn btn-sm btn-primary" disabled=move || ctx.busy.get() on:click=add>"Add"</button>
-					</div>
 				</Show>
-				<button class="btn btn-xs btn-ghost self-start" on:click=move |_| { reset(); open.set(false); }>"Cancel"</button>
+				<div class="flex gap-2 items-center">
+					<Show when=move || found.with(Option::is_some)>
+						<button class="btn btn-sm btn-primary" disabled=move || ctx.busy.get() on:click=add>"Add"</button>
+					</Show>
+					<button class="btn btn-sm btn-ghost" on:click=move |_| { reset(); open.set(false); }>"Cancel"</button>
+				</div>
 			</div>
 		</Show>
 	}

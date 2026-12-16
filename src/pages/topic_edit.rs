@@ -261,9 +261,9 @@ pub fn TopicEditPage() -> impl IntoView {
 				};
 				let color = d.color.clone();
 				view! {
-					<div class="flex flex-wrap gap-2 items-center">
+					<div class="flex gap-2 items-center">
 						<input
-							class="input input-sm input-bordered flex-1 min-w-32"
+							class="input input-sm input-bordered w-auto flex-[2] min-w-0"
 							placeholder="Label name"
 							maxlength="64"
 							prop:value=d.name.clone()
@@ -273,7 +273,7 @@ pub fn TopicEditPage() -> impl IntoView {
 							}
 						/>
 						<select
-							class="select select-sm select-bordered"
+							class="select select-sm select-bordered w-24 shrink-0"
 							on:change=move |ev| {
 								let v = event_target_value(&ev);
 								upd(Box::new(move |l| l.color = v));
@@ -285,7 +285,7 @@ pub fn TopicEditPage() -> impl IntoView {
 								.collect_view()}
 						</select>
 						<input
-							class="input input-sm input-bordered flex-1 min-w-40"
+							class="input input-sm input-bordered w-auto flex-[3] min-w-0"
 							placeholder="Description (optional)"
 							maxlength="300"
 							prop:value=d.description.clone()
@@ -294,7 +294,7 @@ pub fn TopicEditPage() -> impl IntoView {
 								upd(Box::new(move |l| l.description = v));
 							}
 						/>
-						<button class="btn btn-xs btn-ghost text-error" on:click=move |_| labels.update(|ls| ls.retain(|l| l.key != key))>"✕"</button>
+						<button class="btn btn-xs btn-ghost text-error shrink-0" title="Remove label" on:click=move |_| labels.update(|ls| ls.retain(|l| l.key != key))>"✕"</button>
 					</div>
 				}
 			})
