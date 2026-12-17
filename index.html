@@ -14,12 +14,114 @@
     <link data-trunk rel="copy-file" href="/asset/favicon.svg" />
     <link data-trunk rel="copy-file" href="/asset/Fonthlr.woff2" />
     <link data-trunk rel="copy-dir" href="/lexicons" />
-    <link data-trunk rel="copy-file" href="/asset/vercel.json" />
     <link data-trunk rel="copy-file" href="/asset/bluesky.svg" />
     <link data-trunk rel="copy-file" href="/asset/github.svg" />
     <link data-trunk rel="icon" href="/asset/favicon.svg" />
     <meta name="theme-color" content="#B7410E" />
+    <!-- First requests after start-up (handle -> DID -> PDS): open the
+         connections while the wasm downloads. -->
+    <link rel="preconnect" href="https://public.api.bsky.app" crossorigin />
+    <link rel="preconnect" href="https://plc.directory" crossorigin />
+    <!-- Users' pages (`/:handle`, last segment a handle or DID) run the
+         `light` theme (see `keep_light_theme`): set it before the first
+         paint, and show the page skeleton instead of the logo. -->
+    <script>
+      (function () {
+        var s = location.pathname.split("/").filter(Boolean).pop() || "";
+        if (s.indexOf(".") > 0 || s.indexOf("did:") === 0) {
+          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.classList.add("boot-page");
+        }
+      })();
+    </script>
+    <style>
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+      }
+      #boot svg {
+        width: 56px;
+        height: 56px;
+        opacity: 0;
+        animation: boot-in 0.3s ease-out 0.15s forwards, boot-pulse 1.4s ease-in-out 0.45s infinite;
+      }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-pulse { 50% { opacity: 0.45; } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot svg { animation: boot-in 0.3s ease-out 0.15s forwards; }
+      }
+      html:not(.boot-page) #boot .pg-sk,
+      html.boot-page #boot svg { display: none; }
+      html.boot-page #boot { display: block; overflow: hidden; }
+
+      /* The skeleton of a user's page (`/:handle`) in the default style
+         (Paper & Rust, `paper_css!` in src/pages/home.rs). The same markup
+         is the app's loading view: `page_skeleton` in src/pages/atpage.rs;
+         change both together. */
+      .pg-sk {
+        --sk-paper: #f6f1e8;
+        --sk-glow: rgb(183 65 14 / 0.16);
+        --sk-block: rgb(31 45 51 / 0.08);
+        --sk-card: #fff;
+        min-height: 100vh;
+        background: radial-gradient(ellipse 90% 260px at 50% -80px, var(--sk-glow), transparent 70%), var(--sk-paper);
+      }
+      @media (prefers-color-scheme: dark) {
+        .pg-sk {
+          --sk-paper: #11232b;
+          --sk-glow: rgb(183 65 14 / 0.28);
+          --sk-block: rgb(237 231 221 / 0.08);
+          --sk-card: #1a323c;
+        }
+      }
+      .pg-sk-in {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 28px 16px 24px;
+      }
+      .sk {
+        display: block;
+        background: var(--sk-block);
+        border-radius: 8px;
+        animation: sk-pulse 1.4s ease-in-out infinite;
+      }
+      .sk-avatar { width: 72px; height: 72px; border-radius: 999px; margin-bottom: 4px; }
+      .sk-name { width: 180px; height: 28px; }
+      .sk-line { width: min(100%, 30rem); height: 12px; }
+      .sk-short { width: min(70%, 20rem); }
+      .sk-row { display: flex; gap: 8px; margin-top: 4px; }
+      .sk-ico { width: 40px; height: 40px; border-radius: 999px; }
+      .sk-card { width: 100%; height: 96px; border-radius: 16px; background: var(--sk-card); }
+      @keyframes sk-pulse { 50% { opacity: 0.55; } }
+      @media (prefers-reduced-motion: reduce) {
+        .sk { animation: none; }
+      }
+    </style>
     <title>ATPage</title>
   </head>
-  <body></body>
+  <body>
+    <!-- Shown until the app mounts; `main` removes it. -->
+    <div id="boot" role="status" aria-label="Loading">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#B7410E"/><g transform="translate(-26.988 -26.988) scale(1.053)" fill="#FFFFFF"><path d="M512 500C480 476 422.4 437.6 432 380 438.4 336.8 489.6 328.8 512 368.8 534.4 328.8 585.6 336.8 592 380 601.6 437.6 544 476 512 500Z"/><path d="M524 512C548 480 586.4 422.4 644 432 687.2 438.4 695.2 489.6 655.2 512 695.2 534.4 687.2 585.6 644 592 586.4 601.6 548 544 524 512Z"/><path d="M512 524C544 548 601.6 586.4 592 644 585.6 687.2 534.4 695.2 512 655.2 489.6 695.2 438.4 687.2 432 644 422.4 586.4 480 548 512 524Z"/><path d="M500 512C476 544 437.6 601.6 380 592 336.8 585.6 328.8 534.4 368.8 512 328.8 489.6 336.8 438.4 380 432 437.6 422.4 476 480 500 512Z"/><path d="M512 512C582 582 682 637 757 592C792 570 802 542 802 512A290 290 0 1 0 648.1 768.1" fill="none" stroke="#FFFFFF" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+      <div class="pg-sk"><div class="pg-sk-in">
+        <span class="sk sk-avatar"></span>
+        <span class="sk sk-name"></span>
+        <span class="sk sk-line"></span>
+        <span class="sk sk-line sk-short"></span>
+        <div class="sk-row"><span class="sk sk-ico"></span><span class="sk sk-ico"></span><span class="sk sk-ico"></span><span class="sk sk-ico"></span></div>
+        <span class="sk sk-card"></span>
+        <span class="sk sk-card"></span>
+        <span class="sk sk-card"></span>
+      </div></div>
+    </div>
+    <noscript>ATPage needs JavaScript and WebAssembly to run.</noscript>
+  </body>
 </html>

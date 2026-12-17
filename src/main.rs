@@ -56,5 +56,15 @@ fn App() -> impl IntoView {
 
 fn main() {
 	console_error_panic_hook::set_once();
+	let doc = document();
+	// index.html guesses the theme for the boot screen; the route decides
+	// from here on (`AtPage` sets it again while it mounts, before a paint).
+	if let Some(root) = doc.document_element() {
+		let _ = root.remove_attribute("data-theme");
+	}
 	mount_to_body(App);
+	// The static boot screen from index.html.
+	if let Some(boot) = doc.get_element_by_id("boot") {
+		boot.remove();
+	}
 }

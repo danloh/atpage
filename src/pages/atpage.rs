@@ -31,13 +31,37 @@ pub fn AtPage() -> impl IntoView {
 
 	view! {
 		<Title text=move || format!("{} | atpage", handle.get()) />
-		<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
+		<Suspense fallback=page_skeleton>
 			{move || match profile.get() {
 				Some(Ok(profile)) => view! { <AtView profile filter=filter.get() /> }.into_any(),
 				Some(Err(_)) if handle.with(|h| h.trim().is_empty()) => "No Data".into_any(),
 				_ => "".into_any(),
 			}}
 		</Suspense>
+	}
+}
+
+/// The page's loading view: the same skeleton index.html shows before the
+/// app starts (styles there too), so the wait looks like one step.
+fn page_skeleton() -> impl IntoView {
+	view! {
+		<div class="pg-sk" role="status" aria-label="Loading">
+			<div class="pg-sk-in">
+				<span class="sk sk-avatar"></span>
+				<span class="sk sk-name"></span>
+				<span class="sk sk-line"></span>
+				<span class="sk sk-line sk-short"></span>
+				<div class="sk-row">
+					<span class="sk sk-ico"></span>
+					<span class="sk sk-ico"></span>
+					<span class="sk sk-ico"></span>
+					<span class="sk sk-ico"></span>
+				</div>
+				<span class="sk sk-card"></span>
+				<span class="sk sk-card"></span>
+				<span class="sk sk-card"></span>
+			</div>
+		</div>
 	}
 }
 
@@ -60,7 +84,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 	let atpage = LocalResource::new(move || fetch_atpage(p_signal.get().did));
 
 	view! {
-		<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
+		<Suspense fallback=page_skeleton>
 			{move || match atpage.get() {
 				Some(res_) => {
 					if let Some(res) = res_ {
