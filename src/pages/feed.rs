@@ -229,7 +229,9 @@ pub fn FeedPage() -> impl IntoView {
 	// The URL follows the account tab (replacing the history entry).
 	let navigate = StoredValue::new_local(use_navigate());
 	Effect::new(move |_| {
-		let handle = account.with(|a| a.as_ref().map(|(_, h)| h.clone()));
+		// `?h=` only while the account tab is open.
+		let on_account = tab_on.get() == Tab::Account;
+		let handle = account.with(|a| a.as_ref().map(|(_, h)| h.clone())).filter(|_| on_account);
 		if resolving.get() {
 			return;
 		}
@@ -244,7 +246,7 @@ pub fn FeedPage() -> impl IntoView {
 
 	// Settings and custom apps first, then the first page.
 	Effect::new(move |_| {
-		let did = auth.get().did;
+		let did = crate::resources::auth::session_did().get();
 		if did.is_empty() {
 			return;
 		}

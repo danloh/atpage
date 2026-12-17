@@ -301,10 +301,6 @@ pub mod store {
 
 	pub type Shared = Rc<RefCell<Store>>;
 
-	thread_local! {
-		static DB: RefCell<Option<IdbDatabase>> = const { RefCell::new(None) };
-	}
-
 	fn upgrade(db: &IdbDatabase, _t: &IdbTransaction) {
 		for name in [META, SECRETS] {
 			if !db.object_store_names().contains(name) {
@@ -316,12 +312,7 @@ pub mod store {
 	}
 
 	async fn db() -> IdbResult<IdbDatabase> {
-		if let Some(d) = DB.with(|d| d.borrow().clone()) {
-			return Ok(d);
-		}
-		let d = idb::open(DB_NAME, DB_VERSION, upgrade).await?;
-		DB.with(|slot| *slot.borrow_mut() = Some(d.clone()));
-		Ok(d)
+		idb::cached(DB_NAME, DB_VERSION, upgrade).await
 	}
 
 	#[derive(Serialize, Deserialize)]

@@ -281,6 +281,28 @@ pub async fn load_page(
 				}
 			}
 		}
+		// Signed out: records by accounts that asked not to be shown then.
+		if signed_out && !record_uris.is_empty() {
+			let mut authors: Vec<String> = record_uris
+				.iter()
+				.filter_map(|u| split_at_uri(u).map(|(d, _, _)| d.to_string()))
+				.filter(|d| !profiles.contains_key(d))
+				.collect();
+			authors.sort();
+			authors.dedup();
+			if !authors.is_empty() {
+				profiles.extend(graph::profiles(&authors).await);
+			}
+			record_uris.retain(|u| {
+				let hide = split_at_uri(u).is_some_and(|(d, _, _)| {
+					profiles.get(d).is_some_and(ProfileRes::no_unauthenticated)
+				});
+				if hide {
+					hidden.insert(u.clone());
+				}
+				!hide
+			});
+		}
 		let records = crate::feed::gather::records_by_uri(record_uris.clone()).await;
 		let cids: HashMap<String, String> = gathered
 			.items

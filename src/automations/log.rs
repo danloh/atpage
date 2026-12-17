@@ -94,7 +94,6 @@ mod store {
 	const IDX_AT: &str = "by_at";
 
 	thread_local! {
-		static DB: RefCell<Option<IdbDatabase>> = const { RefCell::new(None) };
 		/// Where IndexedDB is missing.
 		static MEMORY: RefCell<Vec<RunLogEntry>> = const { RefCell::new(Vec::new()) };
 		static ADDS: Cell<u32> = const { Cell::new(0) };
@@ -133,12 +132,7 @@ mod store {
 	}
 
 	async fn db() -> IdbResult<IdbDatabase> {
-		if let Some(d) = DB.with(|d| d.borrow().clone()) {
-			return Ok(d);
-		}
-		let d = idb::open(DB_NAME, DB_VERSION, upgrade).await?;
-		DB.with(|slot| *slot.borrow_mut() = Some(d.clone()));
-		Ok(d)
+		idb::cached(DB_NAME, DB_VERSION, upgrade).await
 	}
 
 	fn js_err(e: JsValue) -> String {

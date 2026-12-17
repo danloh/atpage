@@ -103,13 +103,13 @@ fn sorted_unique(mut v: Vec<RawRecord>) -> Vec<RawRecord> {
 
 /// Gathers the page at `page_uri` (`at://did/app.atpage.page/rkey`).
 pub async fn gather_page(page_uri: &str) -> Result<Gathered, XrpcError> {
-	let (owner, collection, rkey) = split_at_uri(page_uri)
+	let (owner, collection, _) = split_at_uri(page_uri)
 		.ok_or_else(|| XrpcError::local("InvalidInput", "not a page link"))?;
 	if collection != PAGE {
 		return Err(XrpcError::local("InvalidInput", "not a page link"));
 	}
-	let pds = identity::pds_for(owner).await?;
-	let page = raw(repo::get_record(&pds, owner, PAGE, rkey).await?);
+	// Re-resolves the owner's PDS when the account has moved.
+	let page = raw(repo::get_record_by_uri(page_uri).await?);
 	let repos = repos_of(owner, &page.value);
 
 	let jobs: Vec<(usize, String, bool)> = repos

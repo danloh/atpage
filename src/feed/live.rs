@@ -53,7 +53,6 @@ pub fn would_show(
 }
 
 struct Filter {
-	since_us: i64,
 	/// `None`: any account (too many follows to send).
 	dids: Option<BTreeSet<String>>,
 	specs: BTreeMap<String, CollectionSpec>,
@@ -94,16 +93,15 @@ pub fn start(
 			Vec::new()
 		},
 	};
-	let filter = Rc::new(RefCell::new(Filter {
-		since_us: now_ms() * 1000,
-		dids: Some(dids),
-		specs,
-		seen: HashSet::new(),
-	}));
+	// No cursor: the stream starts at its live tip, so every commit is newer
+	// than the subscription (comparing with this device's clock would drop
+	// events when the clock runs fast); reconnect replays are counted once
+	// through `seen`.
+	let filter = Rc::new(RefCell::new(Filter { dids: Some(dids), specs, seen: HashSet::new() }));
 	let stream = LiveStream::start(None, options, 0, move |ev| {
 		let LiveEvent::Commit(c) = ev else { return };
 		let mut f = filter.borrow_mut();
-		if c.operation != "create" || c.time_us < f.since_us {
+		if c.operation != "create" {
 			return;
 		}
 		if f.dids.as_ref().is_some_and(|d| !d.contains(&c.did)) {

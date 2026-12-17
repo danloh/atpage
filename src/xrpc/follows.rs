@@ -119,7 +119,9 @@ pub async fn head(io: &impl FollowsIo, actor: &str, now: i64) -> Result<bool, Xr
 }
 
 /// The list: the cached one at any age (read and waited for only when none
-/// is cached); `refresh`: look for new follows first, the cache on failure.
+/// is cached); `refresh`: look for new follows first (re-read it all when
+/// older than [`REFRESH_FULL_MAX_AGE_MS`], dropping unfollowed accounts),
+/// the cache on failure.
 pub async fn follows_for(
 	io: &impl FollowsIo,
 	actor: &str,
@@ -127,10 +129,15 @@ pub async fn follows_for(
 	now: i64,
 ) -> Result<Vec<String>, XrpcError> {
 	if refresh {
-		let looked = match head(io, actor, now).await {
-			Ok(true) => Ok(()),
-			Ok(false) => full(io, actor, now).await.map(|_| ()),
-			Err(e) => Err(e),
+		let cached = io.cached(actor).await;
+		let looked = if due(cached.as_ref(), now, true) == Due::Full {
+			full(io, actor, now).await.map(|_| ())
+		} else {
+			match head(io, actor, now).await {
+				Ok(true) => Ok(()),
+				Ok(false) => full(io, actor, now).await.map(|_| ()),
+				Err(e) => Err(e),
+			}
 		};
 		if let Err(e) = looked {
 			return io.cached(actor).await.map(|c| c.dids).ok_or(e);
@@ -229,8 +236,6 @@ pub fn cached_follows(actor: &str) -> Option<Vec<String>> {
 }
 
 mod store {
-	use std::cell::RefCell;
-
 	use wasm_bindgen::JsValue;
 	use web_sys::{IdbDatabase, IdbObjectStoreParameters, IdbTransaction};
 
@@ -241,10 +246,6 @@ mod store {
 	const DB_VERSION: u32 = 1;
 	const FOLLOWS: &str = "follows";
 
-	thread_local! {
-		static DB: RefCell<Option<IdbDatabase>> = const { RefCell::new(None) };
-	}
-
 	fn upgrade(db: &IdbDatabase, _t: &IdbTransaction) {
 		if !db.object_store_names().contains(FOLLOWS) {
 			let p = IdbObjectStoreParameters::new();
@@ -254,12 +255,7 @@ mod store {
 	}
 
 	async fn db() -> IdbResult<IdbDatabase> {
-		if let Some(d) = DB.with(|d| d.borrow().clone()) {
-			return Ok(d);
-		}
-		let d = idb::open(DB_NAME, DB_VERSION, upgrade).await?;
-		DB.with(|slot| *slot.borrow_mut() = Some(d.clone()));
-		Ok(d)
+		idb::cached(DB_NAME, DB_VERSION, upgrade).await
 	}
 
 	#[derive(serde::Serialize, serde::Deserialize)]
@@ -400,6 +396,20 @@ mod tests {
 		io.stored.borrow_mut().as_mut().unwrap().dids.truncate(10);
 		// The 10 kept are the oldest; the newest 490 are new: more than 3 pages.
 		assert_eq!(block_on(head(&io, "me", NOW)), Ok(false));
+	}
+
+	#[test]
+	fn refresh_rereads_an_hour_old_list_in_full() {
+		let io = Mock::new(250, 100);
+		block_on(full(&io, "me", NOW)).unwrap();
+		// Unfollowed since: a head read would keep them.
+		io.stored.borrow_mut().as_mut().unwrap().dids.push("did:plc:gone".into());
+		*io.reads.borrow_mut() = 0;
+		let list = block_on(follows_for(&io, "me", true, NOW + 1)).unwrap();
+		assert_eq!((list.len(), *io.reads.borrow()), (251, 1), "fresh: head only");
+		let list = block_on(follows_for(&io, "me", true, NOW + REFRESH_FULL_MAX_AGE_MS)).unwrap();
+		assert_eq!(list.len(), 250);
+		assert!(!list.contains(&"did:plc:gone".to_string()));
 	}
 
 	#[test]

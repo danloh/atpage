@@ -3,6 +3,7 @@
 //! (`serde_json` ⇄ `JSON.parse`/`JSON.stringify`).
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
@@ -70,11 +71,19 @@ pub async fn open(
 		match r3.result() {
 			Ok(db) => {
 				let db: IdbDatabase = db.unchecked_into();
-				// Let a newer version (another tab) upgrade.
+				// Let a newer version (another tab) upgrade; a closed
+				// connection leaves the cache, so the next use reopens.
 				let d2 = db.clone();
-				let on_change = Closure::<dyn FnMut()>::new(move || d2.close());
+				let on_change = Closure::<dyn FnMut()>::new(move || {
+					d2.close();
+					forget_cached(&d2);
+				});
 				db.set_onversionchange(Some(on_change.as_ref().unchecked_ref()));
 				on_change.forget();
+				let d3 = db.clone();
+				let on_close = Closure::<dyn FnMut()>::new(move || forget_cached(&d3));
+				db.set_onclose(Some(on_close.as_ref().unchecked_ref()));
+				on_close.forget();
 				s1(Ok(db));
 			}
 			Err(e) => s1(Err(js_err(e))),
@@ -108,6 +117,35 @@ pub async fn open(
 	req.set_onerror(None);
 	req.set_onblocked(None);
 	out
+}
+
+thread_local! {
+	/// Open connections by database name.
+	static CACHED: RefCell<HashMap<String, IdbDatabase>> = RefCell::new(HashMap::new());
+}
+
+fn forget_cached(db: &IdbDatabase) {
+	CACHED.with(|c| c.borrow_mut().retain(|_, d| d != db));
+}
+
+/// One shared connection to `name` (see [`open`]), reopened after the
+/// browser or a newer version in another tab closed it.
+pub async fn cached(
+	name: &str,
+	version: u32,
+	upgrade: fn(&IdbDatabase, &IdbTransaction),
+) -> IdbResult<IdbDatabase> {
+	if let Some(d) = CACHED.with(|c| c.borrow().get(name).cloned()) {
+		return Ok(d);
+	}
+	let d = open(name, version, upgrade).await?;
+	// Opened twice at once: keep the first, close this one.
+	if let Some(first) = CACHED.with(|c| c.borrow().get(name).cloned()) {
+		d.close();
+		return Ok(first);
+	}
+	CACHED.with(|c| c.borrow_mut().insert(name.to_string(), d.clone()));
+	Ok(d)
 }
 
 /// The result of a request.

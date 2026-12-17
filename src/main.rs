@@ -25,9 +25,9 @@ fn App() -> impl IntoView {
 	resources::auth::provide_session();
 	// Automations follow the signed-in account (they run only when this
 	// device's switch is on).
-	let auth = resources::auth::session();
+	let did = resources::auth::session_did();
 	Effect::new(move |_| {
-		let did = auth.with(|a| a.did.clone());
+		let did = did.get();
 		automations::runner::sync_session((!did.is_empty()).then_some(did));
 	});
 

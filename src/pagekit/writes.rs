@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use super::{PAGE, PAGE_FOLLOW, PAGE_ITEM, PAGE_REVIEW, next_tid, now_iso, page_tags_field};
 use crate::core::feed::RawRecord;
 use crate::core::lexicon::{Page, PageFollow, PageItem, PageReview, Validate};
+use crate::core::time::parse_datetime_ms;
 use crate::resources::auth::AuthData;
 use crate::xrpc::{XrpcError, identity, repo, split_at_uri};
 
@@ -519,20 +520,32 @@ pub fn owner_decides(
 		return out;
 	}
 	let prefix = format!("at://{owner}/{PAGE_REVIEW}/");
+	let at = |v: &Value| str_of(v, "createdAt").and_then(parse_datetime_ms).unwrap_or(0);
+	// The owner's hides of other versions, and the owner's latest accept of
+	// any version: as in `core::page::assemble`, a hide follows the item to
+	// its later versions until a strictly later accept of the owner lifts it.
+	let mut other_hides: Vec<i64> = Vec::new();
+	let mut last_accept: Option<i64> = None;
 	for r in reviews.iter().filter(|r| r.uri.starts_with(&prefix)) {
 		let v = &r.value;
 		let Some(item) = v.get("item") else { continue };
 		if str_of(v, "page") != Some(page_uri) || str_of(item, "uri") != Some(&entry.uri) {
 			continue;
 		}
-		if str_of(v, "decision") == Some("hide") {
-			out.decision = true;
+		let same_version = str_of(item, "cid") == Some(&entry.cid);
+		match str_of(v, "decision") {
+			Some("hide") if same_version => out.decision = true,
+			Some("hide") => other_hides.push(at(v)),
+			Some("accept") => {
+				last_accept = last_accept.max(Some(at(v)));
+				if same_version {
+					out.decision = true;
+				}
+			}
+			_ => {}
 		}
-		if str_of(item, "cid") != Some(&entry.cid) {
+		if !same_version {
 			continue;
-		}
-		if str_of(v, "decision") == Some("accept") {
-			out.decision = true;
 		}
 		if v.get("labels").is_some_and(Value::is_array) {
 			out.labels = true;
@@ -540,6 +553,9 @@ pub fn owner_decides(
 		if v.get("position").is_some_and(Value::is_string) {
 			out.position = true;
 		}
+	}
+	if other_hides.iter().any(|h| last_accept.is_none_or(|a| a <= *h)) {
+		out.decision = true;
 	}
 	out
 }
@@ -716,6 +732,16 @@ mod tests {
 		assert!(superseded_reviews(&existing, "did:plc:e", &hide).is_empty());
 		let od = owner_decides(PAGE_URI, "did:plc:o", &existing, &item, "did:plc:e");
 		assert_eq!(od, OwnerDecides { decision: true, labels: true, position: true });
+
+		// The owner hid version c1, restored it, then the item was edited (c2):
+		// the hide no longer follows, so an editor may decide c2.
+		let edited = StrongRef { cid: "c2".into(), ..item.clone() };
+		let hide = rev("e", "hide", json!({"createdAt": "2026-01-01T00:00:00.000Z"}));
+		let restore = rev("f", "accept", json!({"createdAt": "2026-01-02T00:00:00.000Z"}));
+		let od = owner_decides(PAGE_URI, "did:plc:o", &[hide.clone()], &edited, "did:plc:e");
+		assert!(od.decision, "a hide follows to later versions");
+		let od = owner_decides(PAGE_URI, "did:plc:o", &[hide, restore], &edited, "did:plc:e");
+		assert_eq!(od, OwnerDecides::default());
 		assert_eq!(
 			review_record(&ReviewInput { labels: Some(vec![]), ..mv }, "t")["labels"],
 			json!([])

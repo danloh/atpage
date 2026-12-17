@@ -32,7 +32,7 @@ fn handle_or_did(profiles: &HashMap<String, ProfileRes>, did: &str) -> String {
 
 #[component]
 pub fn PagesPage() -> impl IntoView {
-	let auth = use_auth("/pages");
+	use_auth("/pages");
 	let tab = RwSignal::new(Tab::Updates);
 	let pages = RwSignal::new(None::<Vec<MyPage>>);
 	let owners = RwSignal::new(HashMap::<String, ProfileRes>::new());
@@ -40,7 +40,7 @@ pub fn PagesPage() -> impl IntoView {
 	let error = RwSignal::new(None::<String>);
 
 	Effect::new(move |_| {
-		let did = auth.get().did;
+		let did = crate::resources::auth::session_did().get();
 		if did.is_empty() {
 			return;
 		}

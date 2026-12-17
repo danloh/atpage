@@ -3,9 +3,12 @@
 //! `fetch` for `fetchUrl` and webhooks (only hosts that allow browser
 //! requests, CORS), and Web Notifications.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use serde_json::{Map, Value, json};
-use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
+use wasm_bindgen::{JsCast, JsValue};
 
 use super::engine::run::{
 	EffectError, EffectResult, Effects, FoundRecord, HttpRequest, HttpResponse, NotifyRequest,
@@ -319,8 +322,10 @@ impl Effects for WebEffects {
 					.map(|r| FoundRecord { uri: r.uri, cid: r.cid, value: r.value })
 					.collect())
 			}
-			// No backlink index here: nothing found.
-			SearchRequest::Backlinks { .. } => Ok(Vec::new()),
+			// No backlink index here: say so rather than find nothing.
+			SearchRequest::Backlinks { .. } => Err(EffectError::permanent(
+				"searchRecords: the backlinks source is not available in this app",
+			)),
 			SearchRequest::Posts { query: q, limit } => {
 				let auth = self.auth()?;
 				let limit = limit.to_string();
@@ -465,20 +470,51 @@ impl Effects for WebEffects {
 		let n = web_sys::Notification::new_with_options(&req.title, &opts)
 			.map_err(|e| EffectError::transient(format!("notification failed: {e:?}")))?;
 		if let Some(target) = notification_target(req.link.as_deref()) {
+			// The handlers live until the notification is clicked or closed.
+			let handlers: Rc<RefCell<Vec<Closure<dyn FnMut()>>>> = Rc::default();
+			let release = {
+				let (n, handlers) = (n.clone(), handlers.clone());
+				move || {
+					n.set_onclick(None);
+					n.set_onclose(None);
+					// Not while one of them runs: drop them on the next tick.
+					let handlers = handlers.clone();
+					gloo::timers::callback::Timeout::new(0, move || handlers.borrow_mut().clear())
+						.forget();
+				}
+			};
+			let on_close = release.clone();
 			let onclick = Closure::<dyn FnMut()>::new(move || {
+				release();
 				let Some(w) = web_sys::window() else { return };
 				let _ = w.focus();
 				if target.starts_with('/') {
-					let _ = w.location().set_href(&crate::helper::base::href(&target));
+					open_in_app(&w, &crate::helper::base::href(&target));
 				} else {
 					let _ = w.open_with_url_and_target(&target, "_blank");
 				}
 			});
+			let onclose = Closure::<dyn FnMut()>::new(on_close);
 			n.set_onclick(Some(onclick.as_ref().unchecked_ref()));
-			// Lives as long as the notification may be clicked.
-			onclick.forget();
+			n.set_onclose(Some(onclose.as_ref().unchecked_ref()));
+			handlers.borrow_mut().extend([onclick, onclose]);
 		}
 		Ok(())
+	}
+}
+
+/// Opens an app path without reloading the page (a reload would restart the
+/// automations and their live streams): the router follows `popstate`.
+fn open_in_app(w: &web_sys::Window, url: &str) {
+	let pushed = w.history().and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(url)));
+	let event = web_sys::Event::new("popstate");
+	match (pushed, event) {
+		(Ok(()), Ok(ev)) => {
+			let _ = w.dispatch_event(&ev);
+		}
+		_ => {
+			let _ = w.location().set_href(url);
+		}
 	}
 }
 

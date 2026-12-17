@@ -14,33 +14,29 @@ use crate::resources::auth::{ProfileRes, get_profile};
 /// endpoint `/:handle`
 #[component]
 pub fn AtPage() -> impl IntoView {
+	// Read reactively: going from one `/:handle` to another reuses this view.
 	let params = use_params_map();
-	let handle: String = params.read().get("handle").unwrap_or_default();
-	if handle.trim().is_empty() {
-		return "No Data".into_any();
-	}
-
 	let query = use_query_map();
-	let f: String = query.read().get("f").unwrap_or_default();
+	let handle = Memo::new(move |_| params.read().get("handle").unwrap_or_default());
+	let filter = Memo::new(move |_| query.read().get("f").unwrap_or_default());
 
-	let txt = format!("{} | atpage", &handle);
-	let profile = LocalResource::new(move || get_profile(handle.clone()));
+	let profile = LocalResource::new(move || {
+		let h = handle.get();
+		async move {
+			if h.trim().is_empty() { Err("no handle".to_string()) } else { get_profile(h).await }
+		}
+	});
 
 	view! {
-		<Title text={txt} />
+		<Title text=move || format!("{} | atpage", handle.get()) />
 		<Suspense fallback=move || "Loading" >
 			{move || match profile.get() {
-				Some(p) => {
-					match p {
-						Ok(profile) => { view! { <AtView profile filter={f.clone()} /> }.into_any() }
-						Err(_e) => "".into_any()
-					}
-				}
-				None => "".into_any()
+				Some(Ok(profile)) => view! { <AtView profile filter=filter.get() /> }.into_any(),
+				Some(Err(_)) if handle.with(|h| h.trim().is_empty()) => "No Data".into_any(),
+				_ => "".into_any(),
 			}}
 		</Suspense>
 	}
-	.into_any()
 }
 
 #[component]
@@ -281,7 +277,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 							class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
 							style="color: #AE2983;"
 							on:click=move |_| {
-								let share_url = format!("https://bsky.app/intent/compose?text={}", txt.get());
+								let share_url = format!("https://bsky.app/intent/compose?text={}", js_sys::encode_uri_component(&txt.get()));
 								_ = window().open_with_url(&share_url);
 							}
 						>
@@ -292,7 +288,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 							style="color: #AE2983;"
 							on:click=move |_| {
 								let share_url = format!(
-									"https://www.linkedin.com/sharing/share-offsite/?url={}", txt.get()
+									"https://www.linkedin.com/sharing/share-offsite/?url={}", js_sys::encode_uri_component(&txt.get())
 								);
 								_ = window().open_with_url(&share_url);
 							}
@@ -304,7 +300,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 							style="color: #AE2983;"
 							on:click=move |_| {
 								let share_url = format!(
-									"https://www.facebook.com/sharer.php?u={}", txt.get()
+									"https://www.facebook.com/sharer.php?u={}", js_sys::encode_uri_component(&txt.get())
 								);
 								_ = window().open_with_url(&share_url);
 							}
@@ -316,7 +312,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 							style="color: #AE2983;"
 							on:click=move |_| {
 								let share_url = format!(
-									"https://www.threads.net/intent/post?text={}", txt.get()
+									"https://www.threads.net/intent/post?text={}", js_sys::encode_uri_component(&txt.get())
 								);
 								_ = window().open_with_url(&share_url);
 							}
@@ -328,7 +324,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 							style="color: #AE2983;"
 							on:click=move |_| {
 								let share_url = format!(
-									"https://x.com/intent/tweet?text={}", txt.get()
+									"https://x.com/intent/tweet?text={}", js_sys::encode_uri_component(&txt.get())
 								);
 								_ = window().open_with_url(&share_url);
 							}

@@ -70,7 +70,7 @@ pub fn self_labels(value: &Value) -> Vec<String> {
 		.filter(|v| !v.is_empty() && *v != "!no-unauthenticated")
 		.map(str::to_string)
 		.collect();
-	out.dedup();
+	crate::helper::utils::dedup_stable(&mut out);
 	out
 }
 

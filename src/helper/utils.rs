@@ -1,16 +1,3 @@
-use leptos::prelude::request_animation_frame;
-use leptos_router::NavigateOptions;
-use leptos_router::hooks::use_navigate;
-
-/// navigate page
-pub fn go_to(page: impl AsRef<str>) {
-	let navigate = use_navigate();
-	let page = page.as_ref().to_string();
-	request_animation_frame(move || {
-		navigate(&page, NavigateOptions::default());
-	});
-}
-
 /// `s` when it is an http(s) URL with a host and no userinfo (never
 /// `javascript:` or `data:`).
 pub fn safe_http_url(s: &str) -> Option<String> {
@@ -70,6 +57,13 @@ pub fn linkify(text: &str) -> Vec<(String, bool)> {
 	out
 }
 
+/// Drops repeated items, keeping the first of each in place (`Vec::dedup`
+/// only drops adjacent ones).
+pub fn dedup_stable<T: Eq + std::hash::Hash + Clone>(v: &mut Vec<T>) {
+	let mut seen = std::collections::HashSet::new();
+	v.retain(|x| seen.insert(x.clone()));
+}
+
 /// get URL's domain name
 pub fn get_host(uri: &str) -> String {
 	let new_uri = uri.replace("http://", "").replace("https://", "").replace("www.", "");
@@ -107,6 +101,13 @@ mod tests {
 		assert!(!https_or_loopback("http://localhost.evil.com"));
 		assert!(!https_or_loopback("http://127.0.0.1.evil.com"));
 		assert!(!https_or_loopback("http://bsky.social"));
+	}
+
+	#[test]
+	fn dedup_stable_drops_any_repeat() {
+		let mut v = vec!["b", "a", "b", "c", "a"];
+		dedup_stable(&mut v);
+		assert_eq!(v, ["b", "a", "c"]);
 	}
 
 	#[test]

@@ -163,6 +163,9 @@ pub fn device_id(did: &str) -> String {
 /// The lease record through the account's PDS.
 pub struct PdsLease {
 	pub did: String,
+	/// The session to write with; `None` uses the current one. Signing out
+	/// passes the session it is about to clear.
+	pub auth: Option<crate::resources::auth::AuthData>,
 }
 
 impl LeaseIo for PdsLease {
@@ -179,7 +182,7 @@ impl LeaseIo for PdsLease {
 	}
 
 	async fn write(&self, record: &Value, cid: Option<&str>) -> Result<bool, String> {
-		let auth = crate::resources::auth::current_session();
+		let auth = self.auth.clone().unwrap_or_else(crate::resources::auth::current_session);
 		if auth.did != self.did {
 			return Err("signed out".into());
 		}

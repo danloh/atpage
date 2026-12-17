@@ -12,13 +12,13 @@ use crate::resources::auth::{current_session, use_auth};
 
 #[component]
 pub fn AppsPage() -> impl IntoView {
-	let auth = use_auth("/apps");
+	use_auth("/apps");
 	let st = feedmod::state();
 	let error = RwSignal::new(None::<String>);
 	let saving = RwSignal::new(false);
 
 	Effect::new(move |_| {
-		let did = auth.get().did;
+		let did = crate::resources::auth::session_did().get();
 		if !did.is_empty() {
 			spawn_local(async move { st.load(&did, false).await });
 		}

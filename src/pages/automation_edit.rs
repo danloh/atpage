@@ -141,10 +141,10 @@ fn fields(type_name: &str) -> Vec<F> {
 		}
 		t::SEARCH_RECORDS => vec![
 			f("name", "Name", Text, true),
-			f("source", "Source", Select(&["repo", "posts", "backlinks"]), true),
+			// `backlinks` needs a backlink index this app does not have.
+			f("source", "Source", Select(&["repo", "posts"]), true),
 			f("repo", "Repo (DID)", Text, false),
 			f("collection", "Collection", Text, false),
-			f("subject", "Subject (backlinks)", Text, false),
 			f("query", "Query (posts)", Text, false),
 			f("where", "Where", Assertions, false),
 			f("limit", "Limit", Num, false),
@@ -163,7 +163,7 @@ fn fields(type_name: &str) -> Vec<F> {
 			f("preserveOnDuplicate", "Keep when copied", Bool, false),
 		],
 		t::FOR_EACH => vec![
-			f("path", "List (e.g. {{steps.found.records}})", Text, true),
+			f("path", "List (a path, e.g. steps.found.items)", Text, true),
 			f("as", "Item name", Text, false),
 			f("maxItems", "At most", Num, false),
 			f("steps", "Steps", Steps, true),
@@ -588,6 +588,8 @@ fn step_list(ed: Ed, obj: String, key: &'static str, depth: usize) -> AnyView {
 					if ty.is_empty() {
 						return;
 					}
+					// Back to "+ Add a step…": this picker is not re-rendered.
+					event_target::<web_sys::HtmlSelectElement>(&ev).set_value("");
 					let step = ed.draft.with_untracked(|d| new_step(&ty, d));
 					ed.edit_array(&o, key, |a| a.push(step));
 				}
@@ -615,9 +617,19 @@ fn new_trigger(ty: &str) -> Value {
 	}
 }
 
+/// The DIDs of the accounts in `text` (one handle or DID per line), in order.
+async fn resolve_dids(text: &str) -> Result<Vec<String>, String> {
+	let mut out = Vec::new();
+	for line in text.lines().map(|l| l.trim().trim_start_matches('@')).filter(|l| !l.is_empty()) {
+		out.push(identity::resolve_actor(line).await.map_err(|e| format!("{line}: {e}"))?);
+	}
+	crate::helper::utils::dedup_stable(&mut out);
+	Ok(out)
+}
+
 fn trigger_view(
 	ed: Ed,
-	did_text: RwSignal<String>,
+	did_text: StoredValue<String>,
 	error: RwSignal<Option<String>>,
 ) -> impl IntoView {
 	move || {
@@ -672,24 +684,22 @@ fn trigger_view(
 				};
 				let actors = ed.read_str("/trigger/actors");
 				let dids = ed.read("/trigger/dids").as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default();
-				did_text.set(dids);
+				// What the box holds until it is resolved (not tracked: this
+				// view only re-renders on reshape).
+				did_text.set_value(dids.clone());
 				let resolve = move |_| {
-					let text = did_text.get_untracked();
+					let text = did_text.get_value();
 					spawn_local(async move {
-						let mut out = Vec::new();
-						for line in text.lines().map(|l| l.trim().trim_start_matches('@')).filter(|l| !l.is_empty()) {
-							match identity::resolve_actor(line).await {
-								Ok(did) => out.push(did),
-								Err(e) => {
-									let _ = error.try_set(Some(format!("{line}: {e}")));
-									return;
-								}
+						match resolve_dids(&text).await {
+							Ok(out) => {
+								let _ = ed.draft.try_update(|d| d["trigger"]["dids"] = json!(out));
+								let _ = error.try_set(None);
+								ed.reshape();
+							}
+							Err(e) => {
+								let _ = error.try_set(Some(e));
 							}
 						}
-						out.dedup();
-						let _ = ed.draft.try_update(|d| d["trigger"]["dids"] = json!(out));
-						let _ = error.try_set(None);
-						ed.reshape();
 					});
 				};
 				view! {
@@ -735,8 +745,8 @@ fn trigger_view(
 									<textarea
 										class=AREA
 										rows="3"
-										prop:value=move || did_text.get()
-										on:input=move |ev| did_text.set(event_target_value(&ev))
+										prop:value=dids
+										on:input=move |ev| did_text.set_value(event_target_value(&ev))
 										on:change=resolve
 									></textarea>
 								</label>
@@ -858,7 +868,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 	let busy = RwSignal::new(false);
 	let json_mode = RwSignal::new(false);
 	let json_text = RwSignal::new(String::new());
-	let did_text = RwSignal::new(String::new());
+	let did_text = StoredValue::new(String::new());
 	let fill = RwSignal::new(None::<&'static str>);
 	let tested = RwSignal::new(None::<Result<(String, RunResult), String>>);
 	let secret_inputs = RwSignal::new(std::collections::BTreeMap::<String, String>::new());
@@ -915,10 +925,22 @@ pub fn AutomationEditPage() -> impl IntoView {
 	};
 
 	let save = move |_| {
-		let value = ed.draft.get_untracked();
+		let mut value = ed.draft.get_untracked();
 		busy.set(true);
 		error.set(None);
 		spawn_local(async move {
+			// Accounts typed but not resolved yet (the box resolves on change);
+			// in JSON mode the box is not shown and the JSON decides.
+			if !json_mode.get_untracked() && value["trigger"]["actors"] == "dids" {
+				match resolve_dids(&did_text.get_value()).await {
+					Ok(dids) => value["trigger"]["dids"] = json!(dids),
+					Err(e) => {
+						let _ = error.try_set(Some(e));
+						let _ = busy.try_set(false);
+						return;
+					}
+				}
+			}
 			let auth = current_session();
 			let out = match current.get_untracked() {
 				Some(cur) => update_automation(&auth, &cur, &value).await,
@@ -952,10 +974,14 @@ pub fn AutomationEditPage() -> impl IntoView {
 		});
 	};
 
+	// The secrets in use: re-rendering on every keystroke elsewhere would
+	// wipe values typed here and not saved yet.
+	let used_secrets = Memo::new(move |_| {
+		checked.with(|c| c.as_ref().ok().map(|a| secret_hosts(&a.steps))).unwrap_or_default()
+	});
 	let secrets_view = move || {
 		secrets_rev.track();
-		let Ok(a) = checked.get() else { return None };
-		let used = secret_hosts(&a.steps);
+		let used = used_secrets.get();
 		if used.is_empty() {
 			return None;
 		}
@@ -993,6 +1019,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 							type="password"
 							class="input input-xs input-bordered flex-1"
 							placeholder="Value"
+							prop:value=secret_inputs.with_untracked(|m| m.get(&name).cloned().unwrap_or_default())
 							on:input=move |ev| {
 								let v = event_target_value(&ev);
 								secret_inputs.update(|m| {

@@ -92,7 +92,7 @@ fn upgrade(db: &IdbDatabase, _t: &IdbTransaction) {
 }
 
 async fn db() -> CryptoResult<IdbDatabase> {
-	idb::open(DB, 1, upgrade).await
+	idb::cached(DB, 1, upgrade).await
 }
 
 /// Saves a key pair under `id`.

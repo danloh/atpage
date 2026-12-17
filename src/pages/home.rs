@@ -4,11 +4,10 @@ use leptos::task::spawn_local;
 use leptos_meta::Title;
 use leptos_use_textarea_autosize::{UseTextareaAutosizeReturn, use_textarea_autosize};
 
-use crate::helper::utils::go_to;
 use crate::resources::atpage::{
 	AtPageValue, LinkEntry, fetch_atpage, put_atpage_record, sorted_links,
 };
-use crate::resources::auth::{get_profile, use_auth};
+use crate::resources::auth::{current_session, get_profile, use_auth};
 
 /// endpoint `/`
 #[component]
@@ -83,12 +82,16 @@ pub fn Home() -> impl IntoView {
 /// endpoint `/setup`
 #[component]
 pub fn SetupPage() -> impl IntoView {
-	let auth = use_auth("/setup");
-	if auth.get().is_null() {
-		go_to("/login?to=/setup");
-	}
-
-	let profile = LocalResource::new(move || get_profile(auth.get().handle));
+	// Sends signed-out visitors to the login page.
+	use_auth("/setup");
+	// The account, not the session: a token refresh must not reload the form.
+	let did = crate::resources::auth::session_did();
+	let profile = LocalResource::new(move || {
+		let did = did.get();
+		async move {
+			if did.is_empty() { Err("signed out".to_string()) } else { get_profile(did).await }
+		}
+	});
 
 	view! {
 		<Title text="Setup atpage" />
@@ -165,6 +168,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 
 	let links: RwSignal<Vec<LinkEntry>> = RwSignal::new(sorted_links(val.links));
 	let disable_btn = RwSignal::new(false);
+	let save_error = RwSignal::new(None::<String>);
 	// the link form: None = closed, Some("") = adding, Some(url) = editing that link
 	let editing: RwSignal<Option<String>> = RwSignal::new(None);
 
@@ -261,6 +265,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 				placeholder="Customize the style/css of my atpage"
 				on:input=move |evt| set_style.set(event_target_value(&evt))
 			></textarea>
+			{move || save_error.get().map(|e| view! { <div class="alert alert-error text-sm mt-4">{format!("Not saved: {e}")}</div> })}
 			<button
 				class="btn text-success mt-4"
 				disabled={disable_btn}
@@ -283,14 +288,21 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 							..Default::default()
 						};
 
-						// gloo::console::log!("value: ", format!("{:?}", new_data));
-						let auth = use_auth("/setup");
-						_ = put_atpage_record(auth.get(), &new_data).await;
-
-						disable_btn.set(false);
-						window()
-						  .open_with_url_and_target(&crate::helper::base::href(&format!("/{}", auth.get().handle)), "_self")
-							.unwrap();
+						let auth = current_session();
+						match put_atpage_record(auth.clone(), &new_data).await {
+							Ok(_) => {
+								window()
+									.open_with_url_and_target(
+										&crate::helper::base::href(&format!("/{}", auth.handle)),
+										"_self",
+									)
+									.unwrap();
+							}
+							Err(e) => {
+								save_error.set(Some(e));
+								disable_btn.set(false);
+							}
+						}
 					});
 				}
 			>

@@ -192,7 +192,7 @@ impl Ctx {
 
 #[component]
 pub fn AppEditPage() -> impl IntoView {
-	let auth = use_auth("/apps/edit");
+	use_auth("/apps/edit");
 	let st = feedmod::state();
 	let query = use_query_map();
 	let navigate = StoredValue::new_local(use_navigate());
@@ -222,7 +222,7 @@ pub fn AppEditPage() -> impl IntoView {
 	// Load the record being edited.
 	if let Some(key) = key.clone() {
 		Effect::new(move |_| {
-			let did = auth.get().did;
+			let did = crate::resources::auth::session_did().get();
 			if did.is_empty() {
 				return;
 			}

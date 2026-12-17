@@ -152,10 +152,28 @@ pub fn TopicPage() -> impl IntoView {
 		note_day: RwSignal::new(None),
 		collapsed: RwSignal::new(HashSet::new()),
 	};
-	Effect::new(move |_| {
-		params.track();
-		auth.with(|a| a.did.clone());
+	// Another page (or account) in the same view: start from a clean state,
+	// so nothing of the last page (its follow button, filters, layout) stays.
+	let page_key = Memo::new(move |_| params.with(|p| (p.get("name"), p.get("rkey"))));
+	let viewer_did = crate::resources::auth::session_did();
+	Effect::new(move |prev: Option<(Option<String>, Option<String>)>| {
+		let key = page_key.get();
+		viewer_did.track();
+		following.set(None);
+		if prev.is_some_and(|p| p != key) {
+			page.set(None);
+			error.set(None);
+			load_error.set(None);
+			view_prefs.set(None);
+			layout_pref.set(None);
+			label_filter.set(HashSet::new());
+			labels_open.set(false);
+			ctx.open_qa.set(HashSet::new());
+			ctx.note_day.set(None);
+			ctx.collapsed.set(HashSet::new());
+		}
 		load();
+		key
 	});
 
 	// the "Add entry" form, opened from the header row
@@ -1598,6 +1616,19 @@ fn HiddenList(ctx: Ctx, page: Arc<LoadedPage>) -> impl IntoView {
 				position: None,
 			};
 			let reviews = page.gathered.reviews.clone();
+			// An editor's restore would change nothing where the owner decided.
+			let by_owner =
+				owner_decides(&page.uri, page.owner(), &reviews, &input.item, &current_session().did)
+					.decision;
+			if by_owner {
+				return view! {
+					<li class="flex items-center gap-2 text-sm">
+						<span class="flex-1 min-w-0 truncate">{what}" · "{who}</span>
+						<span class="text-xs opacity-60">"Hidden by the owner"</span>
+					</li>
+				}
+				.into_any();
+			}
 			view! {
 				<li class="flex items-center gap-2 text-sm">
 					<span class="flex-1 min-w-0 truncate">{what}" · "{who}</span>
@@ -1614,6 +1645,7 @@ fn HiddenList(ctx: Ctx, page: Arc<LoadedPage>) -> impl IntoView {
 					</button>
 				</li>
 			}
+			.into_any()
 		})
 		.collect_view();
 	view! {

@@ -244,6 +244,21 @@ pub fn sync_session(did: Option<String>) {
 	changed();
 }
 
+/// Before signing out: stops the automations and gives up this device's
+/// lease while `auth` still works (a write after sign-out would fail and
+/// leave other devices locked out until the lease expires). Waits at most
+/// 3 s. Stops at once; the returned future gives up the lease.
+pub fn release_for_logout(auth: crate::resources::auth::AuthData) -> impl Future<Output = ()> {
+	let release = RUNNER.with(|r| r.borrow_mut().take()).and_then(|old| old.shut(Some(auth)));
+	changed();
+	async move {
+		if let Some(release) = release {
+			let timer = gloo::timers::future::TimeoutFuture::new(3_000);
+			futures::future::select(release, timer).await;
+		}
+	}
+}
+
 fn idle_of(a: &Automation, store: &Shared, uri: &str, cid: &str) -> Option<Idle> {
 	if !a.enabled() {
 		Some(Idle::Disabled)
@@ -482,6 +497,17 @@ impl Runner {
 
 	/// Stops running here, ends the lease loop, gives up the lease and the lock.
 	pub fn stop(&self) {
+		if let Some(release) = self.shut(None) {
+			spawn_local(release);
+		}
+	}
+
+	/// [`Runner::stop`], returning the lease release (when this device holds
+	/// the lease) for the caller to run, written with `auth` when given.
+	fn shut(
+		&self,
+		auth: Option<crate::resources::auth::AuthData>,
+	) -> Option<LocalBoxFuture<'static, ()>> {
 		self.halt();
 		let (held, device, did) = {
 			let mut i = self.0.borrow_mut();
@@ -494,14 +520,14 @@ impl Runner {
 			(held, i.device.clone(), i.did.clone())
 		};
 		self.release_lock();
-		if held {
-			spawn_local(async move {
-				if let Err(e) = release(&PdsLease { did }, &device, now_ms()).await {
+		changed();
+		held.then(|| {
+			Box::pin(async move {
+				if let Err(e) = release(&PdsLease { did, auth }, &device, now_ms()).await {
 					leptos::logging::warn!("[atpage] automations: lease not released: {e}");
 				}
-			});
-		}
-		changed();
+			}) as LocalBoxFuture<'static, ()>
+		})
 	}
 
 	// ---- The lease: which device runs them ----
@@ -522,7 +548,7 @@ impl Runner {
 			(i.lease_gen, i.device.clone(), i.did.clone())
 		};
 		changed();
-		let io = PdsLease { did };
+		let io = PdsLease { did, auth: None };
 		while self.lease_live(generation) {
 			let mut wait = RENEW_MS;
 			let at = now_ms();

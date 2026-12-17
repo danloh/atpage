@@ -67,6 +67,8 @@ impl AuthData {
 
 struct Store {
 	auth: Signal<AuthData>,
+	/// The account alone: unchanged when tokens are refreshed.
+	did: Memo<String>,
 	set_auth: WriteSignal<AuthData>,
 	del_auth: Rc<dyn Fn()>,
 }
@@ -83,7 +85,8 @@ pub fn provide_session() {
 	STORE.with(|s| {
 		if s.borrow().is_none() {
 			let (auth, set_auth, del_auth) = use_local_storage::<AuthData, JsonSerdeCodec>("auth");
-			*s.borrow_mut() = Some(Store { auth, set_auth, del_auth: Rc::new(del_auth) });
+			let did = Memo::new(move |_| auth.with(|a| a.did.clone()));
+			*s.borrow_mut() = Some(Store { auth, did, set_auth, del_auth: Rc::new(del_auth) });
 		}
 	});
 }
@@ -92,6 +95,14 @@ pub fn provide_session() {
 pub fn session() -> Signal<AuthData> {
 	provide_session();
 	STORE.with(|s| s.borrow().as_ref().map(|s| s.auth)).unwrap_or_default()
+}
+
+/// The signed-in account's DID (empty when signed out). Unlike [`session`],
+/// it does not change when the tokens are refreshed: track this, not the
+/// session, to load data or fill forms.
+pub fn session_did() -> Memo<String> {
+	provide_session();
+	STORE.with(|s| s.borrow().as_ref().map(|s| s.did)).expect("session store")
 }
 
 /// The current session without tracking.
@@ -112,12 +123,21 @@ pub(crate) fn set_session(data: AuthData) {
 pub fn logout() {
 	provide_session();
 	let auth = current_session();
-	if auth.oauth.is_some() {
-		spawn_local(async move { super::oauth::revoke(&auth).await });
-	}
+	// Stop the automations first: their lease is given up with this session,
+	// so it must not be revoked before that write.
+	let release =
+		(!auth.is_null()).then(|| crate::automations::runner::release_for_logout(auth.clone()));
 	STORE.with(|s| {
 		if let Some(s) = s.borrow().as_ref() {
 			(s.del_auth)();
+		}
+	});
+	spawn_local(async move {
+		if let Some(release) = release {
+			release.await;
+		}
+		if auth.oauth.is_some() {
+			super::oauth::revoke(&auth).await;
 		}
 	});
 }

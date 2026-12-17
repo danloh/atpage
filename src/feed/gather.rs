@@ -280,7 +280,7 @@ async fn sources(
 pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 	let rules: Vec<_> = req.collections.iter().map(CollectionSpec::rule).collect();
 	let mut nsids: Vec<String> = rules.iter().map(|r| r.nsid.clone()).collect();
-	nsids.dedup();
+	crate::helper::utils::dedup_stable(&mut nsids);
 	if nsids.is_empty() {
 		return Ok(FeedPage::default());
 	}

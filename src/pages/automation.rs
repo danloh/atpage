@@ -97,7 +97,7 @@ pub fn AutomationPage() -> impl IntoView {
 			.unwrap_or_default()
 	};
 	let is_owner = move || {
-		let did = auth.get().did;
+		let did = crate::resources::auth::session_did().get();
 		!did.is_empty() && did == owner()
 	};
 
@@ -169,7 +169,7 @@ pub fn AutomationPage() -> impl IntoView {
 
 	let recent_runs = LocalResource::new(move || {
 		runner::version().track();
-		let did = auth.get().did;
+		let did = crate::resources::auth::session_did().get();
 		let uri = record.with(|r| r.as_ref().map(|r| r.uri.clone()));
 		async move {
 			match uri {

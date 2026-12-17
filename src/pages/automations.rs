@@ -36,7 +36,7 @@ fn record_of(l: &Loaded) -> repo::Record {
 
 #[component]
 pub fn AutomationsPage() -> impl IntoView {
-	let auth = use_auth("/automations");
+	use_auth("/automations");
 	let tab = RwSignal::new(Tab::Mine);
 	let message = RwSignal::new(None::<String>);
 	let busy = RwSignal::new(None::<String>);
@@ -243,7 +243,7 @@ pub fn AutomationsPage() -> impl IntoView {
 	let runs = LocalResource::new(move || {
 		log_rev.track();
 		runner::version().track();
-		let did = auth.get().did;
+		let did = crate::resources::auth::session_did().get();
 		async move { if did.is_empty() { Vec::new() } else { log::list(&did, None, 200).await } }
 	});
 	let log_view = move || {
