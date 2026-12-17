@@ -1,5 +1,42 @@
 @import "tailwindcss";
-@plugin "daisyui" {themes: light --default}
+@plugin "daisyui" {themes: light}
+
+/* The app's theme: deep teal with rust, as on the home page. Users' own
+   pages (`/:handle`) keep `light`, since their CSS is written against it. */
+@plugin "daisyui/theme" {
+  name: "atpage";
+  default: true;
+  prefersdark: false;
+  color-scheme: dark;
+  --color-base-100: #173b49;
+  --color-base-200: #12313d;
+  --color-base-300: #0d2731;
+  --color-base-content: #f3ede4;
+  --color-primary: #b7410e;
+  --color-primary-content: #ffffff;
+  --color-secondary: #f0956a;
+  --color-secondary-content: #2a1206;
+  --color-accent: #5cc2b4;
+  --color-accent-content: #08262a;
+  --color-neutral: #2a5464;
+  --color-neutral-content: #f3ede4;
+  --color-info: #6bb8dc;
+  --color-info-content: #06222e;
+  --color-success: #6cc792;
+  --color-success-content: #072314;
+  --color-warning: #e9b75a;
+  --color-warning-content: #2a1b02;
+  --color-error: #ec7a66;
+  --color-error-content: #2b0904;
+  --radius-selector: 1rem;
+  --radius-field: 0.6rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
 
   /* Hide scrollbar for Chrome, Safari and Opera */
   .no-scrollbar::-webkit-scrollbar {
@@ -38,8 +75,209 @@
   src: url('Fonthlr.woff2') format('woff2');
   font-weight: normal;
   font-style: normal;
+  font-display: swap;
 }
 code, pre, .code-box {
   font-family: "FontWithASyntaxHighlighter", monospace;
   word-break: break-word;
+}
+
+/* Home (`/`): deep teal with a rust glow. Rust (#B7410E) fills buttons;
+   a lighter rust carries text, since #B7410E on teal is too dim to read. */
+.home {
+  --home-bg: #1a404f;
+  --home-bg-deep: #0f2832;
+  --home-rust: #B7410E;
+  --home-rust-light: #F0956A;
+  --home-text: #F3EDE4;
+  --home-muted: rgb(243 237 228 / 0.66);
+  color: var(--home-text);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgb(183 65 14 / 0.22), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgb(183 65 14 / 0.06), transparent 70%),
+    linear-gradient(180deg, var(--home-bg) 0%, var(--home-bg-deep) 100%);
+}
+.home-accent { color: var(--home-rust-light); }
+.home-muted { color: var(--home-muted); }
+.home-tagline { color: var(--home-muted); letter-spacing: 0.01em; }
+.home-logo { box-shadow: 0 10px 40px -8px rgb(183 65 14 / 0.6); }
+
+.home-field {
+  background: rgb(0 0 0 / 0.22);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  transition: border-color .15s, box-shadow .15s;
+}
+.home-field:focus-within {
+  border-color: var(--home-rust-light);
+  box-shadow: 0 0 0 3px rgb(240 149 106 / 0.22);
+}
+.home-field input::placeholder { color: rgb(243 237 228 / 0.38); }
+.home-ghost { color: var(--home-rust-light); }
+.home-ghost:hover { background: rgb(255 255 255 / 0.08); }
+
+.home-cta {
+  background: var(--home-rust);
+  color: #fff;
+  box-shadow: 0 8px 24px -10px rgb(183 65 14 / 0.9);
+  transition: background .15s, transform .15s;
+}
+.home-cta:hover { background: #c94d17; transform: translateY(-1px); }
+
+.home-card {
+  background: rgb(255 255 255 / 0.045);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  transition: border-color .2s, background .2s, transform .2s;
+}
+.home-card:hover {
+  background: rgb(255 255 255 / 0.07);
+  border-color: rgb(240 149 106 / 0.55);
+  transform: translateY(-2px);
+}
+.home-icon { color: var(--home-rust-light); }
+
+.home-link { color: var(--home-muted); transition: color .15s; }
+.home-link:hover { color: var(--home-rust-light); }
+
+.home-mono { filter: brightness(0) invert(1); }
+.home-social { opacity: 0.6; transition: opacity .15s, transform .15s; }
+.home-social:hover { opacity: 1; transform: scale(1.1); }
+
+.home a:focus-visible, .home button:focus-visible {
+  outline: 2px solid var(--home-rust-light);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-cta, .home-card, .home-social { transition: none; transform: none !important; }
+}
+
+/* ---- App chrome (atpage theme; `/:handle` runs `light` and skips this) ---- */
+html:not([data-theme="light"]) body {
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse 80% 340px at 50% -120px, rgb(183 65 14 / 0.20), transparent 70%),
+    linear-gradient(180deg, transparent 0, rgb(0 0 0 / 0.18) 100%);
+  background-attachment: fixed;
+}
+html:not([data-theme="light"]) ::selection { background: rgb(183 65 14 / 0.55); color: #fff; }
+html:not([data-theme="light"]) { scrollbar-color: rgb(243 237 228 / 0.22) transparent; }
+
+.app-nav {
+  background: color-mix(in oklab, var(--color-base-100) 78%, transparent);
+  backdrop-filter: saturate(140%) blur(12px);
+  -webkit-backdrop-filter: saturate(140%) blur(12px);
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 9%, transparent);
+}
+.nav-link {
+  position: relative;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.6rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+  transition: color .15s, background .15s;
+}
+.nav-link:hover { color: var(--color-base-content); background: color-mix(in oklab, var(--color-base-content) 7%, transparent); }
+.nav-link-on { color: var(--color-base-content); }
+.nav-link-on::after {
+  content: "";
+  position: absolute;
+  left: 0.6rem; right: 0.6rem; bottom: -0.55rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-secondary);
+}
+@media (min-width: 640px) { .nav-link { padding: 0.4rem 0.75rem; } }
+
+/* ---- Controls on the atpage theme ---- */
+/* Rust fill is for buttons; as text it is too dim on teal: use the light rust. */
+:root:not([data-theme="light"]) :is(.text-primary, .link-primary) { color: var(--color-secondary); }
+
+/* Alerts: tinted panels, not solid blocks of colour. */
+:root:not([data-theme="light"]) .alert { --tone: var(--color-base-content); }
+:root:not([data-theme="light"]) .alert-info { --tone: var(--color-info); }
+:root:not([data-theme="light"]) .alert-success { --tone: var(--color-success); }
+:root:not([data-theme="light"]) .alert-warning { --tone: var(--color-warning); }
+:root:not([data-theme="light"]) .alert-error { --tone: var(--color-error); }
+:root:not([data-theme="light"]) .alert {
+  background: color-mix(in oklab, var(--tone) 12%, var(--color-base-100));
+  border: 1px solid color-mix(in oklab, var(--tone) 32%, transparent);
+  color: var(--color-base-content);
+  box-shadow: none;
+}
+:root:not([data-theme="light"]) :is(.alert-info, .alert-success, .alert-warning, .alert-error) {
+  color: color-mix(in oklab, var(--tone) 55%, var(--color-base-content));
+}
+
+/* Cards and panels: lifted a touch, with a hairline, so they read on the dark ground. */
+:root:not([data-theme="light"]) :is(.card-border, .card.bg-base-200, .card.bg-base-100) {
+  border-color: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}
+:root:not([data-theme="light"]) .card.bg-base-100 {
+  background-color: color-mix(in oklab, white 3%, var(--color-base-100));
+}
+:root:not([data-theme="light"]) a.card:hover { border-color: color-mix(in oklab, var(--color-secondary) 45%, transparent); }
+/* Dividers drawn with base-300 sink into the dark: draw them as light hairlines. */
+:root:not([data-theme="light"]) .border-base-300 { border-color: color-mix(in oklab, var(--color-base-content) 12%, transparent); }
+
+/* Tabs: the active one carries the light rust. */
+:root:not([data-theme="light"]) .tabs-border > .tab:is(.tab-active, [aria-selected="true"]) { color: var(--color-base-content); }
+:root:not([data-theme="light"]) .tabs-border > .tab:is(.tab-active, [aria-selected="true"])::before { background-color: var(--color-secondary); }
+:root:not([data-theme="light"]) .tabs-box .tab-active { color: var(--color-base-content); }
+
+/* Toggles and checks: on is rust, like the buttons. */
+:root:not([data-theme="light"]) :is(.toggle, .checkbox, .radio):checked {
+  --input-color: var(--color-primary);
+}
+:root:not([data-theme="light"]) .toggle:checked { color: var(--color-primary); border-color: var(--color-primary); }
+:root:not([data-theme="light"]) :is(.checkbox, .radio):checked {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-primary-content);
+}
+:root:not([data-theme="light"]) .radio:checked { background-color: transparent; color: var(--color-primary); }
+
+/* Fields: slightly sunk, with a rust focus ring. */
+:root:not([data-theme="light"]) :is(.input, .select, .textarea, .file-input) {
+  background-color: color-mix(in oklab, black 16%, var(--color-base-100));
+  border-color: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+}
+:root:not([data-theme="light"]) :is(.input, .select, .textarea, .file-input):focus,
+:root:not([data-theme="light"]) :is(.input, .select, .textarea):focus-within {
+  border-color: var(--color-secondary);
+  outline: 2px solid color-mix(in oklab, var(--color-secondary) 30%, transparent);
+  outline-offset: 0;
+}
+:root:not([data-theme="light"]) :is(.input, .textarea) ::placeholder,
+:root:not([data-theme="light"]) :is(input, textarea)::placeholder {
+  color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+}
+
+/* Small quiet buttons (Cancel, Edit as JSON, …) read as actions, not text. */
+:root:not([data-theme="light"]) .btn-ghost:not(.btn-active):not(.btn-square):not(.btn-circle) {
+  color: color-mix(in oklab, var(--color-base-content) 82%, var(--color-secondary));
+}
+:root:not([data-theme="light"]) .btn-ghost:hover { background-color: color-mix(in oklab, var(--color-base-content) 8%, transparent); border-color: transparent; }
+:root:not([data-theme="light"]) .btn-primary:not(:disabled):hover { background-color: #c94d17; border-color: #c94d17; }
+:root:not([data-theme="light"]) .btn:disabled, :root:not([data-theme="light"]) .btn[disabled] {
+  color: color-mix(in oklab, var(--color-base-content) 38%, transparent);
+}
+
+/* Inline code on dark. */
+:root:not([data-theme="light"]) :not(pre) > code {
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  padding: 0.05em 0.35em;
+  border-radius: 0.35em;
+}
+
+/* Touch: fields at 16px on phones, so iOS does not zoom in on focus. */
+@media (max-width: 640px) and (pointer: coarse) {
+  :is(.input, .select, .textarea, input, select, textarea) { font-size: 16px; }
+}
+
+/* Plain buttons (no colour variant): a raised tint, not flat text. */
+:root:not([data-theme="light"]) .btn:not(:is(.btn-primary, .btn-secondary, .btn-accent, .btn-neutral, .btn-info, .btn-success, .btn-warning, .btn-error, .btn-ghost, .btn-link, .btn-outline, .btn-soft, .btn-dash)) {
+  --btn-color: color-mix(in oklab, var(--color-base-content) 11%, var(--color-base-100));
+  --btn-fg: var(--color-base-content);
+  border-color: color-mix(in oklab, var(--color-base-content) 12%, transparent);
 }

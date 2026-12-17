@@ -322,7 +322,7 @@ pub fn AutomationsPage() -> impl IntoView {
 			</div>
 			{device}
 			{move || message.get().map(|m| view! { <div class="alert text-sm break-words">{m}</div> })}
-			<div role="tablist" class="tabs tabs-bordered">
+			<div role="tablist" class="tabs tabs-border">
 				{tab_link(Tab::Mine, "Mine")}
 				{tab_link(Tab::Templates, "Templates")}
 				{tab_link(Tab::Log, "Log")}

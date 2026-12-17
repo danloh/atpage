@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::catalog::{AppEntry, Catalog, CollectionSpec, MAX_APPS};
+use super::catalog::{AppEntry, Catalog, CollectionSpec, MAX_APPS, RefSpec};
 use super::custom::is_custom_app_id;
 use super::refs::{RefLookup, accepts_record, filter_count};
 use crate::core::lexicon::is_tid;
@@ -305,9 +305,37 @@ pub fn merge_specs(a: &CollectionSpec, b: &CollectionSpec) -> CollectionSpec {
 	};
 	let time = if a.time.field.is_some() { a.time.clone() } else { b.time.clone() };
 	let unordered = (a.unordered_keys() || b.unordered_keys()) && time.field.is_some();
+	// References of both, read once each. A reference's filters narrow the
+	// collection, so they stay only where both apps filter it alike.
+	let same_ref = |x: &RefSpec, y: &RefSpec| {
+		x.name == y.name && x.field == y.field && x.collection == y.collection
+	};
+	let mut refs: Vec<RefSpec> = Vec::new();
+	for r in a.refs() {
+		let other = b.refs().iter().find(|o| same_ref(r, o));
+		let keep = other.is_some_and(|o| o.visibility == r.visibility);
+		refs.push(RefSpec {
+			visibility: if keep { r.visibility.clone() } else { None },
+			same_repo: match other {
+				// Read from anywhere only when both allow it.
+				Some(o) => {
+					(r.same_repo.unwrap_or(false) || o.same_repo.unwrap_or(false)).then_some(true)
+				}
+				None => r.same_repo,
+			},
+			..r.clone()
+		});
+	}
+	for r in b.refs() {
+		// A name taken by a different reference of `a` keeps `a`'s.
+		if !refs.iter().any(|x| x.name == r.name) {
+			refs.push(RefSpec { visibility: None, ..r.clone() });
+		}
+	}
 	CollectionSpec {
 		time,
 		visibility,
+		refs: (!refs.is_empty()).then_some(refs),
 		tid_keys: Some(a.tid_keys() && b.tid_keys()),
 		unordered_keys: unordered.then_some(true),
 		announcement: a.announcement.clone().or_else(|| b.announcement.clone()),
@@ -384,5 +412,46 @@ mod tests {
 		let (app, _) =
 			d.app_for_record("site.standard.document", &other, None, None, None).unwrap();
 		assert_eq!(app.id, "standard");
+	}
+
+	#[test]
+	fn merged_specs_keep_both_refs_and_only_shared_ref_filters() {
+		let vis = |v: &str| {
+			Some(vec![
+				serde_json::from_value(
+					json!({"field": "status", "public": [v], "default": "public"}),
+				)
+				.unwrap(),
+			])
+		};
+		let r = |name: &str, col: &str, v: Option<Vec<super::super::catalog::VisibilitySpec>>| {
+			RefSpec {
+				name: name.into(),
+				field: "subject.uri".into(),
+				collection: col.into(),
+				same_repo: None,
+				visibility: v,
+			}
+		};
+		let spec = |refs: Vec<RefSpec>| CollectionSpec {
+			nsid: "x.y.z".into(),
+			refs: Some(refs),
+			..Default::default()
+		};
+		let a = spec(vec![r("book", "b.b.b", vis("ok")), r("shelf", "s.s.s", vis("ok"))]);
+		let mut b = spec(vec![
+			r("book", "b.b.b", vis("ok")),
+			r("shelf", "s.s.s", None),
+			r("film", "f.f.f", vis("ok")),
+		]);
+		b.refs.as_mut().unwrap()[0].same_repo = Some(true);
+		let m = merge_specs(&a, &b);
+		let refs = m.refs.unwrap();
+		let names: Vec<&str> = refs.iter().map(|r| r.name.as_str()).collect();
+		assert_eq!(names, ["book", "shelf", "film"]);
+		assert_eq!(refs[0].visibility, vis("ok"), "both filter the book alike");
+		assert_eq!(refs[0].same_repo, Some(true), "the stricter source rule wins");
+		assert!(refs[1].visibility.is_none(), "only one app filters the shelf");
+		assert!(refs[2].visibility.is_none(), "only one app reads films");
 	}
 }

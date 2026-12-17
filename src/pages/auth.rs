@@ -72,8 +72,14 @@ pub fn LogIn() -> impl IntoView {
 
 	view! {
 	  <Title text="Log in | ATPage" />
-	  <div class="card mx-auto py-8 px-4 w-full mx-auto max-w-md">
-		<h1 class="title text-center text-2xl mb-4">"Welcome to ATPage"</h1>
+	  <div class="min-h-screen flex flex-col items-center px-4 pt-16 sm:pt-24 pb-12">
+	  <a href=crate::helper::base::href("/") class="flex flex-col items-center gap-3 mb-8">
+		<img class="h-12 w-12 rounded-xl shadow-lg shadow-primary/30" src=crate::helper::base::href("/favicon.svg") alt="" />
+		<span class="text-2xl font-bold tracking-tight">"atpage"<span class="text-secondary">".one"</span></span>
+	  </a>
+	  <div class="w-full max-w-sm rounded-box bg-base-200/70 border border-base-content/10 shadow-xl p-6 sm:p-7">
+		<h1 class="text-lg font-semibold mb-1">"Sign in"</h1>
+		<p class="text-sm opacity-65 mb-5">"Use your Bluesky or any ATProto account."</p>
 		<form
 		  class="flex flex-col gap-4"
 		  on:submit=move |event| {
@@ -82,7 +88,7 @@ pub fn LogIn() -> impl IntoView {
 		  }
 		>
 		  <label for="oauth-handle" class="w-full input flex items-center gap-2">
-			<Icon icon=AT size="24" />
+			<Icon icon=AT size="20" attr:class="opacity-60" />
 			<input
 			  node_ref=oauth_ref
 			  type="text"
@@ -97,15 +103,15 @@ pub fn LogIn() -> impl IntoView {
 		  <Show when=move || !oauth_error.get().is_empty()>
 			<p class="text-sm text-error">{move || oauth_error.get()}</p>
 		  </Show>
-		  <button type="submit" class="btn btn-primary" disabled=move || oauth_busy.get()>
+		  <button type="submit" class="btn btn-primary w-full" disabled=move || oauth_busy.get()>
 			{move || if oauth_busy.get() { "Going to your server…" } else { "Sign in" }}
 		  </button>
 		  <p class="text-xs opacity-70">
 			"You sign in on your own server; ATPage never sees your password."
 		  </p>
 		</form>
-		<details class="mt-6">
-		  <summary class="cursor-pointer text-sm opacity-70">"Use an app password instead"</summary>
+		<details class="mt-6 pt-4 border-t border-base-content/10">
+		  <summary class="cursor-pointer text-sm opacity-70 hover:opacity-100">"Use an app password instead"</summary>
 		<form
 		  class="flex flex-col gap-4 mt-4"
 		  on:submit=move |event| {
@@ -123,7 +129,7 @@ pub fn LogIn() -> impl IntoView {
 		  }
 		>
 		  <label for="host" class="w-full input flex items-center gap-2">
-			<Icon icon=CLOUD size="24" /><span class="text-accent">"Service"</span>
+			<Icon icon=CLOUD size="18" attr:class="opacity-60 shrink-0" /><span class="text-sm opacity-60 whitespace-nowrap">"Service"</span>
 			<input
 			  node_ref=host_ref
 			  type="text"
@@ -135,7 +141,7 @@ pub fn LogIn() -> impl IntoView {
 			/>
 		  </label>
 		  <label for="handle" class="w-full input flex items-center gap-2">
-			<Icon icon=USER size="24" /><span class="text-accent">"Handle@"</span>
+			<Icon icon=USER size="18" attr:class="opacity-60 shrink-0" /><span class="text-sm opacity-60 whitespace-nowrap">"Handle@"</span>
 			<input
 			  node_ref=handle_ref
 			  type="text"
@@ -147,7 +153,7 @@ pub fn LogIn() -> impl IntoView {
 			/>
 		  </label>
 		  <label for="pass" class="w-full input flex items-center gap-2">
-			<Icon icon=KEY size="24" /><span class="text-accent">"Password"</span>
+			<Icon icon=KEY size="18" attr:class="opacity-60 shrink-0" /><span class="text-sm opacity-60 whitespace-nowrap">"Password"</span>
 			<input
 			  node_ref=pass_ref
 			  type="password"
@@ -159,7 +165,7 @@ pub fn LogIn() -> impl IntoView {
 			/>
 		  </label>
 		  <a
-			class="text-sm text-success"
+			class="link link-hover text-sm text-secondary"
 			href="https://bsky.app/settings/app-passwords"
 			target="_blank"
 		  >
@@ -173,6 +179,7 @@ pub fn LogIn() -> impl IntoView {
 		  </button>
 		</form>
 		</details>
+	  </div>
 	  </div>
 	}
 }
@@ -208,9 +215,14 @@ pub fn OAuthCallback() -> impl IntoView {
 
 	view! {
 	  <Title text="Signing in | ATPage" />
-	  <div class="card mx-auto py-8 px-4 w-full max-w-md text-center">
+	  <div class="mx-auto mt-24 px-4 w-full max-w-sm text-center">
 		{move || match error.get() {
-		  None => view! { <p>"Signing in…"</p> }.into_any(),
+		  None => view! {
+			<div class="flex flex-col items-center gap-3 opacity-80">
+			  <span class="loading loading-dots"></span>
+			  <p>"Signing in…"</p>
+			</div>
+		  }.into_any(),
 		  Some(e) => view! {
 			<div class="flex flex-col gap-4">
 			  <p class="text-error">{format!("Could not sign in: {e}")}</p>

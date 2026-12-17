@@ -25,6 +25,12 @@ Besides `one.atpage.page`, atpage reads and writes these records in your repo (l
 
 Automation secrets, run logs and per-device state stay in your browser (IndexedDB) and are never written to your repo.
 
+## Automations
+
+Automations run in your browser, on one device at a time, while atpage is open. They are public records: write credentials as `{{secret:NAME}}` (the editor warns about tokens typed in plain text), and save their values on the device. Each secret is sent only to the hosts it is allowed for. The **Device** tab on `/automations` lists this device's secrets, where each may go, and lets you revoke a host or delete a secret.
+
+Fetch and webhook steps call other hosts straight from the browser, so they work only with hosts that accept browser requests (CORS). On the Device tab you can set a CORS proxy you run or trust (an https URL, with `{url}` where the target goes). None is set by default, and the proxy sees every request it carries, secrets included.
+
 ## Sign in
 
 atpage signs in with **atproto OAuth**, entirely in the browser (no backend): a public client using PAR, PKCE and DPoP-bound tokens. The DPoP key is a non-extractable WebCrypto key kept in IndexedDB; tokens stay in localStorage. App passwords still work as a fallback on the sign-in page.

@@ -13,68 +13,92 @@ use crate::resources::auth::{current_session, get_profile, use_auth};
 #[component]
 pub fn Home() -> impl IntoView {
 	let handle_ref = NodeRef::<Input>::new();
+	let go = |path: &str| {
+		window().open_with_url_and_target(&crate::helper::base::href(path), "_self").unwrap();
+	};
+	let view_page = move || {
+		let handle = handle_ref.get().map(|i| i.value()).unwrap_or_default();
+		let handle = handle.trim().trim_start_matches('/').trim_start_matches('@');
+		go(&format!("/{}", if handle.is_empty() { "atpage.app" } else { handle }));
+	};
 
 	view! {
 		<Title text="ATPage" />
-		<div class="min-h-screen w-full overflow-x-clip" style="background-color: #1a404f;">
-			<div class="flex flex-col items-center justify-center px-4 pt-8 mx-auto max-w-xl">
-				<h1 class="text-4xl text-center mt-8" style="color: #d2e823;">
-					"atpage.one"
+		<div class="home min-h-screen w-full overflow-x-clip flex flex-col">
+			<main class="flex-1 flex flex-col items-center w-full max-w-3xl mx-auto px-5 pt-16 sm:pt-24 pb-12">
+				<img
+					class="home-logo h-14 w-14 rounded-2xl"
+					src=crate::helper::base::href("/favicon.svg")
+					alt=""
+				/>
+				<h1 class="home-wordmark mt-6 text-5xl sm:text-6xl font-bold tracking-tight text-center">
+					"atpage"<span class="home-accent">".one"</span>
 				</h1>
-				<h2 class="text-2xl text-center mt-2" style="color: #d2e823;">
-					"Links and Footprints on atproto, into one customizable page."
-				</h2>
-				<p class="p-2" style="color: white;">
-					"One link in bio for ATmosphere"
+				<p class="home-tagline mt-4 text-lg sm:text-xl text-center">
+					"ATmosphere, gathered and wired."
 				</p>
-				<div class="flex items-center justify-center gap-2 w-full mt-4">
-					<input
-						node_ref=handle_ref
-						class="input input-bordered "
-						placeholder="/handle"
-					/>
-					<button
-					  class="w-12 btn rounded"
-						on:click=move |_| {
-							let handle = handle_ref.get().unwrap().value();
-							let url = if handle.trim().is_empty() {
-								format!("/atpage.app")
-							} else {
-								format!("/{}", handle)
-							};
-							window().open_with_url_and_target(&crate::helper::base::href(&url), "_self").unwrap();
-						}
-					>
-						"View"
-					</button>
-					<button
-					  class="w-16 btn rounded"
-						style="background-color: #d2e823;"
-						on:click=move |_| {
-							window().open_with_url_and_target(&crate::helper::base::href("/setup"), "_self").unwrap();
-						}
-					>
-						"Setup"
+
+				<div class="mt-10 w-full max-w-lg flex flex-col sm:flex-row gap-3">
+					<label class="home-field flex-1 flex items-center rounded-xl px-3">
+						<span class="home-muted text-sm select-none">"atpage.one/"</span>
+						<input
+							node_ref=handle_ref
+							class="flex-1 min-w-0 bg-transparent py-3 pl-0.5 outline-none"
+							placeholder="your.handle"
+							aria-label="Handle"
+							autocomplete="off"
+							spellcheck="false"
+							on:keydown=move |ev| if ev.key() == "Enter" { view_page() }
+						/>
+						<button class="home-ghost text-sm font-medium px-2 py-1 rounded-lg" on:click=move |_| view_page()>
+							"View"
+						</button>
+					</label>
+					<button class="home-cta whitespace-nowrap rounded-xl px-5 py-3 font-semibold" on:click=move |_| go("/setup")>
+						"Set up your page"
 					</button>
 				</div>
-				<div class="flex items-center justify-center gap-4 w-full mt-4">
-					<a href=crate::helper::base::href("/feed") class="link" style="color: #d2e823;">"Feed"</a>
-					<a href=crate::helper::base::href("/pages") class="link" style="color: #d2e823;">"Pages"</a>
-					<a href=crate::helper::base::href("/automations") class="link" style="color: #d2e823;">"Automations"</a>
-					<a href=crate::helper::base::href("/apps") class="link" style="color: #d2e823;">"Apps"</a>
+
+				<div class="mt-14 w-full grid gap-4 sm:grid-cols-3">
+					<a href=crate::helper::base::href("/feed") class="home-card rounded-2xl p-5 flex flex-col gap-2">
+						<svg class="home-icon h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+							<path d="M4 11a9 9 0 0 1 9 9" /><path d="M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" />
+						</svg>
+						<span class="font-semibold text-lg">"Feed"</span>
+						<span class="home-muted text-sm">"Everything your follows publish, across every app."</span>
+					</a>
+					<a href=crate::helper::base::href("/automations") class="home-card rounded-2xl p-5 flex flex-col gap-2">
+						<svg class="home-icon h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+							<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+						</svg>
+						<span class="font-semibold text-lg">"Automations"</span>
+						<span class="home-muted text-sm">"Make your apps talk to each other."</span>
+					</a>
+					<a href=crate::helper::base::href("/pages") class="home-card rounded-2xl p-5 flex flex-col gap-2">
+						<svg class="home-icon h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+							<path d="m12 2 9 5-9 5-9-5 9-5z" /><path d="m3 12 9 5 9-5" /><path d="m3 17 9 5 9-5" />
+						</svg>
+						<span class="font-semibold text-lg">"Pages"</span>
+						<span class="home-muted text-sm">"Curate by topic, from any app."</span>
+					</a>
 				</div>
-				<div class="flex items-center justify-center gap-4 mt-8 absolute bottom-8">
-					<a href="https://atpage.app/profile/atpage.app" target="_blank">
-						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/bluesky.svg") loading="lazy" />
-					</a>
-					<a href=crate::helper::base::href("/atpage.app") title="ATPage">
-						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/favicon.svg") loading="lazy" />
-					</a>
-					<a href="https://github.com/danloh/atpage" target="_blank" title="Source Code">
-						<img class="h-6 w-6 hover:scale-[110%]" src=crate::helper::base::href("/github.svg") loading="lazy" />
-					</a>
-				</div>
-			</div>
+
+				<a href=crate::helper::base::href("/apps") class="home-link mt-6 text-sm">
+					"Choose the apps you follow →"
+				</a>
+			</main>
+
+			<footer class="flex items-center justify-center gap-5 pb-8">
+				<a href="https://atpage.app/profile/atpage.app" target="_blank" title="Bluesky" class="home-social">
+					<img class="home-mono h-5 w-5" src=crate::helper::base::href("/bluesky.svg") alt="Bluesky" loading="lazy" />
+				</a>
+				<a href=crate::helper::base::href("/atpage.app") title="ATPage" class="home-social">
+					<img class="h-5 w-5 rounded" src=crate::helper::base::href("/favicon.svg") alt="ATPage" loading="lazy" />
+				</a>
+				<a href="https://github.com/danloh/atpage" target="_blank" title="Source Code" class="home-social">
+					<img class="home-mono h-5 w-5" src=crate::helper::base::href("/github.svg") alt="GitHub" loading="lazy" />
+				</a>
+			</footer>
 		</div>
 	}
 }
@@ -97,7 +121,7 @@ pub fn SetupPage() -> impl IntoView {
 		<Title text="Setup atpage" />
 		<crate::pages::nav::Nav active="/setup" />
 		<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl">
-			<Suspense fallback=move || "Loading" >
+			<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
 				{move || match profile.get() {
 					Some(p) => {
 						match p {
@@ -148,7 +172,7 @@ pub fn SetupWrap(did: String) -> impl IntoView {
 
 	view! {
 		<div class="flex flex-col items-center justify-center">
-			<Suspense fallback=move || "Loading" >
+			<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
 				{move || match atpage.get() {
 					Some(val) => {
 						view! { <SetupForm val=val.unwrap_or_default() /> }.into_any()

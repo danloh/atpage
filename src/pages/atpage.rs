@@ -19,6 +19,8 @@ pub fn AtPage() -> impl IntoView {
 	let query = use_query_map();
 	let handle = Memo::new(move |_| params.read().get("handle").unwrap_or_default());
 	let filter = Memo::new(move |_| query.read().get("f").unwrap_or_default());
+	// Owners style their page against daisyUI's `light`, not the app's theme.
+	keep_light_theme();
 
 	let profile = LocalResource::new(move || {
 		let h = handle.get();
@@ -29,7 +31,7 @@ pub fn AtPage() -> impl IntoView {
 
 	view! {
 		<Title text=move || format!("{} | atpage", handle.get()) />
-		<Suspense fallback=move || "Loading" >
+		<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
 			{move || match profile.get() {
 				Some(Ok(profile)) => view! { <AtView profile filter=filter.get() /> }.into_any(),
 				Some(Err(_)) if handle.with(|h| h.trim().is_empty()) => "No Data".into_any(),
@@ -39,13 +41,26 @@ pub fn AtPage() -> impl IntoView {
 	}
 }
 
+/// Switches the document to the `light` theme while the calling view is mounted.
+pub fn keep_light_theme() {
+	let root = document().document_element();
+	if let Some(root) = &root {
+		let _ = root.set_attribute("data-theme", "light");
+	}
+	on_cleanup(move || {
+		if let Some(root) = root {
+			let _ = root.remove_attribute("data-theme");
+		}
+	});
+}
+
 #[component]
 pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 	let p_signal = RwSignal::new(profile);
 	let atpage = LocalResource::new(move || fetch_atpage(p_signal.get().did));
 
 	view! {
-		<Suspense fallback=move || "Loading">
+		<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
 			{move || match atpage.get() {
 				Some(res_) => {
 					if let Some(res) = res_ {
