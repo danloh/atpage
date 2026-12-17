@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::Deserialize;
 
+use super::flight::{self, Flights};
 use super::{XrpcError, now_ms, query};
 
 /// Relays tried in order (the next one when a relay cannot help).
@@ -21,6 +22,7 @@ const TTL_MS: i64 = 60 * 60 * 1000;
 
 thread_local! {
 	static LISTS: RefCell<HashMap<String, (Vec<String>, i64)>> = RefCell::new(HashMap::new());
+	static WALKS: Flights<String, Result<Vec<String>, XrpcError>> = RefCell::new(HashMap::new());
 }
 
 #[derive(Deserialize)]
@@ -70,20 +72,28 @@ pub async fn repos_by_collection(
 	{
 		return Ok(list);
 	}
-	let mut last = None;
-	for relay in RELAYS {
-		match walk(relay, collection).await {
-			Ok(list) => {
-				LISTS.with(|m| m.borrow_mut().insert(collection.to_string(), (list.clone(), now)));
-				return Ok(list);
+	// One walk per collection at a time (a walk reads up to 100 pages).
+	let collection = collection.to_string();
+	flight::join(&WALKS, collection.clone(), async move {
+		let collection = collection.as_str();
+		let mut last = None;
+		for relay in RELAYS {
+			match walk(relay, collection).await {
+				Ok(list) => {
+					LISTS.with(|m| {
+						m.borrow_mut().insert(collection.to_string(), (list.clone(), now))
+					});
+					return Ok(list);
+				}
+				Err(e) if e.is_transient() || e.status == 404 || e.status == 501 => last = Some(e),
+				Err(e) => return Err(e),
 			}
-			Err(e) if e.is_transient() || e.status == 404 || e.status == 501 => last = Some(e),
-			Err(e) => return Err(e),
 		}
-	}
-	// Every relay failed: an old list beats none.
-	if let Some((list, _)) = LISTS.with(|m| m.borrow().get(collection).cloned()) {
-		return Ok(list);
-	}
-	Err(last.unwrap_or_else(|| XrpcError::local("NoRelay", "no relay answered")))
+		// Every relay failed: an old list beats none.
+		if let Some((list, _)) = LISTS.with(|m| m.borrow().get(collection).cloned()) {
+			return Ok(list);
+		}
+		Err(last.unwrap_or_else(|| XrpcError::local("NoRelay", "no relay answered")))
+	})
+	.await
 }

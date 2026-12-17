@@ -240,11 +240,15 @@ pub fn AutomationsPage() -> impl IntoView {
 	};
 
 	let log_rev = RwSignal::new(0u32);
+	// Read only while the Log tab is open, and again when runs are logged.
 	let runs = LocalResource::new(move || {
 		log_rev.track();
-		runner::version().track();
+		log::revision().track();
+		let open = tab.get() == Tab::Log;
 		let did = crate::resources::auth::session_did().get();
-		async move { if did.is_empty() { Vec::new() } else { log::list(&did, None, 200).await } }
+		async move {
+			if did.is_empty() || !open { Vec::new() } else { log::list(&did, None, 200).await }
+		}
 	});
 	let log_view = move || {
 		let Some(entries) = runs.get() else {

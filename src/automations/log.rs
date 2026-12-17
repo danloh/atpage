@@ -73,6 +73,35 @@ pub fn add_entry(list: &mut Vec<RunLogEntry>, entry: RunLogEntry) {
 
 pub use store::{add, clear, list};
 
+thread_local! {
+	static REVISION: std::cell::OnceCell<leptos::prelude::RwSignal<u64>> =
+		const { std::cell::OnceCell::new() };
+}
+
+/// Bumped when runs are added or cleared: screens showing the log reload on
+/// this, not on every runner change.
+pub fn revision() -> leptos::prelude::RwSignal<u64> {
+	use leptos::prelude::*;
+	REVISION.with(|v| {
+		*v.get_or_init(|| {
+			// Lives for the whole app, not for the view that asked first.
+			let caller = Owner::current();
+			let owner = Owner::new_root(None);
+			let s = owner.with(|| RwSignal::new(0));
+			std::mem::forget(owner);
+			if let Some(c) = caller {
+				c.set();
+			}
+			s
+		})
+	})
+}
+
+fn bump() {
+	use leptos::prelude::Update;
+	revision().update(|v| *v += 1);
+}
+
 mod store {
 	use std::cell::{Cell, RefCell};
 	use std::rc::Rc;
@@ -321,6 +350,7 @@ mod store {
 				MEMORY.with(|m| add_entry(&mut m.borrow_mut(), entry));
 			}
 		}
+		super::bump();
 	}
 
 	pub async fn clear(did: &str) {
@@ -328,6 +358,7 @@ mod store {
 			warn("not cleared", &e);
 		}
 		MEMORY.with(|m| m.borrow_mut().retain(|x| x.did != did));
+		super::bump();
 	}
 }
 

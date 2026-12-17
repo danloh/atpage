@@ -136,7 +136,9 @@ pub async fn create_record(
 	if let Some(k) = rkey {
 		body["rkey"] = json!(k);
 	}
-	auth_procedure(auth, "com.atproto.repo.createRecord", &body).await
+	let out = auth_procedure(auth, "com.atproto.repo.createRecord", &body).await;
+	super::listing::forget(&auth.did);
+	out
 }
 
 /// Creates or replaces a record. With `swap`, the write fails unless the
@@ -157,13 +159,16 @@ pub async fn put_record(
 	if let Some(cid) = swap {
 		body["swapRecord"] = json!(cid);
 	}
-	auth_procedure(auth, "com.atproto.repo.putRecord", &body).await
+	let out = auth_procedure(auth, "com.atproto.repo.putRecord", &body).await;
+	super::listing::forget(&auth.did);
+	out
 }
 
 pub async fn delete_record(auth: &AuthData, collection: &str, rkey: &str) -> Result<(), XrpcError> {
 	let body = json!({ "repo": auth.did, "collection": collection, "rkey": rkey });
-	let _: Value = auth_procedure(auth, "com.atproto.repo.deleteRecord", &body).await?;
-	Ok(())
+	let out: Result<Value, _> = auth_procedure(auth, "com.atproto.repo.deleteRecord", &body).await;
+	super::listing::forget(&auth.did);
+	out.map(|_| ())
 }
 
 /// One operation of `applyWrites`.
@@ -218,8 +223,9 @@ pub async fn apply_writes(auth: &AuthData, writes: &[Write]) -> Result<(), XrpcE
 		"repo": auth.did,
 		"writes": writes.iter().map(Write::to_json).collect::<Vec<_>>(),
 	});
-	let _: Value = auth_procedure(auth, "com.atproto.repo.applyWrites", &body).await?;
-	Ok(())
+	let out: Result<Value, _> = auth_procedure(auth, "com.atproto.repo.applyWrites", &body).await;
+	super::listing::forget(&auth.did);
+	out.map(|_| ())
 }
 
 #[derive(Deserialize)]

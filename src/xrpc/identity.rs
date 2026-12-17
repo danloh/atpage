@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
+use super::flight::{self, Flights};
 use super::{APPVIEW, PLC, XrpcError, client, now_ms, query, send};
 use crate::core::lexicon::is_did;
 
@@ -29,7 +30,12 @@ thread_local! {
 	static DIDS: RefCell<HashMap<String, Cached>> = RefCell::new(load_saved());
 	static SAVING: RefCell<Option<gloo::timers::callback::Timeout>> = const { RefCell::new(None) };
 	static HANDLES: RefCell<HashMap<String, (String, i64)>> = RefCell::new(HashMap::new());
+	static RESOLVING: Flights<String, Result<Cached, XrpcError>> = RefCell::new(HashMap::new());
+	static HANDLE_LOOKUPS: Flights<String, Result<String, XrpcError>> = RefCell::new(HashMap::new());
 }
+
+/// DID documents and handles kept in memory at most.
+const MEMORY_MAX: usize = 5_000;
 
 #[derive(Deserialize)]
 struct DidDoc {
@@ -128,10 +134,18 @@ async fn cached(did: &str) -> Result<Cached, XrpcError> {
 	{
 		return Ok(c);
 	}
-	let c = resolve(did).await?;
-	DIDS.with(|m| m.borrow_mut().insert(did.to_string(), c.clone()));
-	save_soon();
-	Ok(c)
+	let key = did.to_string();
+	flight::join(&RESOLVING, key.clone(), async move {
+		let c = resolve(&key).await?;
+		DIDS.with(|m| {
+			let mut m = m.borrow_mut();
+			m.insert(key, c.clone());
+			flight::prune(&mut m, MEMORY_MAX, TTL_MS, now_ms(), |c| c.at_ms);
+		});
+		save_soon();
+		Ok(c)
+	})
+	.await
 }
 
 /// The PDS hosting `did`'s repo (`https://…`, no trailing slash).
@@ -164,14 +178,21 @@ pub async fn resolve_handle(handle: &str) -> Result<String, XrpcError> {
 	{
 		return Ok(did);
 	}
-	let res: HandleRes =
-		query(APPVIEW, "com.atproto.identity.resolveHandle", &[("handle", handle.as_str())])
-			.await?;
-	if !is_did(&res.did) {
-		return Err(XrpcError::decode(format!("not a DID: {}", res.did)));
-	}
-	HANDLES.with(|m| m.borrow_mut().insert(handle, (res.did.clone(), now)));
-	Ok(res.did)
+	flight::join(&HANDLE_LOOKUPS, handle.clone(), async move {
+		let res: HandleRes =
+			query(APPVIEW, "com.atproto.identity.resolveHandle", &[("handle", handle.as_str())])
+				.await?;
+		if !is_did(&res.did) {
+			return Err(XrpcError::decode(format!("not a DID: {}", res.did)));
+		}
+		HANDLES.with(|m| {
+			let mut m = m.borrow_mut();
+			m.insert(handle, (res.did.clone(), now));
+			flight::prune(&mut m, MEMORY_MAX, TTL_MS, now_ms(), |(_, at)| *at);
+		});
+		Ok(res.did)
+	})
+	.await
 }
 
 /// A DID as is, or a handle resolved to its DID.

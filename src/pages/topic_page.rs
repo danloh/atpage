@@ -143,6 +143,18 @@ pub fn TopicPage() -> impl IntoView {
 			}
 		});
 	};
+	// Layout, sort and grouping only reorder what is loaded: no reading again.
+	let relayout = move || {
+		let view = view_prefs.get_untracked();
+		let layout = layout_pref.get_untracked();
+		let next =
+			page.with_untracked(|p| p.as_ref().and_then(|p| p.relayout(view, layout.as_deref())));
+		match next {
+			Some(Ok(p)) => page.set(Some(Arc::new(p))),
+			Some(Err(e)) => error.set(Some(e.to_string())),
+			None => load(),
+		}
+	};
 	let ctx = Ctx {
 		page,
 		error,
@@ -292,7 +304,7 @@ pub fn TopicPage() -> impl IntoView {
 			let has_labels = !p.page.labels.is_empty();
 			let set = move |f: fn(&mut ViewPrefs, String), value: String| {
 				view_prefs.update(|vp| f(vp.get_or_insert_with(ViewPrefs::default), value));
-				load();
+				relayout();
 			};
 			let select = move |label: &'static str,
 			                   current: String,
@@ -339,7 +351,7 @@ pub fn TopicPage() -> impl IntoView {
 									});
 								}
 								layout_pref.set(Some(l));
-								load();
+								relayout();
 							}
 						>
 							{layouts
@@ -368,7 +380,7 @@ pub fn TopicPage() -> impl IntoView {
 							on:click=move |_| {
 								view_prefs.set(None);
 								layout_pref.set(None);
-								load();
+								relayout();
 							}
 						>
 							"Page default"

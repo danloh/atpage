@@ -22,6 +22,7 @@ use crate::core::feed::{
 	FeedItem, FetchedPage, PageInput, PlanInput, RawRecord, SourceInput, SourceRef, page, page_plan,
 };
 use crate::core::lexicon::is_tid;
+use crate::xrpc::flight::{self, Flights};
 use crate::xrpc::{XrpcError, graph, identity, now_ms, pool, relay, repo};
 
 /// Records per `listRecords` call.
@@ -111,10 +112,8 @@ async fn fetch(
 	};
 	MEMO.with(|m| {
 		let mut m = m.borrow_mut();
-		if m.len() > 5_000 {
-			m.retain(|_, (_, at)| now - *at < MEMO_TTL_MS);
-		}
 		m.insert(key, (page.clone(), now));
+		flight::prune(&mut m, 5_000, MEMO_TTL_MS, now, |(_, at)| *at);
 	});
 	Ok(page)
 }
@@ -128,7 +127,8 @@ const SOURCES_FRESH_MS: i64 = 15 * 60 * 1000;
 /// A saved source list older than this is not used.
 const SOURCES_MAX_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
-/// The sources of the Following feed, saved per viewer (localStorage).
+/// The sources of the Following feed, saved per viewer (IndexedDB: a long
+/// follow list can outgrow localStorage).
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct SavedSources {
 	at: i64,
@@ -142,14 +142,15 @@ fn sources_key(viewer: &str) -> String {
 	format!("atpage.feed.sources.{viewer}")
 }
 
-fn load_sources(viewer: &str) -> Option<SavedSources> {
-	use gloo::storage::{LocalStorage, Storage};
-	LocalStorage::get::<SavedSources>(sources_key(viewer)).ok()
+async fn load_sources(viewer: &str) -> Option<SavedSources> {
+	crate::helper::cache_db::get(&sources_key(viewer)).await
 }
 
-fn save_sources(viewer: &str, saved: &SavedSources) {
+async fn save_sources(viewer: &str, saved: &SavedSources) {
+	crate::helper::cache_db::put(&sources_key(viewer), saved).await;
+	// Earlier versions kept it in localStorage.
 	use gloo::storage::{LocalStorage, Storage};
-	let _ = LocalStorage::set(sources_key(viewer), saved);
+	LocalStorage::delete(sources_key(viewer));
 }
 
 /// (viewer ∪ follows) ∩ repos holding each collection, looked up now.
@@ -221,7 +222,8 @@ async fn refresh_sources(
 	save_sources(
 		viewer,
 		&SavedSources { at: now_ms(), nsids: nsids.to_vec(), sources: sources.clone(), accounts },
-	);
+	)
+	.await;
 	Ok((sources, accounts))
 }
 
@@ -243,7 +245,7 @@ async fn sources(
 	wanted.sort();
 	wanted.dedup();
 	let now = now_ms();
-	let saved = load_sources(&req.viewer).filter(|s| {
+	let saved = load_sources(&req.viewer).await.filter(|s| {
 		!req.refresh
 			&& now - s.at < SOURCES_MAX_AGE_MS
 			&& wanted.iter().all(|n| s.nsids.contains(n))
@@ -394,8 +396,18 @@ pub fn dedupe_documents(items: Vec<FeedItem>) -> Vec<FeedItem> {
 
 // ---- Referenced records and publications (for cards) ----
 
+const RECORDS_TTL_MS: i64 = 30 * 60 * 1000;
+const PUBS_TTL_MS: i64 = 60 * 60 * 1000;
+/// Records and publication lists kept in memory at most.
+const CARDS_CACHE_MAX: usize = 5_000;
+
+type Read = Result<repo::Record, XrpcError>;
+
 thread_local! {
 	static RECORDS: RefCell<HashMap<String, (Option<Value>, i64)>> = RefCell::new(HashMap::new());
+	static RECORD_READS: Flights<String, Read> = RefCell::new(HashMap::new());
+	static PUBS: RefCell<HashMap<String, (Publications, i64)>> = RefCell::new(HashMap::new());
+	static PUB_READS: Flights<String, Publications> = RefCell::new(HashMap::new());
 }
 
 /// Records by AT-URI (cached 30 minutes; `None` when they cannot be read).
@@ -407,7 +419,7 @@ pub async fn records_by_uri(uris: Vec<String>) -> HashMap<String, Option<Value>>
 		let m = m.borrow();
 		for u in uris {
 			match m.get(&u) {
-				Some((v, at)) if now - at < 30 * 60 * 1000 => {
+				Some((v, at)) if now - at < RECORDS_TTL_MS => {
 					out.insert(u, v.clone());
 				}
 				_ if !missing.contains(&u) => missing.push(u),
@@ -415,9 +427,14 @@ pub async fn records_by_uri(uris: Vec<String>) -> HashMap<String, Option<Value>>
 			}
 		}
 	});
-	let read = pool(missing.clone(), 8, |u| async move { repo::get_record_by_uri(&u).await }).await;
+	let read = pool(missing.clone(), 8, |u| {
+		let key = u.clone();
+		flight::join(&RECORD_READS, key, async move { repo::get_record_by_uri(&u).await })
+	})
+	.await;
 	RECORDS.with(|m| {
 		let mut m = m.borrow_mut();
+		flight::prune(&mut m, CARDS_CACHE_MAX, RECORDS_TTL_MS, now, |(_, at)| *at);
 		for (u, r) in missing.into_iter().zip(read) {
 			let v = match r {
 				Ok(rec) if rec.uri == u => Some(rec.value),
@@ -436,24 +453,29 @@ type Publications = HashMap<String, Value>;
 
 /// An author's `site.standard.publication` records (`uri → value`).
 pub async fn publications(did: &str) -> HashMap<String, Value> {
-	thread_local! {
-		static PUBS: RefCell<HashMap<String, (Publications, i64)>> = RefCell::new(HashMap::new());
-	}
 	let now = now_ms();
 	if let Some((p, at)) = PUBS.with(|m| m.borrow().get(did).cloned())
-		&& now - at < 60 * 60 * 1000
+		&& now - at < PUBS_TTL_MS
 	{
 		return p;
 	}
-	let Ok(pds) = identity::pds_for(did).await else { return HashMap::new() };
-	let Ok(list) =
-		repo::list_records(&pds, did, "site.standard.publication", 100, None, false).await
-	else {
-		return HashMap::new();
-	};
-	let map: HashMap<String, Value> = list.records.into_iter().map(|r| (r.uri, r.value)).collect();
-	PUBS.with(|m| m.borrow_mut().insert(did.to_string(), (map.clone(), now)));
-	map
+	let did = did.to_string();
+	flight::join(&PUB_READS, did.clone(), async move {
+		let Ok(pds) = identity::pds_for(&did).await else { return HashMap::new() };
+		let Ok(list) =
+			repo::list_records(&pds, &did, "site.standard.publication", 100, None, false).await
+		else {
+			return HashMap::new();
+		};
+		let map: Publications = list.records.into_iter().map(|r| (r.uri, r.value)).collect();
+		PUBS.with(|m| {
+			let mut m = m.borrow_mut();
+			m.insert(did, (map.clone(), now));
+			flight::prune(&mut m, CARDS_CACHE_MAX, PUBS_TTL_MS, now, |(_, at)| *at);
+		});
+		map
+	})
+	.await
 }
 
 /// Cards for Feed items: reads the records they reference and their authors'

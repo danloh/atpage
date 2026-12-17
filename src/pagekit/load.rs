@@ -67,6 +67,10 @@ pub struct LoadedPage {
 	pub owner_hidden: bool,
 	/// Only the `latest` most recently collected entries were hydrated.
 	pub latest: Option<Vec<PageEntry>>,
+	/// What hydrating found: subjects this viewer must not see, and the
+	/// subjects' own times (see [`LoadedPage::relayout`]).
+	hidden_subjects: BTreeSet<String>,
+	subject_times: HashMap<String, String>,
 }
 
 impl LoadedPage {
@@ -83,6 +87,53 @@ impl LoadedPage {
 	pub fn rkey(&self) -> &str {
 		self.uri.rsplit('/').next().unwrap_or_default()
 	}
+
+	/// The page in another layout, sort or grouping, without reading
+	/// anything again: these change the order, not which entries show, so
+	/// what hydrating found still holds. `None` for an Updates page (only
+	/// its latest entries were hydrated).
+	pub fn relayout(
+		&self,
+		view: Option<ViewPrefs>,
+		layout: Option<&str>,
+	) -> Option<Result<LoadedPage, XrpcError>> {
+		self.latest.is_none().then(|| {
+			let layout = layout_of(&self.page, layout);
+			let view = layout_view(layout, view);
+			let assembly = assemble(
+				&self.gathered,
+				view,
+				&self.hidden_subjects,
+				&self.subject_times,
+				now_ms(),
+			)?;
+			Ok(LoadedPage { layout, assembly, ..self.clone() })
+		})
+	}
+}
+
+/// Assembles `gathered` (core) with what this viewer must not see and the
+/// subjects' times.
+fn assemble(
+	gathered: &Gathered,
+	view: Option<ViewPrefs>,
+	hidden: &BTreeSet<String>,
+	times: &HashMap<String, String>,
+	now: i64,
+) -> Result<PageAssembly, XrpcError> {
+	let mut subject_times: Vec<SubjectTime> =
+		times.iter().map(|(s, t)| SubjectTime { subject: s.clone(), time: t.clone() }).collect();
+	subject_times.sort_by(|a, b| a.subject.cmp(&b.subject));
+	page_assemble(&PageAssembleRequest {
+		page: gathered.page.clone(),
+		items: gathered.items.clone(),
+		reviews: gathered.reviews.clone(),
+		view,
+		subject_times,
+		hidden: hidden.iter().cloned().collect(),
+		now_ms: now,
+	})
+	.map_err(|e| XrpcError::local("InvalidPage", e.0))
 }
 
 #[derive(Deserialize)]
@@ -173,21 +224,7 @@ pub async fn load_page(
 	let signed_out = viewer.is_none();
 
 	let assemble = |hidden: &BTreeSet<String>, times: &HashMap<String, String>| {
-		let mut subject_times: Vec<SubjectTime> = times
-			.iter()
-			.map(|(s, t)| SubjectTime { subject: s.clone(), time: t.clone() })
-			.collect();
-		subject_times.sort_by(|a, b| a.subject.cmp(&b.subject));
-		page_assemble(&PageAssembleRequest {
-			page: gathered.page.clone(),
-			items: gathered.items.clone(),
-			reviews: gathered.reviews.clone(),
-			view: view.clone(),
-			subject_times,
-			hidden: hidden.iter().cloned().collect(),
-			now_ms: now,
-		})
-		.map_err(|e| XrpcError::local("InvalidPage", e.0))
+		assemble(&gathered, view.clone(), hidden, times, now)
 	};
 
 	let mut assembly = assemble(&hidden, &times)?;
@@ -312,27 +349,28 @@ pub async fn load_page(
 				Some((r.get("uri")?.as_str()?.to_string(), r.get("cid")?.as_str()?.to_string()))
 			})
 			.collect();
-		for u in &record_uris {
-			match records.get(u).cloned().flatten() {
-				Some(v) => {
-					let cid = cids.get(u).cloned().unwrap_or_default();
-					let created = v.get("createdAt").and_then(Value::as_str).map(str::to_string);
-					match record_card(u, &cid, v).await {
-						Some(c) if signed_out && c.signed_in_only => {
-							hidden.insert(u.clone());
-						}
-						Some(c) => {
-							if let Some(t) = created {
-								times.insert(u.clone(), t);
-							}
-							subjects.insert(u.clone(), SubjectView::Record(c));
-						}
-						None => {
-							hidden.insert(u.clone());
-						}
+		// Cards built side by side (a card may read its author's publications).
+		let jobs: Vec<(String, Option<Value>)> =
+			record_uris.iter().map(|u| (u.clone(), records.get(u).cloned().flatten())).collect();
+		let cards = pool(jobs, 8, |(u, v)| {
+			let cid = cids.get(&u).cloned().unwrap_or_default();
+			async move {
+				let Some(v) = v else { return None };
+				let created = v.get("createdAt").and_then(Value::as_str).map(str::to_string);
+				Some((created, record_card(&u, &cid, v).await))
+			}
+		})
+		.await;
+		for (u, card) in record_uris.iter().zip(cards) {
+			match card {
+				Some((created, Some(c))) if !(signed_out && c.signed_in_only) => {
+					if let Some(t) = created {
+						times.insert(u.clone(), t);
 					}
+					subjects.insert(u.clone(), SubjectView::Record(c));
 				}
-				None => {
+				// Unreadable, no card, or not for signed-out viewers.
+				_ => {
 					hidden.insert(u.clone());
 				}
 			}
@@ -399,5 +437,7 @@ pub async fn load_page(
 		hidden: hidden_entries,
 		owner_hidden,
 		latest: latest_entries,
+		hidden_subjects: hidden,
+		subject_times: times,
 	})
 }

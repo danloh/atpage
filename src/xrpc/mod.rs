@@ -6,10 +6,13 @@
 //! Every network read and write of the Feed, Pages and Automations goes
 //! through here, so errors, timeouts and session refresh behave the same.
 
+pub mod flight;
 pub mod follows;
+pub mod gate;
 pub mod graph;
 pub mod identity;
 pub mod jetstream;
+pub mod listing;
 pub mod relay;
 pub mod repo;
 
@@ -127,17 +130,53 @@ pub struct RawResponse {
 	pub text: String,
 }
 
-/// Sends a request and reads the whole answer, whatever its status.
+/// `429` answers retried at most (unauthenticated requests only).
+const MAX_429_RETRIES: u32 = 3;
+/// Longest wait before a `429` retry.
+const MAX_429_WAIT_MS: u32 = 10_000;
+
+/// How long a `429` asks to wait (`Retry-After` in seconds), else a backoff
+/// of 1, 2, 4 s; at most [`MAX_429_WAIT_MS`].
+fn retry_wait_ms(retry_after: Option<&str>, attempt: u32) -> u32 {
+	let asked = retry_after.and_then(|v| v.trim().parse::<u32>().ok()).map(|s| s * 1000);
+	asked.unwrap_or(1000 << attempt.min(4)).min(MAX_429_WAIT_MS)
+}
+
+/// Sends a request and reads the whole answer, whatever its status. At most
+/// [`gate::PER_HOST`] requests go to one host at a time; a `429` is retried
+/// after the wait it asks for, unless the request is authorized or carries a
+/// DPoP proof (one must not be sent twice).
 pub async fn send_raw(req: reqwest::RequestBuilder) -> Result<RawResponse, XrpcError> {
-	let res =
-		req.timeout(REQUEST_TIMEOUT).send().await.map_err(|e| XrpcError::network(e.to_string()))?;
-	let status = res.status().as_u16();
-	let header =
-		|name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
-	let dpop_nonce = header("dpop-nonce");
-	let www_authenticate = header("www-authenticate");
-	let text = res.text().await.map_err(|e| XrpcError::network(e.to_string()))?;
-	Ok(RawResponse { status, dpop_nonce, www_authenticate, text })
+	let req =
+		req.timeout(REQUEST_TIMEOUT).build().map_err(|e| XrpcError::network(e.to_string()))?;
+	let host = req.url().host_str().unwrap_or_default().to_string();
+	let retryable =
+		!req.headers().contains_key("authorization") && !req.headers().contains_key("dpop");
+	let mut next = Some(req);
+	let mut attempt = 0;
+	loop {
+		let Some(req) = next.take() else {
+			return Err(XrpcError::network("request could not be sent again"));
+		};
+		next = if retryable && attempt < MAX_429_RETRIES { req.try_clone() } else { None };
+		let permit = gate::enter(&host).await;
+		let res = client().execute(req).await.map_err(|e| XrpcError::network(e.to_string()))?;
+		let status = res.status().as_u16();
+		let header =
+			|name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+		let dpop_nonce = header("dpop-nonce");
+		let www_authenticate = header("www-authenticate");
+		let retry_after = header("retry-after");
+		let text = res.text().await.map_err(|e| XrpcError::network(e.to_string()))?;
+		drop(permit);
+		if status == 429 && next.is_some() {
+			let wait = retry_wait_ms(retry_after.as_deref(), attempt);
+			gloo::timers::future::TimeoutFuture::new(wait).await;
+			attempt += 1;
+			continue;
+		}
+		return Ok(RawResponse { status, dpop_nonce, www_authenticate, text });
+	}
 }
 
 /// The body of a 2xx answer, else the XRPC (or OAuth) error it carries.
@@ -265,6 +304,14 @@ where
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn waits_after_429() {
+		assert_eq!(retry_wait_ms(Some("3"), 0), 3_000);
+		assert_eq!(retry_wait_ms(Some("120"), 0), MAX_429_WAIT_MS);
+		assert_eq!(retry_wait_ms(Some("Wed, 21 Oct 2026 07:28:00 GMT"), 1), 2_000);
+		assert_eq!((retry_wait_ms(None, 0), retry_wait_ms(None, 2)), (1_000, 4_000));
+	}
 
 	#[test]
 	fn splits_at_uris() {

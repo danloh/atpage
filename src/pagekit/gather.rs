@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::{PAGE, PAGE_ITEM, PAGE_REVIEW};
 use crate::core::feed::RawRecord;
 use crate::core::lexicon::{MAX_PAGE_EDITORS, is_did};
-use crate::xrpc::{XrpcError, identity, pool, repo, split_at_uri};
+use crate::xrpc::{XrpcError, listing, pool, repo, split_at_uri};
 
 /// `listRecords` pages read per repo and collection.
 const MAX_PAGES: usize = 20;
@@ -53,46 +53,21 @@ fn raw(r: repo::Record) -> RawRecord {
 }
 
 /// A repo's records of `collection` that point at `page_uri`; the bool says
-/// whether the listing stopped at the cap.
+/// whether the listing stopped at the cap. The whole collection is listed
+/// (records cannot be listed by page), shared by the pages read meanwhile.
 async fn list_for_page(
 	did: &str,
 	collection: &str,
 	page_uri: &str,
 ) -> Result<(Vec<RawRecord>, bool), XrpcError> {
-	let mut pds = identity::pds_for(did).await?;
-	let mut moved = false;
-	let mut out = Vec::new();
-	let mut cursor: Option<String> = None;
-	let mut seen = BTreeSet::new();
-	for _ in 0..MAX_PAGES {
-		let page =
-			match repo::list_records(&pds, did, collection, 100, cursor.as_deref(), false).await {
-				Ok(p) => p,
-				// The account may have moved since its DID was cached.
-				Err(e) if !moved && !e.is_transient() => {
-					identity::forget(did);
-					let fresh = identity::pds_for(did).await?;
-					if fresh == pds {
-						return Err(e);
-					}
-					moved = true;
-					pds = fresh;
-					repo::list_records(&pds, did, collection, 100, cursor.as_deref(), false).await?
-				}
-				Err(e) => return Err(e),
-			};
-		out.extend(
-			page.records
-				.into_iter()
-				.filter(|r| r.value.get("page").and_then(Value::as_str) == Some(page_uri))
-				.map(raw),
-		);
-		match page.cursor {
-			Some(c) if seen.insert(c.clone()) => cursor = Some(c),
-			_ => return Ok((out, false)),
-		}
-	}
-	Ok((out, true))
+	let listing = listing::list_collection(did, collection, MAX_PAGES).await?;
+	let (records, cut) = &*listing;
+	let out = records
+		.iter()
+		.filter(|r| r.value.get("page").and_then(Value::as_str) == Some(page_uri))
+		.map(|r| RawRecord { uri: r.uri.clone(), cid: r.cid.clone(), value: r.value.clone() })
+		.collect();
+	Ok((out, *cut))
 }
 
 fn sorted_unique(mut v: Vec<RawRecord>) -> Vec<RawRecord> {

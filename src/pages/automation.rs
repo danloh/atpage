@@ -168,7 +168,7 @@ pub fn AutomationPage() -> impl IntoView {
 	};
 
 	let recent_runs = LocalResource::new(move || {
-		runner::version().track();
+		log::revision().track();
 		let did = crate::resources::auth::session_did().get();
 		let uri = record.with(|r| r.as_ref().map(|r| r.uri.clone()));
 		async move {

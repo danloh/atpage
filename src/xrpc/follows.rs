@@ -170,6 +170,8 @@ pub async fn keep_current(io: &impl FollowsIo, actor: &str, now: i64) {
 thread_local! {
 	static MEMORY: RefCell<HashMap<String, Cached>> = RefCell::new(HashMap::new());
 	static UPDATING: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+	static READS: super::flight::Flights<(String, bool), Result<Vec<String>, XrpcError>> =
+		RefCell::new(HashMap::new());
 }
 
 #[derive(Deserialize)]
@@ -219,7 +221,13 @@ impl FollowsIo for WebFollows {
 /// The follow list (see the module docs); afterwards brought up to date in
 /// the background.
 pub async fn follows(actor: &str, refresh: bool) -> Result<Vec<String>, XrpcError> {
-	let list = follows_for(&WebFollows, actor, refresh, now_ms()).await?;
+	// Callers at the same time share one read (a first read may be long).
+	let key = (actor.to_string(), refresh);
+	let a = actor.to_string();
+	let list = super::flight::join(&READS, key, async move {
+		follows_for(&WebFollows, &a, refresh, now_ms()).await
+	})
+	.await?;
 	if UPDATING.with(|u| u.borrow_mut().insert(actor.to_string())) {
 		let actor = actor.to_string();
 		leptos::task::spawn_local(async move {
@@ -237,26 +245,10 @@ pub fn cached_follows(actor: &str) -> Option<Vec<String>> {
 
 mod store {
 	use wasm_bindgen::JsValue;
-	use web_sys::{IdbDatabase, IdbObjectStoreParameters, IdbTransaction};
 
 	use super::Cached;
+	use crate::helper::cache_db::{FOLLOWS, db};
 	use crate::helper::idb::{self, IdbResult};
-
-	const DB_NAME: &str = "atpage-cache";
-	const DB_VERSION: u32 = 1;
-	const FOLLOWS: &str = "follows";
-
-	fn upgrade(db: &IdbDatabase, _t: &IdbTransaction) {
-		if !db.object_store_names().contains(FOLLOWS) {
-			let p = IdbObjectStoreParameters::new();
-			p.set_key_path_opt_str(Some("actor"));
-			let _ = db.create_object_store_with_optional_parameters(FOLLOWS, &p);
-		}
-	}
-
-	async fn db() -> IdbResult<IdbDatabase> {
-		idb::cached(DB_NAME, DB_VERSION, upgrade).await
-	}
 
 	#[derive(serde::Serialize, serde::Deserialize)]
 	struct Row {
