@@ -41,22 +41,35 @@ pub struct LinkEntry {
 }
 
 pub async fn fetch_atpage(did: String) -> Option<AtPageValue> {
+	// First `/:handle` load: index.html may have read the record already.
+	if let Some(pre) = crate::helper::prefetch::page(&did).await {
+		if let Some(doc) = &pre.doc {
+			crate::xrpc::identity::remember_doc(&did, doc);
+		}
+		match pre.record.status {
+			200 => return parse_atpage(&pre.record.text),
+			// No page record (RecordNotFound), as `get_atpage_record` reads it.
+			400 | 404 => return None,
+			_ => {}
+		}
+	}
 	let service = resolve_did(&did).await.service;
 	get_atpage_record(&did, &service).await
 }
 
+fn parse_atpage(raw: &str) -> Option<AtPageValue> {
+	match serde_json::from_str::<AtPageResp>(raw) {
+		Ok(data_res) => Some(data_res.value),
+		Err(e) => {
+			gloo::console::log!("get_atpage_record de error: ", format!("{:?}", e));
+			None
+		}
+	}
+}
+
 pub async fn get_atpage_record(did: &str, service: &str) -> Option<AtPageValue> {
 	match get_record("one.atpage.page", "self", service, &did).await {
-		Ok(raw_data) => match serde_json::from_str::<AtPageResp>(&raw_data) {
-			Ok(data_res) => {
-				let value: AtPageValue = data_res.value;
-				return Some(value);
-			}
-			Err(e) => {
-				gloo::console::log!("get_atpage_record de error: ", format!("{:?}", e));
-				return None;
-			}
-		},
+		Ok(raw_data) => parse_atpage(&raw_data),
 		Err(e) => {
 			gloo::console::log!("get_atpage_record error: ", format!("{:?}", e));
 			return None;

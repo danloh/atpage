@@ -87,9 +87,25 @@ async fn resolve(did: &str) -> Result<Cached, XrpcError> {
 	let url = did_doc_url(did)
 		.ok_or_else(|| XrpcError::local("UnsupportedDid", format!("cannot resolve {did}")))?;
 	let doc: DidDoc = send(client().get(url)).await?;
+	cached_of(did, &doc)
+}
+
+fn cached_of(did: &str, doc: &DidDoc) -> Result<Cached, XrpcError> {
 	let pds =
-		pds_of(&doc).ok_or_else(|| XrpcError::local("NoPds", format!("{did} names no PDS")))?;
-	Ok(Cached { pds, handle: handle_of(&doc), at_ms: now_ms() })
+		pds_of(doc).ok_or_else(|| XrpcError::local("NoPds", format!("{did} names no PDS")))?;
+	Ok(Cached { pds, handle: handle_of(doc), at_ms: now_ms() })
+}
+
+/// Caches a DID document fetched elsewhere (index.html's prefetch).
+pub fn remember_doc(did: &str, doc_json: &str) {
+	let Ok(doc) = serde_json::from_str::<DidDoc>(doc_json) else { return };
+	let Ok(c) = cached_of(did, &doc) else { return };
+	DIDS.with(|m| {
+		let mut m = m.borrow_mut();
+		m.insert(did.to_string(), c);
+		flight::prune(&mut m, MEMORY_MAX, TTL_MS, now_ms(), |c| c.at_ms);
+	});
+	save_soon();
 }
 
 fn load_saved() -> HashMap<String, Cached> {

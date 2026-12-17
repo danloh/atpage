@@ -25,7 +25,17 @@ pub fn AtPage() -> impl IntoView {
 	let profile = LocalResource::new(move || {
 		let h = handle.get();
 		async move {
-			if h.trim().is_empty() { Err("no handle".to_string()) } else { get_profile(h).await }
+			if h.trim().is_empty() {
+				return Err("no handle".to_string());
+			}
+			// First load: index.html may have asked already.
+			if let Some(a) = crate::helper::prefetch::profile(&h).await
+				&& a.status == 200
+				&& let Ok(p) = serde_json::from_str::<ProfileRes>(&a.text)
+			{
+				return Ok(p);
+			}
+			get_profile(h).await
 		}
 	});
 
@@ -155,11 +165,13 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 						}
 						.into_any()
 					} else {
+						// No page record: the default style, as the skeleton before it.
 						view! {
+							<Style>{DEFAULT_STYLE}</Style>
 							<div class="min-h-screen w-full overflow-x-clip at-screen">
-								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl">
+								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl at-page">
 									<ProfileView profile=p_signal.get() />
-									<a class="link link-hover mt-4" href=crate::helper::base::href("/setup")>"Setup my ATPage"</a>
+									<a class="mt-4 at-join" href=crate::helper::base::href("/setup")>"Setup my ATPage"</a>
 								</div>
 							</div>
 						}

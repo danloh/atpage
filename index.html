@@ -28,10 +28,62 @@
     <script>
       (function () {
         var s = location.pathname.split("/").filter(Boolean).pop() || "";
-        if (s.indexOf(".") > 0 || s.indexOf("did:") === 0) {
-          document.documentElement.setAttribute("data-theme", "light");
-          document.documentElement.classList.add("boot-page");
+        try { s = decodeURIComponent(s); } catch (e) { return; }
+        if (!(s.indexOf(".") > 0 || s.indexOf("did:") === 0)) return;
+        document.documentElement.setAttribute("data-theme", "light");
+        document.documentElement.classList.add("boot-page");
+
+        /* Fetch the page while the wasm downloads: profile, then DID
+           document, then the page record. `helper::prefetch` takes the
+           answers (raw status + text). Mirrors `get_profile`, `identity`
+           (did_doc_url, pds_of, the localStorage cache) and `fetch_atpage`:
+           change them together. */
+        var enc = encodeURIComponent;
+        function get(url) {
+          return fetch(url).then(function (r) {
+            return r.text().then(function (text) { return { status: r.status, text: text }; });
+          });
         }
+        function cachedPds(did) {
+          try {
+            var c = JSON.parse(localStorage.getItem("atpage.identity.dids") || "{}")[did];
+            return c && Date.now() - c.at_ms < 864e5 ? c.pds : null;
+          } catch (e) { return null; }
+        }
+        function docUrl(did) {
+          if (did.indexOf("did:plc:") === 0) return "https://plc.directory/" + did;
+          var host = did.indexOf("did:web:") === 0 ? did.slice(8) : "";
+          if (!host || host.indexOf(":") >= 0) return null;
+          return "https://" + host.replace(/%3a/gi, ":") + "/.well-known/did.json";
+        }
+        function pdsOf(doc) {
+          var s = (doc.service || []).filter(function (s) {
+            return /#atproto_pds$/.test(s.id || "") || s.type === "AtprotoPersonalDataServer";
+          })[0];
+          var e = s && s.serviceEndpoint;
+          return typeof e === "string" && /^https:\/\/[^\/]/.test(e) ? e.replace(/\/+$/, "") : null;
+        }
+        var profile = get("https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=" + enc(s));
+        var page = profile.then(function (p) {
+          if (p.status !== 200) throw p;
+          var did = JSON.parse(p.text).did;
+          var pds = cachedPds(did);
+          var url = pds ? null : docUrl(did);
+          if (!pds && !url) throw did;
+          return (url ? get(url) : Promise.resolve(null)).then(function (doc) {
+            var doc_ok = doc && doc.status === 200 ? doc.text : null;
+            pds = pds || (doc_ok && pdsOf(JSON.parse(doc_ok)));
+            if (!pds) throw did;
+            return get(pds + "/xrpc/com.atproto.repo.getRecord?repo=" + enc(did) +
+              "&collection=one.atpage.page&rkey=self").then(function (record) {
+              return { did: did, doc: doc_ok, status: record.status, text: record.text };
+            });
+          });
+        });
+        // Failures are left to the app, which then asks again itself.
+        profile.catch(function () {});
+        page.catch(function () {});
+        window.__atpagePrefetch = { actor: s, profile: profile, page: page };
       })();
     </script>
     <style>
