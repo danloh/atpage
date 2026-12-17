@@ -17,7 +17,8 @@ use serde_json::{Value, json};
 use crate::feed::card::{RefMap, card_view, preview_items};
 use crate::feed::catalog::{AppEntry, CollectionSpec};
 use crate::feed::check::{
-	Level, SampleRecord, check_collection, sample_ref_uris, suggest_collection,
+	Level, SampleRecord, check_collection, prune_refs, sample_ref_uris, suggest_collection,
+	with_ref_card,
 };
 use crate::feed::custom::{
 	AppTemplate, MAX_CUSTOM_COLLECTIONS, create_custom_app, custom_app_id, custom_app_record,
@@ -25,7 +26,9 @@ use crate::feed::custom::{
 	templates_from_input, update_custom_app,
 };
 use crate::feed::gather::records_by_uri;
+use crate::feed::lexicon::{fetch_lexicon, merge_suggestions, suggest_from_lexicon};
 use crate::feed::sample::sample_collection;
+use crate::feed::starters::starters;
 use crate::feed::{self as feedmod};
 use crate::pages::feed::Card;
 use crate::pages::nav::Nav;
@@ -106,6 +109,15 @@ struct Ctx {
 	templates: RwSignal<Vec<AppTemplate>>,
 	error: RwSignal<Option<String>>,
 	busy: RwSignal<bool>,
+	/// The rule each collection was last tested with, by NSID (see `rule_key`).
+	tested: RwSignal<HashMap<String, String>>,
+	/// NSIDs whose lexicon says the generic card can't show them (no records to tell).
+	lexicon_unsupported: RwSignal<HashMap<String, String>>,
+}
+
+/// A collection's rule, to compare with the one tested.
+fn rule_key(c: &CollectionSpec) -> String {
+	serde_json::to_string(c).unwrap_or_default()
 }
 
 impl Ctx {
@@ -128,7 +140,10 @@ impl Ctx {
 		});
 	}
 
-	/// Reads sample records of collection `i` (and the records they reference).
+	/// Reads sample records of collection `i` (and the records they
+	/// reference). `suggest` ("Fill from records"): also reads the app's
+	/// lexicon, sets the fields from both (records win), completes the card
+	/// from referenced records and drops references nothing uses.
 	fn sample(&self, i: usize, account: Option<String>, suggest: bool) {
 		let Some(nsid) = self.col_now(i, |c| c.nsid.trim().to_string()) else { return };
 		if !crate::feed::catalog::is_nsid(&nsid) {
@@ -140,44 +155,144 @@ impl Ctx {
 		s.busy.set(true);
 		s.error.set(None);
 		spawn_local(async move {
-			match sample_collection(&nsid, &me, account.as_deref()).await {
-				Ok(sample) => {
-					let note = match sample.network_repos {
-						Some(n) => format!(
-							"{} records from {} of {n} accounts",
-							sample.records.len(),
-							sample.repos.len()
-						),
-						None => format!(
-							"{} records from {} account(s)",
-							sample.records.len(),
-							sample.repos.len()
-						),
-					};
-					s.sample_note.update(|m| {
-						m.insert(nsid.clone(), note);
-					});
-					if suggest && !sample.records.is_empty() {
-						let (spec, _) = suggest_collection(&nsid, &sample.records);
-						s.set_col(i, |c| {
-							let link = c.link.take();
-							*c = CollectionSpec { link: link.or(spec.link.clone()), ..spec };
-						});
-					}
-					let spec = s.col_now(i, Clone::clone).unwrap_or_default();
-					let uris = sample_ref_uris(&spec, &sample.records, 30);
-					s.samples.update(|m| {
-						m.insert(nsid.clone(), sample.records);
-					});
-					if !uris.is_empty() {
-						let got = records_by_uri(uris).await;
-						s.refs.update(|m| m.extend(got));
-					}
+			let lexicon = async { if suggest { fetch_lexicon(&nsid).await } else { None } };
+			let (sample, lexicon) =
+				futures::join!(sample_collection(&nsid, &me, account.as_deref()), lexicon);
+			let lexicon = lexicon.and_then(|doc| suggest_from_lexicon(&nsid, &doc));
+			let sample = match sample {
+				Ok(sample) => sample,
+				// No records to read, but the lexicon can still fill the fields.
+				Err(_) if lexicon.is_some() => Default::default(),
+				Err(e) => {
+					s.error.set(Some(e.to_string()));
+					s.busy.set(false);
+					return;
 				}
-				Err(e) => s.error.set(Some(e.to_string())),
+			};
+			if suggest && sample.records.is_empty() && lexicon.is_none() {
+				s.error.set(Some(format!(
+					"No records of {nsid} found, and its app publishes no lexicon. Name an account that has some, or check the NSID."
+				)));
+				s.busy.set(false);
+				return;
 			}
+			let mut note = match sample.network_repos {
+				Some(n) => format!(
+					"{} records from {} of {n} accounts",
+					sample.records.len(),
+					sample.repos.len()
+				),
+				None => {
+					format!(
+						"{} records from {} account(s)",
+						sample.records.len(),
+						sample.repos.len()
+					)
+				}
+			};
+			if suggest && let Some(l) = &lexicon {
+				note.push_str(" · fields also from the app's lexicon");
+				if let Some(d) = &l.description {
+					note.push_str(&format!(" (\"{d}\")"));
+				}
+			}
+			s.sample_note.update(|m| {
+				m.insert(nsid.clone(), note);
+			});
+			if suggest {
+				// Records say what is filled; the lexicon fills the gaps (or
+				// everything, before anyone wrote a record).
+				let from_records = (!sample.records.is_empty())
+					.then(|| suggest_collection(&nsid, &sample.records).0);
+				let spec = match (from_records, &lexicon) {
+					(Some(r), Some(l)) => merge_suggestions(&r, &l.spec),
+					(Some(r), None) => r,
+					(None, Some(l)) => l.spec.clone(),
+					(None, None) => unreachable!("checked above"),
+				};
+				s.set_col(i, |c| {
+					let link = c.link.take();
+					*c = CollectionSpec { link: link.or(spec.link.clone()), ..spec };
+				});
+			}
+			let spec = s.col_now(i, Clone::clone).unwrap_or_default();
+			let uris = sample_ref_uris(&spec, &sample.records, 30);
+			let got = if uris.is_empty() { HashMap::new() } else { records_by_uri(uris).await };
+			if suggest && !spec.refs().is_empty() {
+				// The card is completed from what records point at; suggested
+				// references that add nothing are dropped.
+				let mut spec = spec.clone();
+				for r in spec.refs().to_vec() {
+					let targets: Vec<SampleRecord> = got
+						.iter()
+						.filter_map(|(uri, v)| {
+							let v = v.clone()?;
+							crate::xrpc::split_at_uri(uri)
+								.is_some_and(|(_, c, _)| c == r.collection)
+								.then(|| SampleRecord { uri: uri.clone(), value: v })
+						})
+						.collect();
+					spec = with_ref_card(&spec, &r.name, &targets);
+				}
+				let spec = prune_refs(&spec);
+				s.set_col(i, |c| *c = spec);
+			}
+			s.refs.update(|m| m.extend(got));
+			s.samples.update(|m| {
+				m.insert(nsid.clone(), sample.records);
+			});
+			// Only records can test a rule; a lexicon alone can still say "unsupported".
+			let lexicon_says =
+				lexicon.as_ref().and_then(|l| l.unsupported.as_ref().map(|u| u.describe()));
+			s.lexicon_unsupported.update(|m| {
+				match lexicon_says {
+					Some(u) => m.insert(nsid.clone(), u),
+					None => m.remove(&nsid),
+				};
+			});
+			s.mark_tested(i);
 			s.busy.set(false);
 		});
+	}
+
+	/// Collection `i`'s current rule counts as tested.
+	fn mark_tested(&self, i: usize) {
+		if let Some((nsid, rule)) = self.col_now(i, |c| (c.nsid.clone(), rule_key(c))) {
+			self.tested.update(|m| {
+				m.insert(nsid, rule);
+			});
+		}
+	}
+
+	/// Why the draft cannot be saved yet: a collection whose rule changed
+	/// since it was tested, or that the generic card cannot show.
+	fn save_blocker(&self) -> Option<String> {
+		let d = self.draft.get();
+		let tested = self.tested.get();
+		let samples = self.samples.get();
+		let refs = self.refs.get();
+		let lexicon = self.lexicon_unsupported.get();
+		for c in &d.collections {
+			if tested.get(&c.nsid) != Some(&rule_key(c)) {
+				return Some(format!(
+					"Test {} with real records before saving (\"Test\" or \"Fill from records\").",
+					if c.nsid.is_empty() { "each collection" } else { c.nsid.as_str() }
+				));
+			}
+			let recs = samples.get(&c.nsid).cloned().unwrap_or_default();
+			let why = if recs.is_empty() {
+				lexicon.get(&c.nsid).cloned()
+			} else {
+				check_collection(c, &recs, Some(&RefMap(&refs))).unsupported.map(|u| u.describe())
+			};
+			if let Some(why) = why {
+				return Some(format!(
+					"{} can't be saved: the generic card can't show its records ({why}).",
+					c.nsid
+				));
+			}
+		}
+		None
 	}
 
 	fn use_template(&self, t: &AppTemplate) {
@@ -209,6 +324,8 @@ pub fn AppEditPage() -> impl IntoView {
 		templates: RwSignal::new(Vec::new()),
 		error: RwSignal::new(None),
 		busy: RwSignal::new(false),
+		tested: RwSignal::new(HashMap::new()),
+		lexicon_unsupported: RwSignal::new(HashMap::new()),
 	};
 	let rkey = RwSignal::new(key.clone().unwrap_or_default());
 	let rkey_touched = RwSignal::new(editing);
@@ -241,6 +358,8 @@ pub fn AppEditPage() -> impl IntoView {
 								let n = app.collections.len();
 								ctx.draft.set(app);
 								for i in 0..n {
+									// A saved app's rules count as tested.
+									ctx.mark_tested(i);
 									ctx.sample(i, None, false);
 								}
 							}
@@ -301,6 +420,10 @@ pub fn AppEditPage() -> impl IntoView {
 
 	let save = move |_| {
 		if json_mode.get_untracked() && !from_json() {
+			return;
+		}
+		if let Some(why) = ctx.save_blocker() {
+			ctx.error.set(Some(why));
 			return;
 		}
 		let a = current_session();
@@ -453,6 +576,9 @@ pub fn AppEditPage() -> impl IntoView {
 					></textarea>
 				}
 			>
+				<Show when=move || !editing>
+					<StartFrom ctx=ctx rkey_touched=rkey_touched />
+				</Show>
 				<AppForm ctx=ctx rkey=rkey rkey_touched=rkey_touched editing=editing />
 				{move || (0..n_cols.get()).map(|i| view! { <CollectionEditor ctx=ctx i=i /> }).collect_view()}
 				<Show when=move || { n_cols.get() < MAX_CUSTOM_COLLECTIONS }>
@@ -465,8 +591,9 @@ pub fn AppEditPage() -> impl IntoView {
 				</Show>
 			</Show>
 
+			{move || ctx.save_blocker().map(|why| view! { <p class="text-sm text-warning">{why}</p> })}
 			<div class="flex gap-2 py-4">
-				<button class="btn btn-primary" disabled=move || ctx.busy.get() on:click=save>
+				<button class="btn btn-primary" disabled=move || ctx.busy.get() || ctx.save_blocker().is_some() on:click=save>
 					{move || if ctx.busy.get() { "Working…" } else { "Save" }}
 				</button>
 				<Show when=move || editing>
@@ -474,6 +601,59 @@ pub fn AppEditPage() -> impl IntoView {
 				</Show>
 			</div>
 		</div>
+	}
+}
+
+/// "Start from": a record shape for the first collection, or a complete
+/// example app (which replaces the whole draft).
+#[component]
+fn StartFrom(ctx: Ctx, rkey_touched: RwSignal<bool>) -> impl IntoView {
+	let current = RwSignal::new("blank");
+	let hint = move || starters().into_iter().find(|t| t.id == current.get()).map(|t| t.hint);
+	let choose = move |ev: leptos::ev::Event| {
+		let v = event_target_value(&ev);
+		let all = starters();
+		let Some(next) = all.iter().find(|t| t.id == v) else { return };
+		let leaving_example =
+			all.iter().any(|t| t.id == current.get_untracked() && t.app.is_some());
+		current.set(next.id);
+		ctx.samples.set(HashMap::new());
+		ctx.sample_note.set(HashMap::new());
+		match &next.app {
+			// An example replaces the whole draft.
+			Some(a) => {
+				ctx.draft.set(AppEntry {
+					name: a.name.into(),
+					homepage: a.homepage.into(),
+					description: Some(a.description.into()),
+					collections: vec![next.collection.clone()],
+					..blank_app()
+				});
+				rkey_touched.set(false);
+			}
+			// Leaving an example: start over with the shape only.
+			None if leaving_example => {
+				ctx.draft
+					.set(AppEntry { collections: vec![next.collection.clone()], ..blank_app() });
+				rkey_touched.set(false);
+			}
+			None => ctx.set_col(0, |c| {
+				let nsid = std::mem::take(&mut c.nsid);
+				*c = CollectionSpec { nsid, ..next.collection.clone() };
+			}),
+		}
+	};
+	view! {
+		<fieldset class="fieldset">
+			<label class="label">"Start from"</label>
+			<select class="select select-bordered w-full" on:change=choose>
+				{starters()
+					.into_iter()
+					.map(|t| view! { <option value=t.id selected=move || current.get() == t.id>{t.label}</option> })
+					.collect_view()}
+			</select>
+			<p class="text-xs opacity-70">{hint}</p>
+		</fieldset>
 	}
 }
 

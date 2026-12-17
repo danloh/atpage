@@ -10,16 +10,21 @@
 // Some helpers (ref cards, catalog refresh) are not wired up yet.
 #![allow(dead_code)]
 
+pub mod borrow;
 pub mod card;
 pub mod catalog;
 pub mod check;
 pub mod custom;
 pub mod directory;
 pub mod gather;
+pub mod index;
+pub mod lexicon;
 pub mod live;
+pub mod moderation;
 pub mod prefs;
 pub mod refs;
 pub mod sample;
+pub mod starters;
 pub mod text;
 
 use std::cell::OnceCell;

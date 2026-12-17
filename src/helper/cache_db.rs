@@ -1,6 +1,7 @@
 //! The IndexedDB database of caches kept across visits (`atpage-cache`):
-//! follow lists (store `follows`, see `xrpc::follows`) and values too large
-//! for localStorage (store `kv`, JSON by key).
+//! follow lists (store `follows`, see `xrpc::follows`), values too large
+//! for localStorage (store `kv`, JSON by key), and the Feed's record index
+//! (stores `records` and `atfeedSegments`, see `feed::index::persist`).
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -10,10 +11,14 @@ use web_sys::{IdbDatabase, IdbObjectStoreParameters, IdbTransaction};
 use super::idb::{self, IdbResult};
 
 const DB_NAME: &str = "atpage-cache";
-/// 2: adds `kv`.
-const DB_VERSION: u32 = 2;
+/// 2: adds `kv`; 3: adds `records` and `atfeedSegments`.
+const DB_VERSION: u32 = 3;
 pub const FOLLOWS: &str = "follows";
-const KV: &str = "kv";
+pub const KV: &str = "kv";
+pub const RECORDS: &str = "records";
+pub const SEGMENTS: &str = "atfeedSegments";
+/// Index of `records` and `atfeedSegments` on `collection`.
+pub const BY_COLLECTION: &str = "byCollection";
 
 fn upgrade(db: &IdbDatabase, _t: &IdbTransaction) {
 	let names = db.object_store_names();
@@ -24,6 +29,15 @@ fn upgrade(db: &IdbDatabase, _t: &IdbTransaction) {
 	}
 	if !names.contains(KV) {
 		let _ = db.create_object_store(KV);
+	}
+	for (name, key) in [(RECORDS, "uri"), (SEGMENTS, "key")] {
+		if !names.contains(name) {
+			let p = IdbObjectStoreParameters::new();
+			p.set_key_path_opt_str(Some(key));
+			if let Ok(store) = db.create_object_store_with_optional_parameters(name, &p) {
+				let _ = store.create_index_with_str(BY_COLLECTION, "collection");
+			}
+		}
 	}
 }
 

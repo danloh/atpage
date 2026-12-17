@@ -138,6 +138,28 @@ pub fn AppsPage() -> impl IntoView {
 			.collect_view()
 	};
 
+	// Custom apps the catalog now covers: they show nothing of their own.
+	let shadowed = move || {
+		st.dir
+			.get()
+			.shadowed_custom()
+			.into_iter()
+			.map(|(app, by)| {
+				let rkey = app.id.strip_prefix(CUSTOM_APP_PREFIX).unwrap_or_default().to_string();
+				let r2 = rkey.clone();
+				let names = by.iter().map(|b| b.name.clone()).collect::<Vec<_>>().join(", ");
+				view! {
+					<li class="text-sm">
+						<span class="font-semibold">{app.name.clone()}</span>
+						": the app directory now includes this app's records ("{names}"); turn that on instead. "
+						<a class="link" href=crate::helper::base::href(&format!("/apps/edit?key={rkey}"))>"Edit"</a>" "
+						<button class="link text-error" on:click=move |_| remove(r2.clone())>"Delete"</button>
+					</li>
+				}
+			})
+			.collect_view()
+	};
+
 	view! {
 		<Title text="Apps · atpage" />
 		<Nav active="/apps" />
@@ -154,6 +176,7 @@ pub fn AppsPage() -> impl IntoView {
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			{move || st.custom.get().error.map(|e| view! { <div class="alert alert-warning">"Custom apps: "{e}</div> })}
 			<ul>{rows}</ul>
+			<ul class="flex flex-col gap-1">{shadowed}</ul>
 			<ul class="flex flex-col gap-1">{broken}</ul>
 		</div>
 	}

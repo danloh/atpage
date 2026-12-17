@@ -3,7 +3,7 @@
 //! account's records (a tab opened from a card's handle, kept in the URL as
 //! `?h=handle` so it survives a reload).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use leptos::html::Div;
 use leptos::prelude::*;
@@ -14,6 +14,8 @@ use leptos_router::hooks::{use_navigate, use_query_map};
 
 use crate::feed::card::{CardView, label_warning, time_ago};
 use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
+use crate::feed::index::channel;
+use crate::feed::index::page::SAMPLE;
 use crate::feed::live::{self, LiveCount};
 use crate::feed::{self as feedmod};
 use crate::pages::nav::Nav;
@@ -99,6 +101,16 @@ pub fn FeedPage() -> impl IntoView {
 		})
 	});
 
+	// A sampled first page's full version, read in the background: offered
+	// through a pill (cards, cursor, how many are new), never swapped in
+	// under the reader.
+	let pending = RwSignal::new(None::<(Vec<CardView>, Option<String>, usize)>);
+	// Cards come from this device's index while the network page loads.
+	let updating = RwSignal::new(false);
+	// Feeds whose background fill is through: their pages are no longer sampled.
+	let filled = StoredValue::new(HashSet::<String>::new());
+	let filling = StoredValue::new(HashSet::<String>::new());
+
 	let load = move |reset: bool, refresh: bool| {
 		let a = auth.get_untracked();
 		if a.is_null() {
@@ -109,11 +121,14 @@ pub fn FeedPage() -> impl IntoView {
 			cards.set(Vec::new());
 			cursor.set(None);
 			done.set(false);
+			pending.set(None);
+			updating.set(false);
 			stop_live();
 		} else if loading.get_untracked() || done.get_untracked() {
 			return;
 		}
 		let generation_now = generation.get_value();
+		let current = move || generation.try_get_value() == Some(generation_now);
 		let ids = shown.get_untracked();
 		let dir = st.dir.get_untracked();
 		let specs = dir.collections_for(&ids);
@@ -131,19 +146,47 @@ pub fn FeedPage() -> impl IntoView {
 			(Tab::Account, None) => return,
 			_ => a.did.clone(),
 		};
+		let feed_key = format!("{source}|{scope_now:?}|{}", ids.join(","));
+		if refresh {
+			filled.update_value(|f| {
+				f.insert(feed_key.clone());
+			});
+		}
+		let sampled =
+			scope_now == Scope::Following && !filled.with_value(|f| f.contains(&feed_key));
 		let req = FeedRequest {
-			viewer: source.clone(),
-			scope: scope_now,
-			collections: specs.clone(),
 			cursor: if reset { None } else { cursor.get_untracked() },
 			refresh,
+			sample: sampled.then_some(SAMPLE),
+			..FeedRequest::new(source.clone(), scope_now, specs.clone())
 		};
+		// The live channel keeps the viewer's Following sources current in the
+		// index, for every enabled app (whatever the chips show).
+		if reset && scope_now == Scope::Following {
+			let all: Vec<String> =
+				dir.collections_for(&st.prefs().enabled_apps).into_iter().map(|c| c.nsid).collect();
+			let viewer = a.did.clone();
+			spawn_local(async move { channel::ensure(&viewer, &all).await });
+		}
 		loading.set(true);
 		error.set(None);
+		let set: BTreeSet<String> = ids.iter().cloned().collect();
 		spawn_local(async move {
+			// Cold start: the index's first page at once (no network).
+			if reset && !refresh {
+				let cached =
+					feed_page(&FeedRequest { cache_only: true, sample: None, ..req.clone() }).await;
+				if let Some(p) = cached.ok().filter(|p| !p.items.is_empty()) {
+					let c = cards_for(&dir, &set, p.items).await;
+					if current() && loading.get_untracked() && cards.with_untracked(Vec::is_empty) {
+						cards.set(c);
+						updating.set(true);
+					}
+				}
+			}
 			let res = feed_page(&req).await;
 			// The page may be gone (or reloaded) by now.
-			if generation.try_get_value() != Some(generation_now) {
+			if !current() {
 				return;
 			}
 			let page = match res {
@@ -151,12 +194,12 @@ pub fn FeedPage() -> impl IntoView {
 				Err(e) => {
 					error.set(Some(e.to_string()));
 					loading.set(false);
+					updating.set(false);
 					return;
 				}
 			};
-			let set: BTreeSet<String> = ids.iter().cloned().collect();
 			let new_cards = cards_for(&dir, &set, page.items).await;
-			if generation.try_get_value() != Some(generation_now) {
+			if !current() {
 				return;
 			}
 			let mut missing: Vec<String> = Vec::new();
@@ -167,7 +210,12 @@ pub fn FeedPage() -> impl IntoView {
 					}
 				}
 			});
-			cards.update(|c| c.extend(new_cards));
+			if reset {
+				cards.set(new_cards);
+			} else {
+				cards.update(|c| c.extend(new_cards));
+			}
+			updating.set(false);
 			done.set(page.cursor.is_none());
 			cursor.set(page.cursor);
 			info.set(match (scope_now, page.failed) {
@@ -177,6 +225,35 @@ pub fn FeedPage() -> impl IntoView {
 				(_, f) => format!("From {} accounts; {f} reads failed.", page.sources),
 			});
 			loading.set(false);
+			// A sample: the rest of the sources in the background, then the
+			// full first page through the pill.
+			if page.partial && !filling.with_value(|f| f.contains(&feed_key)) {
+				filling.update_value(|f| {
+					f.insert(feed_key.clone());
+				});
+				let (dir, set, key) = (dir.clone(), set.clone(), feed_key.clone());
+				let full_req =
+					FeedRequest { cursor: None, sample: None, background: true, ..req.clone() };
+				spawn_local(async move {
+					let full = feed_page(&full_req).await;
+					let _ = filling.try_update_value(|f| f.remove(&key));
+					if !current() {
+						return;
+					}
+					let Ok(full) = full else { return };
+					let _ = filled.try_update_value(|f| f.insert(key));
+					let full_cards = cards_for(&dir, &set, full.items).await;
+					if !current() {
+						return;
+					}
+					let shown: HashSet<String> =
+						cards.with_untracked(|c| c.iter().map(|c| c.uri.clone()).collect());
+					let count = full_cards.iter().filter(|c| !shown.contains(&c.uri)).count();
+					if count > 0 {
+						pending.set(Some((full_cards, full.cursor, count)));
+					}
+				});
+			}
 			if !missing.is_empty() {
 				let got = graph::profiles(&missing).await;
 				let _ = profiles.try_update(|m| m.extend(got));
@@ -192,7 +269,7 @@ pub fn FeedPage() -> impl IntoView {
 					}
 					None => Vec::new(),
 				};
-				if generation.try_get_value() != Some(generation_now) {
+				if !current() {
 					return;
 				}
 				let lc = live::start(&source, scope_now, &follows, &specs);
@@ -200,6 +277,17 @@ pub fn FeedPage() -> impl IntoView {
 				live.set_value(Some(lc));
 			}
 		});
+	};
+	// Shows the full first page the background fill found.
+	let apply_pending = move |_| {
+		let Some((c, next, _)) = pending.get_untracked() else { return };
+		pending.set(None);
+		cards.set(c);
+		done.set(next.is_none());
+		cursor.set(next);
+		if let Some(w) = web_sys::window() {
+			w.scroll_to_with_x_and_y(0.0, 0.0);
+		}
 	};
 
 	if let Some(h) = initial {
@@ -342,6 +430,18 @@ pub fn FeedPage() -> impl IntoView {
 				</div>
 			</Show>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
+			{move || {
+				pending
+					.with(|p| p.as_ref().map(|(_, _, n)| *n))
+					.map(|n| view! {
+						<button class="btn btn-sm btn-primary rounded-full self-center" on:click=apply_pending>
+							{format!("Show {n} more from everyone you follow")}
+						</button>
+					})
+			}}
+			<Show when=move || updating.get()>
+				<div class="text-xs opacity-60 self-center">"Updating…"</div>
+			</Show>
 			<For each=move || cards.get() key=|c| c.uri.clone() let:c>
 				<Card c=c profiles=profiles filter=filter add=add on_handle=open_account />
 			</For>

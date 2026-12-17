@@ -228,7 +228,7 @@ pub struct Stats {
 }
 
 impl Stats {
-	fn stat(&mut self, path: &str, in_array: bool) -> &mut PathStat {
+	pub(crate) fn stat(&mut self, path: &str, in_array: bool) -> &mut PathStat {
 		if !self.map.contains_key(path) {
 			self.order.push(path.to_string());
 			self.map.insert(path.to_string(), PathStat { in_array, ..Default::default() });
@@ -343,7 +343,7 @@ pub fn generic_support(recs: &[SampleRecord]) -> Option<Unsupported> {
 	support_from_stats(&inventory(recs), recs.len(), tids as f64 / recs.len() as f64)
 }
 
-fn support_from_stats(stats: &Stats, n: usize, tid_share: f64) -> Option<Unsupported> {
+pub(crate) fn support_from_stats(stats: &Stats, n: usize, tid_share: f64) -> Option<Unsupported> {
 	let min = n.div_ceil(3).max(1);
 	let usable = stats.direct().into_iter().any(|(_, s)| s.text >= min || s.blob >= min);
 	if !usable {

@@ -127,6 +127,8 @@ pub fn logout() {
 	// so it must not be revoked before that write.
 	let release =
 		(!auth.is_null()).then(|| crate::automations::runner::release_for_logout(auth.clone()));
+	// The Feed's live channel streams this account's follows.
+	crate::feed::index::channel::stop();
 	STORE.with(|s| {
 		if let Some(s) = s.borrow().as_ref() {
 			(s.del_auth)();

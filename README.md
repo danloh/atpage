@@ -8,8 +8,8 @@ Links and footprints on ATProto into one customizable page.
 - Links on one page; 
 - Your page shows your own records from the apps your Feed shows
 - Customize the styles of the page (atpage runs no page scripts: your page shares its origin with your signed-in session)
-- **Feed** (`/feed`): what the people you follow publish in other ATProto apps (Leaflet, PinkSea, Popfeed, …), read straight from their repos, with a live "N new" counter
-- **Apps** (`/apps`): choose and order the apps the Feed shows, and add your own apps (custom app editor with "Fill from records", templates imported from the app's developer or another account, and preview)
+- **Feed** (`/feed`): what the people you follow publish in other ATProto apps (Leaflet, PinkSea, Popfeed, …), read straight from their repos into a record index kept in your browser (shown at once on the next visit, kept current over Jetstream), with a live "N new" counter; records Bluesky's moderation hides, and accounts you mute or block, are left out
+- **Apps** (`/apps`): choose and order the apps the Feed shows, and add your own apps (custom app editor with starter templates, "Fill from records" and from the collection's published lexicon, templates imported from the app's developer or another account, and preview; rules are tested before saving)
 - **Pages** (`/pages`): curated topic pages built from posts, records and links, with labels, manual order, editors and follows (`closed` and `editors` collaboration)
 - **Automations** (`/automations`): rules that run in your browser: on your records or those of listed accounts, on notifications, on a schedule or by hand; steps to check, read, fetch, write records, post, call webhooks and notify; templates, a step editor with live validation, dry-run tests and a run log
 - Pure web app running in your browser 

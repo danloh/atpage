@@ -86,11 +86,8 @@ pub fn PublicFeed(
 			return;
 		}
 		let req = FeedRequest {
-			viewer: did_load.get_value(),
-			scope: Scope::Mine,
-			collections: specs,
 			cursor: if reset { None } else { cursor.get_untracked() },
-			refresh: false,
+			..FeedRequest::new(did_load.get_value(), Scope::Mine, specs)
 		};
 		loading.set(true);
 		error.set(None);

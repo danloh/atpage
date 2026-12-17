@@ -1,8 +1,7 @@
-//! One page of the Feed: the I/O around `core::feed`, using its stateless
-//! API: plan → fetch one
-//! `listRecords` page per source → `page` → fetch what it still needs, a few
-//! rounds, then return. `listRecords` pages are memoized for five minutes, so
-//! "Load more" and filter changes reuse what was read.
+//! The Feed's I/O around `core::feed`: which accounts' repos a Feed reads
+//! (its sources), reading one `listRecords` page of a source, and cards for
+//! the items (referenced records, publications, moderation). Pages
+//! themselves are built from the record index (`feed::index::page`).
 //!
 //! Which repos hold the shown collections: for up to [`DESCRIBE_MAX`]
 //! accounts each repo is asked (`describeRepo`); past that, the relays list
@@ -10,7 +9,7 @@
 //! The result is saved per viewer and reused on the next visit.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value;
 
@@ -18,24 +17,15 @@ use super::card::{CardView, RefMap, card_view, needs_publications};
 use super::catalog::CollectionSpec;
 use super::directory::Directory;
 use super::refs::ref_uris;
-use crate::core::feed::{
-	FeedItem, FetchedPage, PageInput, PlanInput, RawRecord, SourceInput, SourceRef, page, page_plan,
-};
+use crate::core::feed::{FeedItem, RawRecord, SourceRef};
 use crate::core::lexicon::is_tid;
 use crate::xrpc::flight::{self, Flights};
 use crate::xrpc::{XrpcError, graph, identity, now_ms, pool, relay, repo};
 
-/// Records per `listRecords` call.
-const PAGE_SIZE: u32 = 10;
-/// Records per call for `unorderedKeys` collections.
-const UNORDERED_PAGE_SIZE: u32 = 20;
-/// Rounds of reads after the heads before a (possibly short) page is returned.
-const MAX_ROUNDS: usize = 4;
 const CONCURRENCY: usize = 24;
 /// Deadline for one source's `listRecords` call (DID resolution excluded): a
 /// slow PDS ends its source early instead of holding the page.
 const SOURCE_TIMEOUT_MS: u32 = 4_000;
-const MEMO_TTL_MS: i64 = 5 * 60 * 1000;
 /// Items per Feed page.
 pub const FEED_PAGE_SIZE: u32 = 20;
 
@@ -55,6 +45,27 @@ pub struct FeedRequest {
 	pub cursor: Option<String>,
 	/// Re-read follows, relay lists and the newest pages.
 	pub refresh: bool,
+	/// From what this device's index holds only (no network).
+	pub cache_only: bool,
+	/// Read the heads of at most this many unknown sources (the page is then `partial`).
+	pub sample: Option<usize>,
+	/// A background fill: fewer reads at a time.
+	pub background: bool,
+}
+
+impl FeedRequest {
+	pub fn new(viewer: String, scope: Scope, collections: Vec<CollectionSpec>) -> Self {
+		FeedRequest {
+			viewer,
+			scope,
+			collections,
+			cursor: None,
+			refresh: false,
+			cache_only: false,
+			sample: None,
+			background: false,
+		}
+	}
 }
 
 #[derive(Debug, Clone, Default)]
@@ -66,30 +77,18 @@ pub struct FeedPage {
 	pub failed: usize,
 	/// Accounts the feed reads from.
 	pub sources: usize,
+	/// Only a sample of the sources was read (see `FeedRequest::sample`).
+	pub partial: bool,
 }
 
-type MemoKey = (String, String, Option<String>, u32);
-
-thread_local! {
-	static MEMO: RefCell<HashMap<MemoKey, (FetchedPage, i64)>> = RefCell::new(HashMap::new());
-}
-
-/// One `listRecords` page of a source, memoized.
-async fn fetch(
+/// One `listRecords` page of a source: its records (those of that repo and
+/// collection only) and the next cursor.
+pub(crate) async fn read_source(
 	did: &str,
 	collection: &str,
 	cursor: Option<String>,
 	limit: u32,
-	fresh: bool,
-) -> Result<FetchedPage, XrpcError> {
-	let key: MemoKey = (did.to_string(), collection.to_string(), cursor.clone(), limit);
-	let now = now_ms();
-	if !fresh
-		&& let Some((p, at)) = MEMO.with(|m| m.borrow().get(&key).cloned())
-		&& now - at < MEMO_TTL_MS
-	{
-		return Ok(p);
-	}
+) -> Result<(Vec<RawRecord>, Option<String>), XrpcError> {
 	let pds = identity::pds_for(did).await?;
 	let read = Box::pin(repo::list_records(&pds, did, collection, limit, cursor.as_deref(), false));
 	let timer = gloo::timers::future::TimeoutFuture::new(SOURCE_TIMEOUT_MS);
@@ -101,21 +100,14 @@ async fn fetch(
 			return Err(XrpcError { status: 408, error: "Timeout".into(), message });
 		}
 	};
-	let page = FetchedPage {
-		cursor: cursor.clone(),
-		next: out.cursor,
-		records: out
-			.records
-			.into_iter()
-			.map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value })
-			.collect(),
-	};
-	MEMO.with(|m| {
-		let mut m = m.borrow_mut();
-		m.insert(key, (page.clone(), now));
-		flight::prune(&mut m, 5_000, MEMO_TTL_MS, now, |(_, at)| *at);
-	});
-	Ok(page)
+	let prefix = format!("at://{did}/{collection}/");
+	let records = out
+		.records
+		.into_iter()
+		.filter(|r| r.uri.strip_prefix(&prefix).is_some_and(|k| !k.is_empty() && !k.contains('/')))
+		.map(|r| RawRecord { uri: r.uri, cid: r.cid, value: r.value })
+		.collect();
+	Ok((records, out.cursor))
 }
 
 /// Up to this many accounts (viewer and follows), sources are found by asking
@@ -227,10 +219,20 @@ async fn refresh_sources(
 	Ok((sources, accounts))
 }
 
+/// The DIDs of `viewer`'s saved Following sources, any age (`None`: none saved).
+pub(crate) async fn saved_source_dids(viewer: &str) -> Option<Vec<String>> {
+	let mut dids: Vec<String> =
+		load_sources(viewer).await?.sources.into_iter().map(|(d, _)| d).collect();
+	dids.sort();
+	dids.dedup();
+	Some(dids)
+}
+
 /// The feed's sources: the viewer's repo only for `Mine`; for `Following`,
 /// the saved list when it covers the collections (recomputed in the
-/// background once it is a few minutes old), else looked up now.
-async fn sources(
+/// background once it is a few minutes old), else looked up now. A
+/// cache-only request takes the saved list at any age, or nothing.
+pub(crate) async fn sources(
 	req: &FeedRequest,
 	nsids: &[String],
 ) -> Result<(Vec<SourceRef>, usize), XrpcError> {
@@ -244,6 +246,18 @@ async fn sources(
 	let mut wanted = nsids.to_vec();
 	wanted.sort();
 	wanted.dedup();
+	if req.cache_only {
+		let list: Vec<SourceRef> = load_sources(&req.viewer)
+			.await
+			.map(|s| s.sources)
+			.unwrap_or_default()
+			.into_iter()
+			.filter(|(_, n)| wanted.contains(n))
+			.map(|(did, collection)| SourceRef { did, collection })
+			.collect();
+		let accounts = list.iter().map(|r| r.did.as_str()).collect::<BTreeSet<_>>().len();
+		return Ok((list, accounts));
+	}
 	let now = now_ms();
 	let saved = load_sources(&req.viewer).await.filter(|s| {
 		!req.refresh
@@ -278,110 +292,9 @@ async fn sources(
 	))
 }
 
-/// Builds one Feed page (see the module docs).
+/// Builds one Feed page from the record index (see `feed::index::page`).
 pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
-	let rules: Vec<_> = req.collections.iter().map(CollectionSpec::rule).collect();
-	let mut nsids: Vec<String> = rules.iter().map(|r| r.nsid.clone()).collect();
-	crate::helper::utils::dedup_stable(&mut nsids);
-	if nsids.is_empty() {
-		return Ok(FeedPage::default());
-	}
-	let unordered: BTreeSet<&str> =
-		rules.iter().filter(|r| r.unordered_keys).map(|r| r.nsid.as_str()).collect();
-	let limit_for = |c: &str| if unordered.contains(c) { UNORDERED_PAGE_SIZE } else { PAGE_SIZE };
-	let now = now_ms();
-	let bad = |e: crate::core::feed::Error| XrpcError::local("InvalidInput", e.0);
-
-	let (refs, accounts) = sources(req, &nsids).await?;
-	let plan = page_plan(&PlanInput {
-		cursor: req.cursor.clone(),
-		sources: refs,
-		collections: rules.clone(),
-		now_ms: Some(now),
-	})
-	.map_err(bad)?;
-
-	// Heads: one page per source that is not done.
-	let jobs: Vec<(String, String, Option<String>)> = plan
-		.iter()
-		.filter(|s| !s.done)
-		.map(|s| (s.did.clone(), s.collection.clone(), s.start.clone()))
-		.collect();
-	let fresh = req.refresh && req.cursor.is_none();
-	let heads = pool(jobs.clone(), CONCURRENCY, |(did, col, start)| {
-		let limit = limit_for(&col);
-		async move { fetch(&did, &col, start, limit, fresh).await }
-	})
-	.await;
-	let mut failed = 0usize;
-	let mut errors = Vec::new();
-	let mut pages: BTreeMap<(String, String), Vec<FetchedPage>> = BTreeMap::new();
-	for s in &plan {
-		pages.insert((s.did.clone(), s.collection.clone()), Vec::new());
-	}
-	for ((did, col, _), res) in jobs.iter().zip(heads) {
-		match res {
-			Ok(p) => pages.entry((did.clone(), col.clone())).or_default().push(p),
-			// An unreadable repo counts as exhausted (no pages).
-			Err(e) => {
-				failed += 1;
-				errors.push(e);
-			}
-		}
-	}
-	if !jobs.is_empty() && failed == jobs.len() && errors.iter().any(XrpcError::is_transient) {
-		return Err(errors.swap_remove(0));
-	}
-
-	let mut round = 0;
-	loop {
-		let input = PageInput {
-			collections: rules.clone(),
-			now_ms: now,
-			cursor: req.cursor.clone(),
-			limit: FEED_PAGE_SIZE,
-			sources: pages
-				.iter()
-				.map(|((did, col), p)| SourceInput {
-					did: did.clone(),
-					collection: col.clone(),
-					pages: p.clone(),
-				})
-				.collect(),
-		};
-		let out = page(&input).map_err(bad)?;
-		if out.needs.is_empty() || round >= MAX_ROUNDS {
-			return Ok(FeedPage {
-				items: dedupe_documents(out.items),
-				cursor: out.cursor,
-				failed,
-				sources: accounts,
-			});
-		}
-		round += 1;
-		let needs: Vec<_> =
-			out.needs.into_iter().map(|n| (n.did, n.collection, n.cursor)).collect();
-		let more = pool(needs.clone(), CONCURRENCY, |(did, col, cursor)| {
-			let limit = limit_for(&col);
-			async move { fetch(&did, &col, Some(cursor), limit, false).await }
-		})
-		.await;
-		for ((did, col, cursor), res) in needs.into_iter().zip(more) {
-			let list = pages.entry((did, col)).or_default();
-			match res {
-				Ok(p) => list.push(p),
-				// A later failure only ends that source early: an empty last page.
-				Err(_) => {
-					failed += 1;
-					list.push(FetchedPage {
-						cursor: Some(cursor),
-						next: None,
-						records: Vec::new(),
-					});
-				}
-			}
-		}
-	}
+	super::index::page::feed_page(req).await
 }
 
 /// One document per repo + TID key (Leaflet writes the same document to two
@@ -506,10 +419,21 @@ pub async fn cards_for(
 	let dids: Vec<String> = pub_dids.into_iter().collect();
 	let pubs_list = pool(dids.clone(), 6, |d| async move { publications(&d).await }).await;
 	let pubs: HashMap<String, HashMap<String, Value>> = dids.into_iter().zip(pubs_list).collect();
+	// Moderation: of the records themselves and of the references they show.
+	let mut checked: Vec<String> = items.iter().map(|i| i.uri.clone()).collect();
+	checked.extend(refs.iter().filter(|(_, v)| v.is_some()).map(|(u, _)| u.clone()));
+	let hidden = super::moderation::hidden_records(&checked).await;
+	// Filters see references as read; a card shows none the viewer must not see.
 	let lookup = RefMap(&refs);
+	let shown_refs: HashMap<String, Option<Value>> = refs
+		.iter()
+		.map(|(u, v)| (u.clone(), if hidden.contains(u) { None } else { v.clone() }))
+		.collect();
+	let shown = RefMap(&shown_refs);
 	let empty = HashMap::new();
 	items
 		.iter()
+		.filter(|i| !hidden.contains(&i.uri))
 		.filter_map(|i| {
 			let (app, spec) = dir.app_for_record(
 				&i.collection,
@@ -518,7 +442,7 @@ pub async fn cards_for(
 				Some(&i.rkey),
 				Some((&i.did, &lookup)),
 			)?;
-			Some(card_view(i, Some(app), Some(spec), &lookup, pubs.get(&i.did).unwrap_or(&empty)))
+			Some(card_view(i, Some(app), Some(spec), &shown, pubs.get(&i.did).unwrap_or(&empty)))
 		})
 		.collect()
 }

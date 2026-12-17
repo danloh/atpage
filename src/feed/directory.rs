@@ -88,6 +88,25 @@ impl Directory {
 		self.rebuild();
 	}
 
+	/// Custom apps whose every collection the catalog now reads, so they show
+	/// nothing of their own; each with the catalog apps that took them over.
+	pub fn shadowed_custom(&self) -> Vec<(AppEntry, Vec<AppEntry>)> {
+		self.custom
+			.iter()
+			.filter(|a| !a.collections.is_empty())
+			.filter_map(|a| {
+				let mut by: Vec<AppEntry> = Vec::new();
+				for c in &a.collections {
+					let cat = self.catalog_app_for(&c.nsid)?;
+					if !by.iter().any(|b| b.id == cat.id) {
+						by.push(cat.clone());
+					}
+				}
+				Some((a.clone(), by))
+			})
+			.collect()
+	}
+
 	pub fn get_app(&self, id: &str) -> Option<&AppEntry> {
 		self.apps.iter().find(|a| a.id == id)
 	}
@@ -317,6 +336,38 @@ mod tests {
 		let kept =
 			d.keep_unknown(&p.enabled_apps, &["future-app".into(), "bluesky".into()], "did:plc:x");
 		assert_eq!(kept, vec!["pinksea", "leaflet", "future-app"]);
+	}
+
+	#[test]
+	fn custom_app_shadowed_by_catalog() {
+		let mut d = Directory::new(bundled_catalog());
+		let spec = |nsid: &str| CollectionSpec {
+			nsid: nsid.into(),
+			..d.catalog.apps[0].collections[0].clone()
+		};
+		let taken = d.catalog.apps[0].collections[0].nsid.clone();
+		let app = |id: &str, cols: Vec<CollectionSpec>| AppEntry {
+			id: format!("{}{id}", crate::feed::custom::CUSTOM_APP_PREFIX),
+			name: id.into(),
+			homepage: "https://example.com".into(),
+			description: None,
+			description_i18n: None,
+			default_enabled: false,
+			collections: cols,
+		};
+		d.set_custom_apps(
+			None,
+			vec![
+				app("all", vec![spec(&taken)]),
+				app("some", vec![spec(&taken), spec("com.example.own")]),
+			],
+			vec![],
+		);
+		let shadowed = d.shadowed_custom();
+		assert_eq!(shadowed.len(), 1);
+		assert_eq!(shadowed[0].0.name, "all");
+		assert_eq!(shadowed[0].1[0].id, d.catalog.apps[0].id);
+		assert!(d.get_app(&shadowed[0].0.id).is_none());
 	}
 
 	#[test]

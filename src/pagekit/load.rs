@@ -1,7 +1,8 @@
-//! Loads a page for one viewer (without moderation labels): gather → assemble (core) → hydrate what the
+//! Loads a page for one viewer: gather → assemble (core) → hydrate what the
 //! page shows → assemble again with what this viewer must not see (deleted
-//! subjects; for signed-out viewers, accounts, posts and records labelled
-//! `!no-unauthenticated`). Hiding an entry can let a duplicate take its place, so this repeats
+//! subjects; records and posts Bluesky's moderation hides, or by accounts the
+//! viewer mutes or blocks; for signed-out viewers, accounts, posts and records
+//! labelled `!no-unauthenticated`). Hiding an entry can let a duplicate take its place, so this repeats
 //! until nothing new appears (a few rounds at most).
 
 use std::collections::{BTreeSet, HashMap};
@@ -14,9 +15,10 @@ use super::layout::{layout_of, layout_view};
 use crate::core::feed::{FeedItem, RawRecord};
 use crate::core::lexicon::{Page, ViewPrefs};
 use crate::core::page::{PageAssembleRequest, PageAssembly, PageEntry, SubjectTime, page_assemble};
-use crate::feed::card::{CardView, card_view, needs_publications};
-use crate::feed::refs::NoRefs;
+use crate::feed::card::{CardView, RefMap, card_view, needs_publications};
+use crate::feed::refs::{ref_uris, refs_accept};
 use crate::feed::text::blob_thumb_url;
+use crate::feed::{borrow, moderation};
 use crate::resources::auth::ProfileRes;
 use crate::xrpc::{APPVIEW, XrpcError, graph, now_ms, pool, query, split_at_uri};
 
@@ -164,8 +166,9 @@ fn subject_record_uri(subject: &Value) -> Option<String> {
 	subject.get("ref").and_then(|r| r.get("uri")).and_then(Value::as_str).map(str::to_string)
 }
 
-/// The card of a record of another app (catalog or the viewer's custom apps).
-async fn record_card(uri: &str, cid: &str, value: Value) -> Option<CardView> {
+/// The card of a record of another app: the catalog's or the viewer's custom
+/// apps, else one borrowed from `repos` (collectors, then the page owner).
+async fn record_card(uri: &str, cid: &str, value: Value, repos: &[String]) -> Option<CardView> {
 	let (did, collection, rkey) = split_at_uri(uri)?;
 	let item = FeedItem {
 		uri: uri.to_string(),
@@ -178,13 +181,46 @@ async fn record_card(uri: &str, cid: &str, value: Value) -> Option<CardView> {
 		value,
 	};
 	let dir = leptos::prelude::GetUntracked::get_untracked(&crate::feed::state().dir);
-	let found = dir.app_for_record(collection, &item.value, None, Some(rkey), None);
-	let pubs = if needs_publications(&item, found.map(|(_, s)| s)) {
+	let (app, spec, borrowed) =
+		match dir.app_for_record(collection, &item.value, None, Some(rkey), None) {
+			Some((a, s)) => (Some(a.clone()), Some(s.clone()), false),
+			None => match borrow::borrowed_for(repos, collection, &item.value, rkey).await {
+				Some(b) => (Some(b.app), Some(b.spec), true),
+				None => (None, None, false),
+			},
+		};
+	// Referenced records the card shows or filters on.
+	let refs = match &spec {
+		Some(s) if !s.refs().is_empty() => {
+			crate::feed::gather::records_by_uri(ref_uris(s, &item.value, did)).await
+		}
+		_ => HashMap::new(),
+	};
+	let lookup = RefMap(&refs);
+	// A borrowed definition whose reference filters turn the record down is
+	// not used (the card guesses, as without it).
+	let (app, spec) = match (&spec, borrowed) {
+		(Some(s), true) if refs_accept(s, &item.value, did, &lookup) != Some(true) => (None, None),
+		_ => (app, spec),
+	};
+	// The card shows no referenced record the viewer must not see.
+	let read: Vec<String> =
+		refs.iter().filter(|(_, v)| v.is_some()).map(|(u, _)| u.clone()).collect();
+	let hidden =
+		if read.is_empty() { Default::default() } else { moderation::hidden_records(&read).await };
+	let shown: HashMap<String, Option<Value>> = refs
+		.into_iter()
+		.map(|(u, v)| {
+			let v = if hidden.contains(&u) { None } else { v };
+			(u, v)
+		})
+		.collect();
+	let pubs = if needs_publications(&item, spec.as_ref()) {
 		crate::feed::gather::publications(did).await
 	} else {
 		HashMap::new()
 	};
-	Some(card_view(&item, found.map(|(a, _)| a), found.map(|(_, s)| s), &NoRefs, &pubs))
+	Some(card_view(&item, app.as_ref(), spec.as_ref(), &RefMap(&shown), &pubs))
 }
 
 fn link_view(subject: &Value, collector: &str) -> SubjectView {
@@ -270,6 +306,8 @@ pub async fn load_page(
 		let before = hidden.len();
 		let mut post_uris = Vec::new();
 		let mut record_uris = Vec::new();
+		// Whose custom apps a record's card may borrow.
+		let mut lenders: HashMap<String, Vec<String>> = HashMap::new();
 		for e in &todo {
 			checked.insert(e.subject_key.clone());
 			match e.subject.get("$type").and_then(Value::as_str) {
@@ -280,7 +318,15 @@ pub async fn load_page(
 					Some(u) if split_at_uri(&u).is_some_and(|(_, c, _)| c == POST) => {
 						post_uris.push(u)
 					}
-					Some(u) => record_uris.push(u),
+					Some(u) => {
+						let ds = [
+							Some(e.collector.as_str()),
+							e.original_collector.as_deref(),
+							Some(assembly.owner.as_str()),
+						];
+						lenders.insert(u.clone(), borrow::borrow_repos(ds.into_iter().flatten()));
+						record_uris.push(u)
+					}
 					None => {
 						hidden.insert(e.subject_key.clone());
 					}
@@ -288,8 +334,17 @@ pub async fn load_page(
 			}
 		}
 		let got = posts(&post_uris).await?;
+		// Posts carry Bluesky's labels; the viewer's mutes and blocks are read.
+		let post_authors: Vec<String> = got
+			.values()
+			.filter_map(|p| p.get("author")?.get("did")?.as_str().map(str::to_string))
+			.collect();
+		let muted = moderation::viewer_hidden(&post_authors).await;
 		for u in &post_uris {
 			match got.get(u) {
+				Some(p) if moderation::post_hidden(p, &muted) => {
+					hidden.insert(u.clone());
+				}
 				Some(p) => {
 					// The author's account, or the post itself, asked not to be
 					// shown to signed-out viewers.
@@ -340,6 +395,15 @@ pub async fn load_page(
 				!hide
 			});
 		}
+		// Bluesky's labels and the viewer's mutes and blocks.
+		let moderated = moderation::hidden_records(&record_uris).await;
+		record_uris.retain(|u| {
+			let hide = moderated.contains(u);
+			if hide {
+				hidden.insert(u.clone());
+			}
+			!hide
+		});
 		let records = crate::feed::gather::records_by_uri(record_uris.clone()).await;
 		let cids: HashMap<String, String> = gathered
 			.items
@@ -354,10 +418,11 @@ pub async fn load_page(
 			record_uris.iter().map(|u| (u.clone(), records.get(u).cloned().flatten())).collect();
 		let cards = pool(jobs, 8, |(u, v)| {
 			let cid = cids.get(&u).cloned().unwrap_or_default();
+			let repos = lenders.get(&u).cloned().unwrap_or_default();
 			async move {
 				let Some(v) = v else { return None };
 				let created = v.get("createdAt").and_then(Value::as_str).map(str::to_string);
-				Some((created, record_card(&u, &cid, v).await))
+				Some((created, record_card(&u, &cid, v, &repos).await))
 			}
 		})
 		.await;

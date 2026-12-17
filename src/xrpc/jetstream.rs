@@ -80,6 +80,11 @@ pub fn cursor_key(channel: &str) -> String {
 	format!("jetstream:{channel}")
 }
 
+/// Where a named channel would resume (Jetstream µs), any age.
+pub fn saved_cursor(channel: &str) -> Option<i64> {
+	LocalStorage::get::<i64>(cursor_key(channel)).ok()
+}
+
 /// The URL to connect to; DIDs follow in the first message (`requireHello`).
 pub fn subscribe_url(base: &str, o: &LiveOptions, cursor: Option<i64>) -> String {
 	let mut q: Vec<String> = o
@@ -176,14 +181,22 @@ impl LiveStream {
 		max_replay_ms: i64,
 		emit: impl Fn(LiveEvent) + 'static,
 	) -> Self {
+		let cursor = channel.filter(|c| is_channel_name(c)).and_then(saved_cursor).filter(|c| {
+			let age_ms = now_ms() - c / 1000;
+			(0..max_replay_ms).contains(&age_ms)
+		});
+		Self::start_at(channel, options, cursor, emit)
+	}
+
+	/// Starts streaming from `cursor` (Jetstream µs; `None`: the live tip).
+	/// With a `channel`, keeps saving its cursor.
+	pub fn start_at(
+		channel: Option<&str>,
+		options: LiveOptions,
+		cursor: Option<i64>,
+		emit: impl Fn(LiveEvent) + 'static,
+	) -> Self {
 		let channel = channel.filter(|c| is_channel_name(c)).map(str::to_string);
-		let cursor = channel
-			.as_ref()
-			.and_then(|c| LocalStorage::get::<i64>(cursor_key(c)).ok())
-			.filter(|c| {
-				let age_ms = now_ms() - c / 1000;
-				(0..max_replay_ms).contains(&age_ms)
-			});
 		let s = LiveStream {
 			inner: Rc::new(RefCell::new(Inner {
 				channel,
