@@ -443,14 +443,14 @@ pub fn TopicEditPage() -> impl IntoView {
 					</div>
 				</Show>
 
-				<div class="flex gap-2 py-4">
-					<button class="btn btn-primary" disabled=move || busy.get() on:click=save>
+				<div class="action-bar">
+					<button class="btn btn-sm btn-primary" disabled=move || busy.get() on:click=save>
 						{move || if busy.get() { "Working…" } else if editing { "Save" } else { "Create page" }}
 					</button>
-					<a class="btn btn-ghost" href=crate::helper::base::href("/pages")>"Cancel"</a>
+					<a class="btn btn-sm btn-ghost" href=crate::helper::base::href("/pages")>"Cancel"</a>
 					<span class="flex-1"></span>
 					<Show when=move || editing>
-						<button class="btn btn-ghost text-error" disabled=move || busy.get() on:click=remove>"Delete page"</button>
+						<button class="btn btn-sm btn-ghost text-error" disabled=move || busy.get() on:click=remove>"Delete page"</button>
 					</Show>
 				</div>
 			</Show>

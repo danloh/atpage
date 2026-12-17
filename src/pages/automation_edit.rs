@@ -1273,7 +1273,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 				{issues}
 				{leaks_view}
 				{secrets_view}
-				<div class="flex flex-wrap gap-2">
+				<div class="action-bar">
 					<button
 						class="btn btn-sm"
 						disabled=move || busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()

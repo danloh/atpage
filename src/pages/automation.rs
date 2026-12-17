@@ -249,13 +249,13 @@ pub fn AutomationPage() -> impl IntoView {
 						{off.then(|| view! { <span class="badge badge-ghost">"off"</span> })}
 						{dry.then(|| view! { <span class="badge badge-info">"dry run"</span> })}
 					</div>
-					<section>
-						<h2 class="font-semibold">"When"</h2>
+					<section class="setup-section">
+						<h2 class="setup-h">"When"</h2>
 						<p class="text-sm">{trigger_text(&a.trigger)}</p>
 					</section>
-					<section>
-						<h2 class="font-semibold">"Steps"</h2>
-						{step_tree(&a.steps)}
+					<section class="setup-section">
+						<h2 class="setup-h">"Steps"</h2>
+						<div class="text-sm">{step_tree(&a.steps)}</div>
 					</section>
 					<Show when=move || !is_owner() && !auth.get().is_null()>
 						<section class="card bg-base-200 p-3 space-y-2">
@@ -301,7 +301,7 @@ pub fn AutomationPage() -> impl IntoView {
 			{main}
 			<Show when=is_owner>
 				<div class="flex gap-2">
-					<a class="btn btn-sm" href=edit_href.clone()>"Edit"</a>
+					<a class="btn btn-sm btn-primary" href=edit_href.clone()>"Edit"</a>
 					<button class="btn btn-sm" disabled=move || busy.get() on:click=run_now>"Run now"</button>
 					<button class="btn btn-sm btn-error btn-outline" disabled=move || busy.get() on:click=remove>"Delete"</button>
 				</div>
@@ -320,7 +320,7 @@ pub fn AutomationPage() -> impl IntoView {
 	view! {
 		<Nav active="/automations" />
 		<main class="w-full max-w-2xl mx-auto p-3 space-y-3">
-			<a class="link link-hover text-sm" href=crate::helper::base::href("/automations")>"← Automations"</a>
+			<a class="link link-hover text-sm opacity-70 hover:opacity-100" href=crate::helper::base::href("/automations")>"← Automations"</a>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			{move || message.get().map(|m| view! { <div class="alert text-sm break-words">{m}</div> })}
 			{move || {

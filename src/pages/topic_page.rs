@@ -278,8 +278,7 @@ pub fn TopicPage() -> impl IntoView {
 						</button>
 						{can_add.then(|| view! {
 							<button
-								class="btn btn-xs btn-ghost"
-								class=("btn-active", move || add_open.get())
+								class=move || if add_open.get() { "btn btn-xs btn-ghost btn-active" } else { "btn btn-xs btn-primary" }
 								on:click=move |_| add_open.update(|o| *o = !*o)
 							>
 								"Add entry"
@@ -1456,8 +1455,8 @@ fn EntryCard(
 				<span class="flex-1"></span>
 				{can_move.then(|| view! {
 					<button class="btn btn-xs btn-ghost" title="Move to top" disabled=move || first || ctx.busy.get() on:click=move |_| move_top(-index)>"⤒"</button>
-					<button class="btn btn-xs btn-ghost" title="Move up" disabled=move || first || ctx.busy.get() on:click=move |_| move_up(-1)>"▲"</button>
-					<button class="btn btn-xs btn-ghost" title="Move down" disabled=move || last || ctx.busy.get() on:click=move |_| move_by(1)>"▼"</button>
+					<button class="btn btn-xs btn-ghost" title="Move up" disabled=move || first || ctx.busy.get() on:click=move |_| move_up(-1)><Icon icon=CARET_UP size="14px" /></button>
+					<button class="btn btn-xs btn-ghost" title="Move down" disabled=move || last || ctx.busy.get() on:click=move |_| move_by(1)><Icon icon=CARET_DOWN size="14px" /></button>
 					<button class="btn btn-xs btn-ghost" title="Move to bottom" disabled=move || last || ctx.busy.get() on:click=move |_| move_bottom(count - 1 - index)>"⤓"</button>
 				})}
 				{can_label.then(|| view! { <button class="btn btn-xs btn-ghost" on:click=move |_| relabeling.update(|x| *x = !*x)>"Labels"</button> })}

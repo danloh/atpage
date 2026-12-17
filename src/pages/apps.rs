@@ -4,6 +4,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
+use phosphor_leptos::{CARET_DOWN, CARET_UP, Icon};
 
 use crate::feed::custom::{CUSTOM_APP_PREFIX, delete_custom_app, is_custom_app_id};
 use crate::feed::{self as feedmod};
@@ -110,8 +111,8 @@ pub fn AppsPage() -> impl IntoView {
 							})}
 						</div>
 						<div class="flex flex-col">
-							<button class="btn btn-xs btn-ghost" disabled=i == 0 on:click=move |_| shift(id2.clone(), -1)>"▲"</button>
-							<button class="btn btn-xs btn-ghost" disabled=i + 1 == n on:click=move |_| shift(id3.clone(), 1)>"▼"</button>
+							<button class="btn btn-xs btn-ghost btn-square" title="Move up" aria-label="Move up" disabled=i == 0 on:click=move |_| shift(id2.clone(), -1)><Icon icon=CARET_UP size="14px" /></button>
+							<button class="btn btn-xs btn-ghost btn-square" title="Move down" aria-label="Move down" disabled=i + 1 == n on:click=move |_| shift(id3.clone(), 1)><Icon icon=CARET_DOWN size="14px" /></button>
 						</div>
 					</li>
 				}

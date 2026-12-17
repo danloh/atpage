@@ -592,12 +592,13 @@ pub fn AppEditPage() -> impl IntoView {
 			</Show>
 
 			{move || ctx.save_blocker().map(|why| view! { <p class="text-sm text-warning">{why}</p> })}
-			<div class="flex gap-2 py-4">
-				<button class="btn btn-primary" disabled=move || ctx.busy.get() || ctx.save_blocker().is_some() on:click=save>
+			<div class="action-bar">
+				<button class="btn btn-sm btn-primary" disabled=move || ctx.busy.get() || ctx.save_blocker().is_some() on:click=save>
 					{move || if ctx.busy.get() { "Working…" } else { "Save" }}
 				</button>
 				<Show when=move || editing>
-					<button class="btn btn-ghost text-error" on:click=remove>"Delete"</button>
+					<span class="flex-1"></span>
+					<button class="btn btn-sm btn-ghost text-error" on:click=remove>"Delete"</button>
 				</Show>
 			</div>
 		</div>

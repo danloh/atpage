@@ -421,7 +421,7 @@ pub fn FeedPage() -> impl IntoView {
 			</div>
 			<div class="flex gap-1 items-center">
 				<AppChips apps=chip_apps filter=filter />
-				<a href=crate::helper::base::href("/apps") class="btn btn-xs btn-ghost shrink-0">"Apps…"</a>
+				<a href=crate::helper::base::href("/apps") class="btn btn-xs btn-ghost shrink-0 -ml-2 pb-1" title="Choose apps">"Apps…"</a>
 			</div>
 			<Show when=move || ready.get() && shown.with(|s| s.is_empty())>
 				<div class="alert">
@@ -473,9 +473,9 @@ pub fn AppChips(
 	let all_on = move || filter.with(|f| apps.with(|a| !a.iter().any(|(id, _)| f.contains(id))));
 	let chip_class = |on: bool| {
 		if on {
-			"btn btn-xs btn-primary shrink-0 at-app-chip"
+			"btn btn-xs btn-primary rounded-full shrink-0 at-app-chip"
 		} else {
-			"btn btn-xs btn-outline shrink-0 at-app-chip"
+			"btn btn-xs rounded-full shrink-0 app-chip at-app-chip"
 		}
 	};
 	let row = NodeRef::<Div>::new();
@@ -526,7 +526,7 @@ pub fn AppChips(
 	view! {
 		<div
 			node_ref=row
-			class="flex flex-1 min-w-0 gap-1 items-center overflow-x-auto pb-1 select-none hover-scrollbar at-app-chips"
+			class="flex flex-1 min-w-0 gap-1.5 items-center overflow-x-auto pb-1 pr-6 select-none hover-scrollbar chip-fade at-app-chips"
 			on:pointerdown=on_down
 			on:pointermove=on_move
 			on:pointerup=on_up
@@ -635,7 +635,7 @@ pub fn Card(
 						}
 					})
 				}}
-				<a class="min-w-0 font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
+				<a class="shrink-0 max-w-[60%] font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
 				{handle_el}
 				<span class="shrink-0 opacity-60">"·"</span>
 				<span class="shrink-0 opacity-60 at-date" title=c.time.clone()>{when}</span>
