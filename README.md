@@ -7,8 +7,7 @@ Links and footprints on ATProto into one customizable page.
 
 - Links on one page; 
 - Your page shows your own records from the apps your Feed shows
-- Customize the styles of the page　
-- Inject JS to the page 
+- Customize the styles of the page (atpage runs no page scripts: your page shares its origin with your signed-in session)
 - **Feed** (`/feed`): what the people you follow publish in other ATProto apps (Leaflet, WhiteWind, PinkSea, …), read straight from their repos, with a live "N new" counter
 - **Apps** (`/apps`): choose and order the apps the Feed shows, and add your own apps (custom app editor with "Fill from records", templates and preview)
 - **Pages** (`/pages`): curated topic pages built from posts, records and links, with labels, manual order, editors and follows (`closed` and `editors` collaboration)
@@ -39,13 +38,13 @@ The Feed and your page read the apps in the bundled app directory ([src/feed/cat
 
 Welcome to suggest apps for the directory via [new issue](https://github.com/danloh/atpage/issues/new?template=new_service.md).
 
-You can also share the styles and scripts of your atpage [here](/shared/readme.md).
+You can also share the styles of your atpage [here](/shared/readme.md).
 
 ## TODO 
 
 - [X] Honor visibility, nsfw
 - [x] Add links on the page  
-- [x] Share styles and scripts with each other 
+- [x] Share styles with each other 
 - [x] Social feature: Feed, topic pages
 - [x] Automations
 - [ ] Open pages (suggestions from anyone)

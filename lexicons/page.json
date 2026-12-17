@@ -15,7 +15,7 @@
           },
           "description": {
             "type": "string",
-            "description": "description of the atpage"
+            "description": "description of the atpage, plain text (http(s) URLs become links)"
           },
           "style": {
             "type": "string",
@@ -23,7 +23,7 @@
           },
           "script": {
             "type": "string",
-            "description": "Injected JavaScript of the atpage"
+            "description": "Deprecated and ignored: atpage no longer runs page scripts, and drops this field when the page is saved"
           },
           "links": {
             "type": "array",

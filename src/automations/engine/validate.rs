@@ -56,7 +56,7 @@ pub const ATPAGE_NSIDS: [&str; 16] = [
 	"app.atpage.hook",
 ];
 
-const DENIED_EXACT: [&str; 13] = [
+const DENIED_EXACT: [&str; 15] = [
 	"app.atpage.pinbid",
 	"app.atpage.clientprofile",
 	"app.atpage.pointssettlement",
@@ -68,6 +68,9 @@ const DENIED_EXACT: [&str; 13] = [
 	"app.atpage.automationrunner",
 	"app.atpage.hook",
 	"app.atpage.feedprefs",
+	"app.atpage.feedapp",
+	// The atpage profile page (its style and links show on `/:handle`).
+	"one.atpage.page",
 	"app.bsky.actor.profile",
 	"app.bsky.labeler.service",
 ];

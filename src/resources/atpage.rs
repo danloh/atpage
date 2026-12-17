@@ -24,7 +24,6 @@ pub struct AtPageValue {
 	pub title: Option<String>,
 	pub description: Option<String>,
 	pub style: Option<String>,
-	pub script: Option<String>,
 }
 
 /// for record link entry
@@ -72,7 +71,6 @@ pub async fn put_atpage_record(usr: AuthData, data: &AtPageValue) -> Result<PutR
 		"title": data.title.clone().unwrap_or_default(),
 		"description": data.description.clone().unwrap_or_default(),
 		"style": data.style.clone().unwrap_or_default(),
-		"script": data.script.clone().unwrap_or_default(),
 	});
 	let out = repo::put_record(&usr, "one.atpage.page", "self", &record, None)
 		.await

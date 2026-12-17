@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@plugin "@tailwindcss/typography";
 @plugin "daisyui" {themes: light --default}
 
   /* Hide scrollbar for Chrome, Safari and Opera */
@@ -31,43 +30,6 @@
   }
   .setup-form :focus::placeholder {
     opacity: 0.3;
-  }
-
-  .anchor {
-    text-decoration: none;
-  }
-
-  .toc-entry {
-    margin: 0;
-    padding: 0;
-    font-size: 80%;
-  }
-
-  .code-block {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    border-radius: 4px;
-    margin: 8px 0;
-  }
-  .code-block-inner {
-    padding: 4px 8px;
-    width: 100%;
-    margin: 0 0 !important; 
-    white-space: pre-wrap;
-    /* text-wrap: balance; */
-  }
-  .language-tag {
-    background-color: #facc15;
-    color: black;
-    line-height: 1.1;
-    width: auto;
-    display: block;
-    float: left;
-    padding: 0.2rem;
-    font-weight: bold;
-    font-size: 1rem;
-    border-radius: 0 0 8px 0;
   }
 
 /* Relative to the emitted stylesheet, so it also works under a base path. */

@@ -69,7 +69,7 @@ fn pds_of(doc: &DidDoc) -> Option<String> {
 		.iter()
 		.find(|s| s.id.ends_with("#atproto_pds") || s.kind == "AtprotoPersonalDataServer")
 		.and_then(|s| s.endpoint.as_str())
-		.filter(|e| e.starts_with("https://") || e.starts_with("http://localhost"))
+		.filter(|e| crate::helper::utils::https_or_loopback(e))
 		.map(|e| e.trim_end_matches('/').to_string())
 }
 

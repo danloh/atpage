@@ -123,12 +123,6 @@ fn trim_url(u: &str) -> String {
 	u.trim().trim_end_matches('/').to_string()
 }
 
-fn https_or_loopback(u: &str) -> bool {
-	u.starts_with("https://")
-		|| u.starts_with("http://localhost")
-		|| u.starts_with("http://127.0.0.1")
-}
-
 /// The authorization server named by a PDS (resource server).
 async fn issuer_of_pds(pds: &str) -> Result<String, XrpcError> {
 	let url = format!("{}/.well-known/oauth-protected-resource", trim_url(pds));
@@ -136,7 +130,7 @@ async fn issuer_of_pds(pds: &str) -> Result<String, XrpcError> {
 	meta.authorization_servers
 		.first()
 		.map(|s| trim_url(s))
-		.filter(|s| https_or_loopback(s))
+		.filter(|s| crate::helper::utils::https_or_loopback(s))
 		.ok_or_else(|| {
 			XrpcError::local("NoAuthServer", format!("{pds} names no authorization server"))
 		})
@@ -164,7 +158,7 @@ async fn server_meta(issuer: &str) -> Result<ServerMeta, XrpcError> {
 		&meta.token_endpoint,
 		&meta.pushed_authorization_request_endpoint,
 	] {
-		if !https_or_loopback(e) {
+		if !crate::helper::utils::https_or_loopback(e) {
 			return Err(XrpcError::local("BadEndpoint", format!("insecure endpoint {e}")));
 		}
 	}
@@ -478,10 +472,12 @@ pub async fn finish(cb: Callback) -> Result<(AuthData, String), String> {
 		let msg = cb.error_description.unwrap_or(err);
 		return fail(p.key_id, msg).await;
 	}
-	if let Some(iss) = cb.iss.as_deref()
-		&& trim_url(iss) != trim_url(&p.issuer)
-	{
-		return fail(p.key_id, format!("unexpected issuer {iss}")).await;
+	// atproto authorization servers must send `iss` (RFC 9207): a missing or
+	// different one may be a mix-up attack.
+	match cb.iss.as_deref() {
+		Some(iss) if trim_url(iss) == trim_url(&p.issuer) => {}
+		Some(iss) => return fail(p.key_id, format!("unexpected issuer {iss}")).await,
+		None => return fail(p.key_id, "the sign-in answer names no issuer".into()).await,
 	}
 	let Some(code) = cb.code else {
 		return fail(p.key_id, "the sign-in answer has no code".into()).await;

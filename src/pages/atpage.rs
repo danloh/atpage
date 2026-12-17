@@ -5,8 +5,7 @@ use phosphor_leptos::{
 	BUTTERFLY, COPY, FACEBOOK_LOGO, Icon, LINKEDIN_LOGO, SHARE_NETWORK, THREADS_LOGO, TWITTER_LOGO,
 };
 
-use crate::helper::md::md2html;
-use crate::helper::utils::get_ico;
+use crate::helper::utils::{get_ico, linkify, safe_http_url};
 use crate::pages::home::DEFAULT_STYLE;
 use crate::pages::public_feed::PublicFeed;
 use crate::resources::atpage::{LinkEntry, LinkGroups, fetch_atpage, group_links};
@@ -60,31 +59,19 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 							}
 							_ => (false, DEFAULT_STYLE.to_string())
 						};
-						let (is_link, js_script) = match res.script {
-							Some(s) if !s.trim().is_empty() => {
-								(s.starts_with("https://"), s)
-							}
-							_ => (false, "".to_string())
-						};
 						view! {
 							{if is_src {
 								view! { <Stylesheet href={style_css} /> }.into_any()
 							} else {
 								view! { <Style>{style_css}</Style> }.into_any()
 							}}
-							{if is_link {
-								view! { <Link rel="preload" href={js_script} as_="script" /> }.into_any()
-							} else {
-								view! { <Script>{js_script}</Script> }.into_any()
-							}}
 							<div class="min-h-screen w-full overflow-x-clip at-screen">
 								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl at-page">
 									<ProfileView profile=p_signal.get() />
 									<div class="w-full flex flex-col items-center justify-center gap-2 at-view">
-										<div
-											class="w-full prose flex items-center justify-center p-2 at-description"
-											inner_html={md2html(&res.description.unwrap_or_default()).html}
-										/>
+										<p class="w-full p-2 text-center whitespace-pre-line break-words at-description">
+											<Linkified text=res.description.unwrap_or_default() />
+										</p>
 										<div class="w-full flex flex-col items-center justify-center gap-2 at-links">
 											{
 												let LinkGroups { icons, cards } = group_links(res.links);
@@ -152,17 +139,17 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 
 #[component]
 pub fn LinkCard(link: LinkEntry) -> impl IntoView {
-	let url = link.url.clone();
+	// Links come from someone else's record: only http(s) URLs are shown.
+	let Some(url) = safe_http_url(&link.url) else {
+		return ().into_any();
+	};
 	let name = link.name.clone();
 
 	let (link_style, styled) = match link.style {
 		Some(s) if !s.trim().is_empty() => (s, true),
 		_ => (String::new(), false),
 	};
-	let link_icon = match link.icon {
-		Some(ico) if !ico.trim().is_empty() => ico,
-		_ => get_ico(&url),
-	};
+	let link_icon = link.icon.as_deref().and_then(safe_http_url).unwrap_or_else(|| get_ico(&url));
 	// no space allowed in class name
 	let cname = name.replace(" ", "");
 	let link_card_class = format!("w-full flex gap-2 at-link-card at-link-card-{cname}");
@@ -215,6 +202,25 @@ pub fn LinkCard(link: LinkEntry) -> impl IntoView {
 		}
 		.into_any()
 	}
+}
+
+/// Plain text with its http(s) URLs as links.
+#[component]
+fn Linkified(text: String) -> impl IntoView {
+	linkify(&text)
+		.into_iter()
+		.map(|(part, is_url)| {
+			if is_url {
+				let href = part.clone();
+				view! {
+					<a class="link" href=href target="_blank" rel="noopener noreferrer">{part}</a>
+				}
+				.into_any()
+			} else {
+				part.into_any()
+			}
+		})
+		.collect_view()
 }
 
 #[component]

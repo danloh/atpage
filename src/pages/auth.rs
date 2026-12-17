@@ -8,9 +8,14 @@ use phosphor_leptos::{AT, CLOUD, Icon, KEY, USER};
 use crate::resources::auth::login;
 use crate::resources::oauth;
 
-/// `to` from the URL, kept to same-site app paths.
+/// `to` from the URL, kept to same-site app paths: no `//host` or `/\host`
+/// (browsers read both as another site) and no control characters.
 fn safe_to(to: &str) -> String {
-	if to.starts_with('/') && !to.starts_with("//") { to.to_string() } else { "/".to_string() }
+	let ok = to.starts_with('/')
+		&& !to.starts_with("//")
+		&& !to.starts_with("/\\")
+		&& !to.chars().any(char::is_control);
+	if ok { to.to_string() } else { "/".to_string() }
 }
 
 fn go(path: &str) {
@@ -214,5 +219,18 @@ pub fn OAuthCallback() -> impl IntoView {
 		  }.into_any(),
 		}}
 	  </div>
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::safe_to;
+
+	#[test]
+	fn safe_to_keeps_app_paths_only() {
+		assert_eq!(safe_to("/pages?tab=mine"), "/pages?tab=mine");
+		for bad in ["//evil.com", "/\\evil.com", "/\t/evil.com", "https://evil.com", "pages"] {
+			assert_eq!(safe_to(bad), "/", "{bad:?}");
+		}
 	}
 }

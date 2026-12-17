@@ -222,13 +222,21 @@ pub async fn refresh_session(stale: &AuthData) -> Result<AuthData, XrpcError> {
 	fut.await
 }
 
+/// Stores a refreshed session, unless the account signed out or switched
+/// while the refresh was in flight (that would bring the old session back).
+fn store_refreshed(stale: &AuthData, fresh: AuthData) -> Result<AuthData, XrpcError> {
+	let cur = current_session();
+	if cur.is_null() || cur.did != stale.did {
+		return Err(XrpcError::local("SignedOut", "signed out during the session refresh"));
+	}
+	set_session(fresh.clone());
+	Ok(fresh)
+}
+
 async fn do_refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
 	if stale.oauth.is_some() {
 		return match super::oauth::refresh(stale).await {
-			Ok(fresh) => {
-				set_session(fresh.clone());
-				Ok(fresh)
-			}
+			Ok(fresh) => store_refreshed(stale, fresh),
 			// Another tab may have used the (single-use) refresh token first.
 			Err(e) => {
 				let stored = current_session();
@@ -243,8 +251,7 @@ async fn do_refresh(stale: &AuthData) -> Result<AuthData, XrpcError> {
 	let url = format!("https://{}/xrpc/com.atproto.server.refreshSession", stale.host);
 	let text = xrpc::send_text(xrpc::client().post(url).bearer_auth(&stale.refresh)).await?;
 	let fresh = AuthData::new(&stale.host, &text).await.map_err(XrpcError::decode)?;
-	set_session(fresh.clone());
-	Ok(fresh)
+	store_refreshed(stale, fresh)
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]

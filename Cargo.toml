@@ -27,19 +27,12 @@ futures = "0.3"
 reqwest = { version = "0.13.5", features = ["json", "query"] }
 codee = { version = "0.3.5", features = ["prost", "json_serde"] }
 
-latex2mathml = "0.2.3"
-
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 url = "2"
 web-sys = { version = "0.3", features = ["Document", "HtmlElement", "Navigator", "Clipboard", "WebSocket", "MessageEvent", "CloseEvent", "BinaryType", "HtmlInputElement", "FileList", "File", "Blob", "Notification", "NotificationOptions", "NotificationPermission", "IdbFactory", "IdbDatabase", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "IdbObjectStore", "IdbObjectStoreParameters", "IdbIndex", "IdbKeyRange", "IdbCursor", "IdbCursorWithValue", "IdbCursorDirection", "DomStringList", "Crypto", "SubtleCrypto", "CryptoKey", "CryptoKeyPair", "EcKeyGenParams", "EcdsaParams", "Location", "History"] }
-
-[dependencies.pulldown-cmark]
-version = "0.13.6"
-default-features = false 
-features = ["simd", "html"]
 
 [dependencies.gloo]
 version = "0.12.0"

@@ -148,3 +148,11 @@ fn engine_rules() {
 	m["trigger"] = json!({"$type": t::MANUAL_TRIGGER});
 	assert!(issues(m)[0].contains("no event"));
 }
+
+#[test]
+fn denied_collections_cover_profile_page_and_custom_apps() {
+	for c in ["one.atpage.page", "One.Atpage.Page", "app.atpage.feedApp", "app.atpage.feedPrefs"] {
+		assert!(is_denied_collection(c), "{c}");
+	}
+	assert!(!is_denied_collection("app.atpage.pageItem"));
+}

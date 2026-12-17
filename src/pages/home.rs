@@ -162,7 +162,6 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 	let title_ref = NodeRef::<Textarea>::new();
 	let desc_ref = NodeRef::<Textarea>::new();
 	let style_ref = NodeRef::<Textarea>::new();
-	let script_ref = NodeRef::<Textarea>::new();
 
 	let links: RwSignal<Vec<LinkEntry>> = RwSignal::new(sorted_links(val.links));
 	let disable_btn = RwSignal::new(false);
@@ -174,9 +173,6 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 
 	let UseTextareaAutosizeReturn { content: _, set_content: set_style, trigger_resize: _ } =
 		use_textarea_autosize(style_ref);
-
-	let UseTextareaAutosizeReturn { content: _, set_content: set_script, trigger_resize: _ } =
-		use_textarea_autosize(script_ref);
 
 	view! {
 		<div class="setup-form flex flex-col gap-2 w-full h-full mb-4">
@@ -265,25 +261,6 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 				placeholder="Customize the style/css of my atpage"
 				on:input=move |evt| set_style.set(event_target_value(&evt))
 			></textarea>
-			<div class="flex flex-wrap items-center justify-between gap-2">
-			  <b class="text-start">"Inject script into my atpage(Optional)"</b>
-				<a
-					class="link link-hover text-xs text-primary"
-					href="https://github.com/danloh/atpage/tree/main/shared"
-					target="_blank"
-				>
-					"Shared"
-				</a>
-			</div>
-			<textarea
-				prop:value={val.script.unwrap_or_default()}
-				node_ref=script_ref
-				name="script"
-				id="script"
-				class="textarea h-full w-full code-box"
-				placeholder="Inject JavaScript"
-				on:input=move |evt| set_script.set(event_target_value(&evt))
-			></textarea>
 			<button
 				class="btn text-success mt-4"
 				disabled={disable_btn}
@@ -303,7 +280,6 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 							title: title_ref.get().map(|t| t.value()),
 							description: desc_ref.get().map(|d| d.value()),
 							style: style_ref.get().map(|s| s.value()),
-							script: script_ref.get().map(|s| s.value()),
 							..Default::default()
 						};
 
@@ -361,6 +337,11 @@ pub fn LinkForm(
 		let url = url_ref.get_untracked().map(|e| e.value().trim().to_string()).unwrap_or_default();
 		if name.is_empty() || url.is_empty() {
 			error.set(Some("Name and link address are required."));
+			return;
+		}
+		// the handle page shows only http(s) links
+		if crate::helper::utils::safe_http_url(&url).is_none() {
+			error.set(Some("The link address must start with https:// or http://."));
 			return;
 		}
 		// hidden fields (options folded) keep their old values
