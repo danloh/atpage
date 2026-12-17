@@ -214,7 +214,7 @@ pub fn AutomationPage() -> impl IntoView {
 							view! {
 								<details class="border-b border-base-300 py-1">
 									<summary class="cursor-pointer text-sm flex gap-2 items-center">
-										{status_badge(e.status)}
+										{status_badge(e.status, e.dry_run)}
 										<span class="opacity-60">{e.trigger}</span>
 										<span class="opacity-60 ml-auto">{format_ms(e.at)}</span>
 									</summary>

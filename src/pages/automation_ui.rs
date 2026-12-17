@@ -6,22 +6,17 @@ use crate::automations::describe::step_text;
 use crate::automations::engine::run::{RunStatus, StepLog, StepStatus};
 use crate::automations::engine::types::Step;
 
-pub fn status_badge(s: RunStatus) -> impl IntoView {
-	let class = match s {
-		RunStatus::Ok => "badge badge-sm badge-success",
-		RunStatus::Gated | RunStatus::Stopped | RunStatus::Duplicate => {
-			"badge badge-sm badge-ghost"
-		}
-		RunStatus::Limited => "badge badge-sm badge-warning",
-		RunStatus::Failed => "badge badge-sm badge-error",
-	};
-	let text = match s {
-		RunStatus::Ok => "ran",
-		RunStatus::Gated => "skipped",
-		RunStatus::Stopped => "stopped",
-		RunStatus::Duplicate => "already done",
-		RunStatus::Limited => "limit reached",
-		RunStatus::Failed => "failed",
+/// A run's status, named as in the atpage app (`runStatusText`): a dry run
+/// that went through reads "Dry run" rather than "Done".
+pub fn status_badge(s: RunStatus, dry_run: bool) -> impl IntoView {
+	let (class, text) = match s {
+		RunStatus::Ok if dry_run => ("badge badge-sm badge-warning", "Dry run"),
+		RunStatus::Ok => ("badge badge-sm badge-success", "Done"),
+		RunStatus::Gated => ("badge badge-sm badge-ghost", "Skipped (condition)"),
+		RunStatus::Stopped => ("badge badge-sm badge-ghost", "Stopped"),
+		RunStatus::Duplicate => ("badge badge-sm badge-ghost", "Already done"),
+		RunStatus::Limited => ("badge badge-sm badge-error", "Limit reached"),
+		RunStatus::Failed => ("badge badge-sm badge-error", "Failed"),
 	};
 	view! { <span class=class>{text}</span> }
 }

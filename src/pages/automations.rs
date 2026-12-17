@@ -268,10 +268,9 @@ pub fn AutomationsPage() -> impl IntoView {
 				view! {
 					<details class="border-b border-base-300 py-1">
 						<summary class="cursor-pointer text-sm flex flex-wrap gap-2 items-center">
-							{status_badge(e.status)}
+							{status_badge(e.status, e.dry_run)}
 							<a class="link link-hover" href=crate::helper::base::href(&automation_path(&e.automation))>{e.automation_name}</a>
 							<span class="opacity-60">{e.trigger}{count}</span>
-							{e.dry_run.then(|| view! { <span class="badge badge-sm badge-info">"dry run"</span> })}
 							<span class="opacity-60 ml-auto">{when}</span>
 						</summary>
 						{e.error.map(|x| view! { <p class="text-error text-sm">{x}</p> })}

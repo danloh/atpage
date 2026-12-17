@@ -618,10 +618,12 @@ fn new_trigger(ty: &str) -> Value {
 	}
 }
 
-/// The DIDs of the accounts in `text` (one handle or DID per line), in order.
+/// The DIDs of the accounts in `text`, in order. Entries may be split by new
+/// lines, commas, semicolons or spaces: none can appear in a handle or a DID.
 async fn resolve_dids(text: &str) -> Result<Vec<String>, String> {
 	let mut out = Vec::new();
-	for line in text.lines().map(|l| l.trim().trim_start_matches('@')).filter(|l| !l.is_empty()) {
+	let entries = text.split(|c: char| c == ',' || c == ';' || c.is_whitespace());
+	for line in entries.map(|l| l.trim_start_matches('@')).filter(|l| !l.is_empty()) {
 		out.push(identity::resolve_actor(line).await.map_err(|e| format!("{line}: {e}"))?);
 	}
 	crate::helper::utils::dedup_stable(&mut out);
@@ -742,14 +744,18 @@ fn trigger_view(
 						.then(|| {
 							view! {
 								<label class="block">
-									<span class="text-xs opacity-70">"Accounts (one handle or DID per line)"</span>
+									<span class="text-xs opacity-70">"Accounts"</span>
 									<textarea
 										class=AREA
 										rows="3"
+										placeholder="alice.bsky.social\n@bob.example.com\ndid:plc:…"
 										prop:value=dids
 										on:input=move |ev| did_text.set_value(event_target_value(&ev))
 										on:change=resolve
 									></textarea>
+									<p class="text-xs opacity-60 mt-1">
+										"Handles (with or without @) or DIDs, one per line or separated by commas or spaces. When you leave the box, each is looked up and saved as its DID, so the list shows DIDs afterwards; a handle that can't be found is reported here."
+									</p>
 								</label>
 							}
 						})}
@@ -1244,7 +1250,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 				<section class="card bg-base-200 p-3 space-y-2">
 					<div class="flex items-center gap-2">
 						<h2 class="font-semibold">"Dry run"</h2>
-						{status_badge(res.status)}
+						{status_badge(res.status, false)}
 					</div>
 					<p class="text-xs opacity-70 break-all">{line}</p>
 					{res.error.map(|e| view! { <p class="text-error text-sm">{e}</p> })}
