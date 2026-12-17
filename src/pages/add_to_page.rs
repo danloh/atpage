@@ -106,9 +106,9 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 
 	view! {
 		<Show when=move || target.with(Option::is_some)>
-			<div class="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-2" on:click=move |_| close()>
-				<div class="bg-base-100 rounded-box p-4 w-full max-w-md flex flex-col gap-3" on:click=|ev| ev.stop_propagation()>
-					<h2 class="font-bold">"Add to page"</h2>
+			<div class="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-end sm:items-center justify-center p-2 sm:p-4" on:click=move |_| close()>
+				<div class="bg-base-200 border border-base-content/10 shadow-2xl rounded-box p-5 w-full max-w-md max-h-[90dvh] overflow-y-auto flex flex-col gap-3" role="dialog" aria-modal="true" on:click=|ev| ev.stop_propagation()>
+					<h2 class="font-bold text-lg">"Add to page"</h2>
 					<p class="text-sm opacity-80 truncate">{move || target.with(|t| t.as_ref().and_then(|c| c.title.clone()).unwrap_or_default())}</p>
 					{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
 					{move || match done.get() {
@@ -148,7 +148,7 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 								on:input=move |ev| title.set(event_target_value(&ev))
 							/>
 							<textarea
-								class="textarea textarea-bordered text-sm"
+								class="textarea textarea-bordered text-sm w-full min-h-20"
 								placeholder="Your note (optional)"
 								maxlength="1000"
 								prop:value=move || note.get()

@@ -962,10 +962,10 @@ fn QaQuestion(r: Render, q: Question, group: Option<String>) -> impl IntoView {
 }
 
 /// Board: one column per label, scrolled sideways. A column almost fills the
-/// board, so the next one peeks in at the edge; each column fits the
+/// board, so the next one peeks in at the edge (two side by side from `sm`); each column fits the
 /// viewport and scrolls its own entries.
 fn board_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>) -> AnyView {
-	let width = if groups.len() > 1 { "w-[calc(100%-2rem)]" } else { "w-full" };
+	let width = if groups.len() > 1 { "w-[calc(100%-2rem)] sm:w-[calc(50%-0.375rem)]" } else { "w-full" };
 	let columns = groups
 		.into_iter()
 		.map(|(label, entries)| {

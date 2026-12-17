@@ -250,7 +250,9 @@ html:not([data-theme="light"]) { scrollbar-color: rgb(243 237 228 / 0.22) transp
 }
 :root:not([data-theme="light"]) :is(.input, .textarea) ::placeholder,
 :root:not([data-theme="light"]) :is(input, textarea)::placeholder {
-  color: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+  /* A literal colour: Tailwind turns color-mix() into a nested `&` rule,
+     which cannot stand for a pseudo-element, so the mix would be dropped. */
+  color: rgb(243 237 228 / 0.42);
 }
 
 /* Small quiet buttons (Cancel, Edit as JSON, …) read as actions, not text. */
@@ -324,3 +326,29 @@ html:not([data-theme="light"]) { scrollbar-color: rgb(243 237 228 / 0.22) transp
   border: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
   box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.65);
 }
+
+/* Share menu on `/:handle`: set every inherited property, so an owner's
+   link style (colour, alignment, …) never leaks into it. Pages may tune it
+   with --at-menu-bg / --at-menu-fg / --at-menu-border / --at-accent. */
+.at-share-menu {
+  background: var(--at-menu-bg, #fff);
+  color: var(--at-menu-fg, #1f2d33);
+  border: 1px solid var(--at-menu-border, rgb(31 45 51 / 0.1));
+  border-radius: 12px;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.35);
+  text-align: left;
+  font: 500 0.85rem/1.4 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: normal; text-transform: none; text-shadow: none; white-space: nowrap;
+}
+.at-share-menu button {
+  display: flex; align-items: center; gap: 0.6rem;
+  width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px;
+  color: inherit; background: transparent;
+}
+.at-share-menu button:hover {
+  background: color-mix(in srgb, var(--at-accent, #a63c0f) 10%, transparent);
+  color: var(--at-accent, #a63c0f);
+}
+/* An open menu sits above the cards after it, even inside a transformed card. */
+.at-share[open] { position: relative; z-index: 60; }
+:is(.at-link-card, .at-profile, .at-card, .at-links-cards):has(.at-share[open]) { position: relative; z-index: 60; }

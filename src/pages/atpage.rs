@@ -266,88 +266,70 @@ pub fn ProfileView(profile: ProfileRes) -> impl IntoView {
 	}
 }
 
+/// A share menu: copy the address or post it elsewhere. It closes on an
+/// outside click, on Escape and once an item is chosen.
 #[component]
 pub fn ShareBtn(text: String) -> impl IntoView {
-	let txt = RwSignal::new(text);
+	let txt = StoredValue::new(text);
+	let open = RwSignal::new(false);
+	let root = NodeRef::<leptos::html::Details>::new();
+
+	let outside = window_event_listener(leptos::ev::pointerdown, move |ev| {
+		if !open.get_untracked() {
+			return;
+		}
+		let inside = root.get_untracked().zip(ev.target()).is_some_and(|(el, t)| {
+			wasm_bindgen::JsCast::dyn_ref::<web_sys::Node>(&t).is_some_and(|n| el.contains(Some(n)))
+		});
+		if !inside {
+			open.set(false);
+		}
+	});
+	on_cleanup(move || outside.remove());
+
+	let enc = move || js_sys::encode_uri_component(&txt.get_value()).as_string().unwrap_or_default();
+	let go = move |url: String| {
+		_ = window().open_with_url_and_target(&url, "_blank");
+		open.set(false);
+	};
+	let item = move |icon: &'static phosphor_leptos::IconWeightData, label: &'static str, url: fn(&str) -> String| {
+		view! {
+			<li>
+				<button type="button" on:click=move |_| go(url(&enc()))>
+					<Icon icon=icon size="16px" />{label}
+				</button>
+			</li>
+		}
+	};
 
 	view! {
-		<details class="dropdown dropdown-end at-share">
-		  <summary class="btn btn-xs btn-ghost">
+		<details
+			node_ref=root
+			class="dropdown dropdown-end at-share"
+			prop:open=move || open.get()
+			on:toggle=move |_| open.set(root.get_untracked().is_some_and(|d| d.open()))
+			on:keydown=move |ev| if ev.key() == "Escape" { open.set(false) }
+		>
+			<summary class="btn btn-xs btn-ghost btn-square" title="Share" aria-label="Share">
 				<Icon icon=SHARE_NETWORK size="18" />
 			</summary>
-			<ul class="menu dropdown-content p-2 bg-base-300 rounded-sm z-50 w-32">
-				<div class="flex flex-col h-full overflow-y-auto no-scrollbar">
-					<div class="flex flex-col items-start justify-center gap-2">
-					  <button
-						  class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
-							style="color: #AE2983;"
-				on:click=move |_| {
-								let clipboard = window().navigator().clipboard();
-								let _ = clipboard.write_text(&txt.get());
-							}
-						>
-							<Icon icon=COPY size="18px"/> " Copy"
-						</button>
-						<button
-							class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
-							style="color: #AE2983;"
-							on:click=move |_| {
-								let share_url = format!("https://bsky.app/intent/compose?text={}", js_sys::encode_uri_component(&txt.get()));
-								_ = window().open_with_url(&share_url);
-							}
-						>
-							<Icon icon=BUTTERFLY size="18px"/> " Bluesky"
-						</button>
-						<button
-							class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
-							style="color: #AE2983;"
-							on:click=move |_| {
-								let share_url = format!(
-									"https://www.linkedin.com/sharing/share-offsite/?url={}", js_sys::encode_uri_component(&txt.get())
-								);
-								_ = window().open_with_url(&share_url);
-							}
-						>
-							<Icon icon=LINKEDIN_LOGO size="18px"/> " LinkedIn"
-						</button>
-						<button
-							class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
-							style="color: #AE2983;"
-							on:click=move |_| {
-								let share_url = format!(
-									"https://www.facebook.com/sharer.php?u={}", js_sys::encode_uri_component(&txt.get())
-								);
-								_ = window().open_with_url(&share_url);
-							}
-						>
-							<Icon icon=FACEBOOK_LOGO size="18px"/> " Facebook"
-						</button>
-						<button
-							class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
-							style="color: #AE2983;"
-							on:click=move |_| {
-								let share_url = format!(
-									"https://www.threads.net/intent/post?text={}", js_sys::encode_uri_component(&txt.get())
-								);
-								_ = window().open_with_url(&share_url);
-							}
-						>
-							<Icon icon=THREADS_LOGO size="18px"/> " Threads"
-						</button>
-						<button
-							class="btn btn-xs btn-ghost rounded-sm p-1 mx-1 flex"
-							style="color: #AE2983;"
-							on:click=move |_| {
-								let share_url = format!(
-									"https://x.com/intent/tweet?text={}", js_sys::encode_uri_component(&txt.get())
-								);
-								_ = window().open_with_url(&share_url);
-							}
-						>
-							<Icon icon=TWITTER_LOGO size="18px"/> " Twitter"
-						</button>
-					</div>
-				</div>
+			<ul class="menu dropdown-content at-share-menu z-50 w-40 p-1.5 mt-1">
+				<li>
+					<button
+						type="button"
+						on:click=move |_| {
+							let _ = window().navigator().clipboard().write_text(&txt.get_value());
+							open.set(false);
+						}
+					>
+						<Icon icon=COPY size="16px" />"Copy link"
+					</button>
+				</li>
+				{item(BUTTERFLY, "Bluesky", |t| format!("https://bsky.app/intent/compose?text={t}"))}
+				{item(THREADS_LOGO, "Threads", |t| format!("https://www.threads.net/intent/post?text={t}"))}
+				{item(TWITTER_LOGO, "X / Twitter", |t| format!("https://x.com/intent/tweet?text={t}"))}
+				{item(LINKEDIN_LOGO, "LinkedIn", |t| format!("https://www.linkedin.com/sharing/share-offsite/?url={t}"))}
+				{item(FACEBOOK_LOGO, "Facebook", |t| format!("https://www.facebook.com/sharer.php?u={t}"))}
 			</ul>
 		</details>
 	}

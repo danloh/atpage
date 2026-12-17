@@ -284,7 +284,7 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 					<div>
 						<label for="style" class="setup-h">"Custom style "<span class="font-normal opacity-60">"(optional)"</span></label>
 						<p class="setup-help">
-							"CSS for your page; leave it empty for the default. "
+							"CSS for your page; leave it empty for the default (light, or dark on dark systems). "
 							<a
 								class="link link-hover text-secondary"
 								href="https://github.com/danloh/atpage/tree/main/shared"
@@ -294,12 +294,22 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 							</a>
 						</p>
 					</div>
-					<button
-						class="btn btn-sm btn-ghost"
-						on:click=move |_| _ = window().navigator().clipboard().write_text(DEFAULT_STYLE)
-					>
-						<Icon icon=COPY size="14px" />"Copy default"
-					</button>
+					<div class="flex gap-1">
+						<button
+							class="btn btn-sm btn-ghost"
+							title="Copy the default style (light, dark for dark systems)"
+							on:click=move |_| _ = window().navigator().clipboard().write_text(DEFAULT_STYLE)
+						>
+							<Icon icon=COPY size="14px" />"Copy default"
+						</button>
+						<button
+							class="btn btn-sm btn-ghost"
+							title="Copy the dark style (always dark)"
+							on:click=move |_| _ = window().navigator().clipboard().write_text(DARK_STYLE)
+						>
+							<Icon icon=COPY size="14px" />"Copy dark"
+						</button>
+					</div>
 				</div>
 				<textarea
 					prop:value={val.style.unwrap_or_default()}
@@ -618,29 +628,173 @@ pub fn LinkBox(
 	}
 }
 
-pub const DEFAULT_STYLE: &str = "
-	body {
-		background-color: #fff8e3;
-	}
-	.at-page {
-	  max-width: 520px;
-	}
-	.at-card {
-		padding: 10px;
-		margin: 5px 0;
-		background: #dee9de;
-		word-break: break-word;
-		border-radius: 8px;
-		box-sizing: border-box;
-	}
-	.at-hdl {
-	  display: none;
-		color: rgb(25, 137, 254);
-	}
-	.at-kind {
-		color: green;
-	}
-";
+// The default page styles. Colours live in variables, so the dark one only
+// swaps them; both are commented, as "Copy default" / "Copy dark" hand them out.
+macro_rules! paper_css {
+	() => {
+		r#"
+/* ---- Paper & Rust: the default atpage style ---- */
+
+/* colours: change these first */
+body {
+  --paper: #f6f1e8;
+  --glow: rgb(183 65 14 / 0.16);
+  --ink: #1f2d33;
+  --muted: #4a5a60;
+  --faint: #8a9599;
+  --card: #fff;
+  --icon-chip: #fff;
+  --line: rgb(31 45 51 / 0.08);
+  --accent: #a63c0f;
+  --accent-fill: #b7410e;
+  --accent-soft: rgb(183 65 14 / 0.09);
+  --shadow: rgb(31 45 51 / 0.35);
+  --at-menu-bg: var(--card);
+  --at-menu-fg: var(--ink);
+  --at-menu-border: var(--line);
+  --at-accent: var(--accent);
+  background: radial-gradient(ellipse 90% 260px at 50% -80px, var(--glow), transparent 70%), var(--paper);
+  color: var(--ink);
+}
+
+/* page */
+.at-screen { background: transparent; }
+.at-page { max-width: 560px; padding: 28px 16px 24px; gap: 14px; }
+.at-page a { color: var(--accent); }
+
+/* profile: avatar, name and share in a compact block */
+.at-profile { gap: 2px 4px; }
+.at-profile > a:first-child { flex-basis: 100%; display: flex; justify-content: center; margin-bottom: 4px; }
+.at-avatar {
+  width: 72px; height: 72px;
+  border: 3px solid var(--card);
+  box-shadow: 0 6px 22px -10px var(--shadow);
+}
+.at-handle {
+  font-family: ui-serif, Georgia, "Times New Roman", serif;
+  font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2;
+  color: var(--ink) !important; text-decoration: none !important;
+}
+.at-share summary { color: var(--faint); }
+.at-share summary:hover { color: var(--ink); }
+
+/* description */
+.at-view { gap: 12px; }
+.at-description {
+  max-width: 34rem; margin: 0 auto; padding: 0 8px;
+  font-size: 0.98rem; line-height: 1.55;
+  color: var(--muted);
+}
+
+/* icon links: round chips */
+.at-links { gap: 10px; }
+.at-links-icons { gap: 8px; }
+.at-links-icons .at-link {
+  display: grid; place-items: center;
+  width: 40px; height: 40px;
+  border-radius: 999px;
+  background: var(--icon-chip);
+  box-shadow: 0 2px 10px -4px var(--shadow);
+  transition: transform .15s, box-shadow .15s;
+}
+.at-links-icons .at-link:hover { transform: translateY(-2px); box-shadow: 0 8px 18px -8px var(--shadow); }
+.at-ico { width: 20px; height: 20px; }
+
+/* link cards (links with their own style) */
+.at-links-cards { gap: 10px; }
+.at-link-card {
+  align-items: center;
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--card);
+  box-shadow: 0 2px 12px -6px var(--shadow);
+  transition: box-shadow .15s;
+}
+.at-link-card:hover { box-shadow: 0 10px 24px -12px var(--shadow); }
+.at-link-card .at-link { color: inherit; text-decoration: none; align-items: center; }
+.at-name { font-weight: 600; }
+.at-des { opacity: 0.7; }
+
+/* a category's title */
+.at-cat {
+  width: 100%; margin-top: 6px;
+  text-align: center; text-transform: uppercase;
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
+  color: var(--faint);
+}
+
+/* feed: app filter chips */
+.at-app-chip.btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+.at-app-chip:not(.btn-primary) { background: var(--card); border-color: var(--line); color: var(--muted); }
+
+/* feed: cards */
+.at-feed { gap: 14px; margin-top: 6px; }
+.at-card {
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 2px 14px -8px var(--shadow);
+  word-break: break-word;
+}
+.at-author { color: var(--ink) !important; }
+.at-hdl { display: none; }
+.at-date { color: var(--faint); opacity: 1; }
+.at-kind { background: var(--accent-soft); border: none; color: var(--accent); font-weight: 600; }
+.at-title { font-size: 1.05rem; line-height: 1.35; }
+.at-info { color: var(--faint); opacity: 1; }
+.at-ctn { color: var(--muted); line-height: 1.55; }
+.at-image { border-radius: 10px; }
+.at-title-link { color: var(--accent) !important; }
+.at-cover { background: var(--accent-soft); color: var(--muted); }
+
+/* footer */
+.at-btm { margin-top: 24px; }
+.at-join {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+  font-size: 0.85rem;
+  color: var(--muted) !important;
+  text-decoration: none !important;
+}
+.at-join:hover { background: var(--card); }
+"#
+	};
+}
+
+macro_rules! night_vars {
+	() => {
+		r#"
+/* ---- Night & Rust: the dark colours ---- */
+body {
+  --paper: #11232b;
+  --glow: rgb(183 65 14 / 0.28);
+  --ink: #ede7dd;
+  --muted: #b3c0c4;
+  --faint: #7f9399;
+  --card: #1a323c;
+  --icon-chip: #e9e3d8; /* light, so dark site icons stay visible */
+  --line: rgb(237 231 221 / 0.08);
+  --accent: #f0956a;
+  --accent-fill: #b7410e;
+  --accent-soft: rgb(240 149 106 / 0.14);
+  --shadow: rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+.at-feed .btn:not(.at-app-chip) { background: var(--card); border-color: var(--line); color: var(--ink); }
+"#
+	};
+}
+
+/// The style of a page whose owner set none: "Paper & Rust", turning to
+/// "Night & Rust" for visitors whose system is dark.
+pub const DEFAULT_STYLE: &str =
+	concat!(paper_css!(), "\n@media (prefers-color-scheme: dark) {", night_vars!(), "}\n");
+
+/// The dark style on its own (always dark), for "Copy dark".
+pub const DARK_STYLE: &str = concat!(paper_css!(), night_vars!());
 
 pub const LINK_STYLE: &str =
 	"padding: 10px 18px; background-color: blue; color: white; border-radius: 5%;";
