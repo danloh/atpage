@@ -213,6 +213,82 @@ pub async fn save_page(
 	update_page(auth, rkey, &record, &current.cid).await
 }
 
+/// Label names typed in an entry form, as the page will hold them: trimmed,
+/// at most 64 characters, without blanks or repeats (ignoring case).
+pub fn clean_label_names(names: &[String]) -> Vec<String> {
+	let mut out: Vec<String> = Vec::new();
+	for n in names {
+		let n: String = n.trim().chars().take(64).collect();
+		if !n.is_empty() && !out.iter().any(|o| o.to_lowercase() == n.to_lowercase()) {
+			out.push(n);
+		}
+	}
+	out
+}
+
+/// The page record `value` with labels named `names` added: a label the page
+/// already has under the same name (ignoring case) is reused. Returns the
+/// new value (`None`: nothing to add) and each name's label id, in order.
+pub fn with_new_labels(
+	value: &Value,
+	names: &[String],
+	mut new_id: impl FnMut(&str, &[String]) -> String,
+) -> Result<(Option<Value>, Vec<String>), XrpcError> {
+	let mut labels: Vec<Value> =
+		value.get("labels").and_then(Value::as_array).cloned().unwrap_or_default();
+	let mut ids = Vec::new();
+	let mut added = false;
+	for name in clean_label_names(names) {
+		let existing = labels.iter().find_map(|l| {
+			let n = l.get("name")?.as_str()?;
+			(n.trim().to_lowercase() == name.to_lowercase())
+				.then(|| l.get("id")?.as_str().map(str::to_string))
+				.flatten()
+		});
+		if let Some(id) = existing {
+			ids.push(id);
+			continue;
+		}
+		if labels.len() >= crate::core::lexicon::MAX_PAGE_LABELS {
+			return Err(bad(format!(
+				"a page has at most {} labels",
+				crate::core::lexicon::MAX_PAGE_LABELS
+			)));
+		}
+		let taken: Vec<String> = labels
+			.iter()
+			.filter_map(|l| l.get("id").and_then(Value::as_str).map(str::to_string))
+			.collect();
+		let id = new_id(&name, &taken);
+		labels.push(json!({"id": id, "name": name}));
+		ids.push(id);
+		added = true;
+	}
+	if !added {
+		return Ok((None, ids));
+	}
+	let mut m = value.as_object().cloned().unwrap_or_default();
+	m.insert("labels".into(), Value::Array(labels));
+	m.insert("updatedAt".into(), json!(now_iso()));
+	Ok((Some(Value::Object(m)), ids))
+}
+
+/// Adds labels named `names` to the signed-in owner's page (reading it
+/// fresh) and returns their ids.
+pub async fn add_page_labels(
+	auth: &AuthData,
+	page_uri: &str,
+	names: &[String],
+) -> Result<Vec<String>, XrpcError> {
+	let current = repo::get_record_by_uri(page_uri).await?;
+	let (value, ids) = with_new_labels(&current.value, names, super::new_label_id)?;
+	if let Some(v) = value {
+		let rkey = page_uri.rsplit('/').next().unwrap_or_default();
+		update_page(auth, rkey, &v, &current.cid).await?;
+	}
+	Ok(ids)
+}
+
 /// Date notes a page holds at most (lexicon `dateNotes` maxLength).
 pub const MAX_DATE_NOTES: usize = 500;
 /// A date note's length (lexicon `dateNote.description` maxGraphemes).
@@ -615,6 +691,26 @@ pub async fn unfollow_page(auth: &AuthData, page_uri: &str) -> Result<(), XrpcEr
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn new_labels_reuse_names_and_get_fresh_ids() {
+		let page = json!({"title": "t", "labels": [{"id": "news-aaaa", "name": "News"}]});
+		let mut n = 0;
+		let make_id = |name: &str, taken: &[String]| {
+			n += 1;
+			assert!(taken.contains(&"news-aaaa".to_string()));
+			format!("{}-{n}", name.to_lowercase())
+		};
+		let names = vec![" news ".to_string(), "Ideas".into(), "ideas".into(), "".into()];
+		let (v, ids) = with_new_labels(&page, &names, make_id).unwrap();
+		assert_eq!(ids, ["news-aaaa", "ideas-1"]);
+		let v = v.unwrap();
+		assert_eq!(v["labels"][1], json!({"id": "ideas-1", "name": "Ideas"}));
+		assert_eq!(v["title"], "t");
+		let (none, ids) = with_new_labels(&page, &["NEWS".into()], |_, _| unreachable!()).unwrap();
+		assert!(none.is_none());
+		assert_eq!(ids, ["news-aaaa"]);
+	}
 
 	const PAGE_URI: &str = "at://did:plc:o/app.atpage.page/3l2aaaaaaaaaa";
 

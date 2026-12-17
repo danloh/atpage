@@ -11,6 +11,7 @@ use leptos_meta::Title;
 use leptos_router::hooks::use_params_map;
 use phosphor_leptos::{CARET_DOWN, CARET_UP, Icon};
 
+use crate::core::lexicon::MAX_ITEM_LABELS;
 use crate::core::lexicon::{PageLabel, ViewPrefs};
 use crate::core::page::PageEntry;
 use crate::feed::card::time_ago;
@@ -23,8 +24,8 @@ use crate::pagekit::load::{LoadedPage, load_page};
 use crate::pagekit::positions::{Positioned, plan_move_within};
 use crate::pagekit::resolve::{Collect, resolve_input, subject_value};
 use crate::pagekit::writes::{
-	ItemInput, MAX_DATE_NOTE, ReviewInput, StrongRef, add_item, delete_item, follow_page, follows,
-	owner_decides, save_date_note, unfollow_page, update_item, write_reviews,
+	ItemInput, MAX_DATE_NOTE, ReviewInput, StrongRef, add_item, add_page_labels, delete_item,
+	follow_page, follows, owner_decides, save_date_note, unfollow_page, update_item, write_reviews,
 };
 use crate::pagekit::{label_color, page_share_url, page_tags, page_uri};
 use crate::pages::nav::Nav;
@@ -1191,23 +1192,53 @@ fn LabelChips(
 	})
 }
 
-/// Checkboxes for a page's labels.
+/// Checkboxes for a page's labels; with `drafts` (the owner), also a field
+/// to name new labels, created on the page when the entry is saved.
 #[component]
-fn LabelPicker(labels: Vec<PageLabel>, selected: RwSignal<Vec<String>>) -> impl IntoView {
-	(!labels.is_empty()).then(|| {
+pub fn LabelPicker(
+	labels: Vec<PageLabel>,
+	selected: RwSignal<Vec<String>>,
+	#[prop(optional_no_strip)] drafts: Option<RwSignal<Vec<String>>>,
+) -> impl IntoView {
+	(!labels.is_empty() || drafts.is_some()).then(|| {
+		let known = StoredValue::new(labels.clone());
+		let count = move || selected.with(Vec::len) + drafts.map_or(0, |d| d.with(Vec::len));
+		let full = move || count() >= MAX_ITEM_LABELS;
+		let new_name = RwSignal::new(String::new());
+		let add_draft = move || {
+			let Some(d) = drafts else { return };
+			let name: String = new_name.get_untracked().trim().chars().take(64).collect();
+			if name.is_empty() || full() {
+				return;
+			}
+			let same = |n: &str| n.trim().to_lowercase() == name.to_lowercase();
+			// A label the page has already: pick it.
+			if let Some(id) = known.with_value(|k| k.iter().find(|l| same(&l.name)).map(|l| l.id.clone())) {
+				selected.update(|s| {
+					if !s.contains(&id) {
+						s.push(id);
+					}
+				});
+			} else if !d.with_untracked(|d| d.iter().any(|x| same(x))) {
+				d.update(|d| d.push(name));
+			}
+			new_name.set(String::new());
+		};
 		view! {
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-wrap gap-2 items-center">
 				{labels
 					.into_iter()
 					.map(|l| {
 						let id = l.id.clone();
 						let id2 = l.id.clone();
+						let id3 = l.id.clone();
 						view! {
 							<label class="flex items-center gap-1 text-sm">
 								<input
 									type="checkbox"
 									class="checkbox checkbox-xs"
 									prop:checked=move || selected.with(|s| s.contains(&id))
+									disabled=move || full() && !selected.with(|s| s.contains(&id3))
 									on:change=move |ev| {
 										let on = event_target_checked(&ev);
 										selected.update(|s| {
@@ -1224,9 +1255,62 @@ fn LabelPicker(labels: Vec<PageLabel>, selected: RwSignal<Vec<String>>) -> impl 
 						}
 					})
 					.collect_view()}
+				{drafts.map(|d| view! {
+					<For each=move || d.get() key=|n| n.clone() let:n>
+						{
+							let n2 = n.clone();
+							view! {
+								<span class="badge badge-sm badge-outline gap-1" title="New label">
+									{format!("+ {n}")}
+									<button class="opacity-60 hover:opacity-100" title="Remove" on:click=move |_| d.update(|d| d.retain(|x| *x != n2))>"✕"</button>
+								</span>
+							}
+						}
+					</For>
+					<span class="inline-flex gap-1">
+						<input
+							class="input input-xs input-bordered w-32"
+							placeholder="New label"
+							maxlength="64"
+							prop:value=move || new_name.get()
+							on:input=move |ev| new_name.set(event_target_value(&ev))
+							on:keydown=move |ev| {
+								if ev.key() == "Enter" {
+									ev.prevent_default();
+									add_draft();
+								}
+							}
+						/>
+						<button class="btn btn-xs" disabled=full on:click=move |_| add_draft()>"Add label"</button>
+					</span>
+				})}
 			</div>
 		}
 	})
+}
+
+/// An entry's label ids: those picked, plus the drafted new labels, which
+/// are first added to the page (the owner's).
+pub async fn picked_labels(
+	page_uri: &str,
+	selected: Vec<String>,
+	drafts: Vec<String>,
+) -> Result<Vec<String>, String> {
+	let mut out = selected;
+	if !drafts.is_empty() {
+		let ids = add_page_labels(&current_session(), page_uri, &drafts)
+			.await
+			.map_err(|e| e.to_string())?;
+		for id in ids {
+			if !out.contains(&id) {
+				out.push(id);
+			}
+		}
+	}
+	if out.len() > MAX_ITEM_LABELS {
+		return Err(format!("An entry has at most {MAX_ITEM_LABELS} labels."));
+	}
+	Ok(out)
 }
 
 type Move = Option<(Arc<Vec<Positioned>>, Arc<Vec<Positioned>>, usize, usize)>;
@@ -1270,7 +1354,9 @@ fn EntryCard(
 	let own = split_at_uri(&entry.uri).is_some_and(|(d, _, _)| d == viewer);
 	let od = owner_decides(&page.uri, page.owner(), &page.gathered.reviews, &item, &viewer);
 	let can_hide = curator && entry.collector != page.owner() && !od.decision;
-	let can_label = curator && !od.labels && !page.page.labels.is_empty();
+	let is_owner = viewer == page.owner();
+	// The owner may name new labels right there.
+	let can_label = curator && !od.labels && (is_owner || !page.page.labels.is_empty());
 	let can_move = curator && !od.position && mv.is_some();
 	let editing = RwSignal::new(false);
 	let relabeling = RwSignal::new(false);
@@ -1298,9 +1384,9 @@ fn EntryCard(
 		}
 	};
 	let review_hide = review.clone();
-	let review_labels = review.clone();
 
 	let (first, last) = mv.as_ref().map_or((true, true), |(_, _, i, n)| (*i == 0, i + 1 == *n));
+	let (index, count) = mv.as_ref().map_or((0, 0), |(_, _, i, n)| (*i as isize, *n as isize));
 	let move_by = {
 		let page_uri = page_uri.clone();
 		let reviews = reviews.clone();
@@ -1336,12 +1422,18 @@ fn EntryCard(
 		}
 	};
 	let move_up = move_by.clone();
+	let move_top = move_by.clone();
+	let move_bottom = move_by.clone();
 
 	let current_item = page.gathered.items.iter().find(|i| i.uri == entry.uri).cloned();
 	let delete_uri = entry.uri.clone();
 	let all_labels = page.page.labels.clone();
 	let all_labels2 = page.page.labels.clone();
 	let entry_labels = entry.labels.clone();
+	let entry_position = entry.position.clone();
+	let (relabel_page, relabel_item, relabel_reviews) =
+		(page_uri.clone(), item.clone(), reviews.clone());
+	let edit_reviews = reviews.clone();
 
 	view! {
 		<article class=frame>
@@ -1363,8 +1455,10 @@ fn EntryCard(
 				<span class="opacity-80">"collected by "<a class="link" href=collector_href>{collector_name}</a>" · "{when}</span>
 				<span class="flex-1"></span>
 				{can_move.then(|| view! {
+					<button class="btn btn-xs btn-ghost" title="Move to top" disabled=move || first || ctx.busy.get() on:click=move |_| move_top(-index)>"⤒"</button>
 					<button class="btn btn-xs btn-ghost" title="Move up" disabled=move || first || ctx.busy.get() on:click=move |_| move_up(-1)>"▲"</button>
 					<button class="btn btn-xs btn-ghost" title="Move down" disabled=move || last || ctx.busy.get() on:click=move |_| move_by(1)>"▼"</button>
+					<button class="btn btn-xs btn-ghost" title="Move to bottom" disabled=move || last || ctx.busy.get() on:click=move |_| move_bottom(count - 1 - index)>"⤓"</button>
 				})}
 				{can_label.then(|| view! { <button class="btn btn-xs btn-ghost" on:click=move |_| relabeling.update(|x| *x = !*x)>"Labels"</button> })}
 				{(own || can_hide).then(|| view! {
@@ -1420,15 +1514,21 @@ fn EntryCard(
 			<Show when=move || relabeling.get()>
 				{
 					let selected = RwSignal::new(entry_labels.clone());
-					let review_labels = review_labels.clone();
+					let drafts = RwSignal::new(Vec::<String>::new());
+					let (page_uri, item, reviews) = (relabel_page.clone(), relabel_item.clone(), relabel_reviews.clone());
+					let save = move |_| {
+						let (sel, dr) = (selected.get_untracked(), drafts.get_untracked());
+						let (page_uri, item, reviews) = (page_uri.clone(), item.clone(), reviews.clone());
+						ctx.act(async move {
+							let labels = picked_labels(&page_uri, sel, dr).await?;
+							let input = ReviewInput { page: page_uri, item, decision: "none".into(), labels: Some(labels), position: None };
+							write_reviews(&current_session(), &[input], &reviews).await.map_err(|e| e.to_string())
+						});
+					};
 					view! {
 						<div class="flex flex-col gap-2 border-t border-base-300 pt-2">
-							<LabelPicker labels=all_labels.clone() selected=selected />
-							<button
-								class="btn btn-xs btn-primary self-start"
-								disabled=move || ctx.busy.get()
-								on:click=move |_| review_labels("none", Some(selected.get_untracked()), None)
-							>
+							<LabelPicker labels=all_labels.clone() selected=selected drafts=is_owner.then_some(drafts) />
+							<button class="btn btn-xs btn-primary self-start" disabled=move || ctx.busy.get() on:click=save>
 								"Save labels"
 							</button>
 						</div>
@@ -1436,7 +1536,18 @@ fn EntryCard(
 				}
 			</Show>
 			<Show when=move || editing.get()>
-				{current_item.clone().map(|cur| view! { <EditEntry ctx=ctx current=cur labels=all_labels2.clone() editing=editing /> })}
+				{current_item.clone().map(|cur| view! {
+					<EditEntry
+						ctx=ctx
+						current=cur
+						labels=all_labels2.clone()
+						editing=editing
+						owner=is_owner
+						reviewer=curator
+						position=entry_position.clone()
+						reviews=edit_reviews.clone()
+					/>
+				})}
 			</Show>
 		</article>
 	}
@@ -1452,44 +1563,77 @@ fn blur_active() {
 	}
 }
 
-/// Edits one's own entry: title, note, labels.
+/// Edits one's own entry: title, note, labels (the owner may add labels).
 #[component]
 fn EditEntry(
 	ctx: Ctx,
 	current: crate::core::feed::RawRecord,
 	labels: Vec<PageLabel>,
 	editing: RwSignal<bool>,
+	owner: bool,
+	/// The viewer reviews the page (owner or editor): the entry keeps its
+	/// manual position across the edit.
+	reviewer: bool,
+	position: Option<String>,
+	reviews: Vec<crate::core::feed::RawRecord>,
 ) -> impl IntoView {
 	let v = &current.value;
 	let get = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
 	let title = RwSignal::new(get("title"));
 	let note = RwSignal::new(get("note"));
+	// Ids of labels the page no longer has are dropped (they would still
+	// count towards the entry's limit).
 	let selected = RwSignal::new(
 		v.get("labels")
 			.and_then(|l| l.as_array())
-			.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>())
+			.map(|a| {
+				a.iter()
+					.filter_map(|x| x.as_str().map(str::to_string))
+					.filter(|id| labels.iter().any(|l| &l.id == id))
+					.collect::<Vec<_>>()
+			})
 			.unwrap_or_default(),
 	);
+	let drafts = RwSignal::new(Vec::<String>::new());
 	let save = move |_| {
 		let cur = current.clone();
-		let input = ItemInput {
-			page: cur.value.get("page").and_then(|x| x.as_str()).unwrap_or_default().into(),
-			subject: cur.value.get("subject").cloned().unwrap_or_default(),
-			labels: selected.get_untracked(),
-			title: title.get_untracked(),
-			note: note.get_untracked(),
-		};
+		let page_uri =
+			cur.value.get("page").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+		let (sel, dr) = (selected.get_untracked(), drafts.get_untracked());
+		let (t, n) = (title.get_untracked(), note.get_untracked());
+		let (position, reviews) = (position.clone(), reviews.clone());
 		ctx.act(async move {
-			update_item(&current_session(), &cur, &input)
-				.await
-				.map(|_| ())
-				.map_err(|e| e.to_string())
+			let labels = picked_labels(&page_uri, sel, dr).await?;
+			let input = ItemInput {
+				page: page_uri.clone(),
+				subject: cur.value.get("subject").cloned().unwrap_or_default(),
+				labels,
+				title: t,
+				note: n,
+			};
+			let a = current_session();
+			let written = update_item(&a, &cur, &input).await.map_err(|e| e.to_string())?;
+			// Reviews name an exact version, so the edit would leave the
+			// entry's manual position behind: a reviewer keeps it in place.
+			if let Some(p) = position.filter(|_| reviewer && written.cid != cur.cid) {
+				let keep = ReviewInput {
+					page: page_uri,
+					item: StrongRef { uri: written.uri, cid: written.cid },
+					decision: "none".into(),
+					labels: None,
+					position: Some(p),
+				};
+				if let Err(e) = write_reviews(&a, &[keep], &reviews).await {
+					leptos::logging::warn!("[atpage] keeping the entry position failed: {e}");
+				}
+			}
+			Ok(())
 		});
 	};
 	view! {
 		<div class="flex flex-col gap-2 border-t border-base-300 pt-2">
 			<EntryFields title=title note=note />
-			<LabelPicker labels=labels selected=selected />
+			<LabelPicker labels=labels selected=selected drafts=owner.then_some(drafts) />
 			<div class="flex gap-2">
 				<button class="btn btn-xs btn-primary" disabled=move || ctx.busy.get() on:click=save>"Save entry"</button>
 				<button class="btn btn-xs btn-ghost" on:click=move |_| editing.set(false)>"Cancel"</button>
@@ -1526,12 +1670,14 @@ fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 	let title = RwSignal::new(String::new());
 	let note = RwSignal::new(String::new());
 	let selected = RwSignal::new(Vec::<String>::new());
+	let drafts = RwSignal::new(Vec::<String>::new());
 	let reset = move || {
 		input.set(String::new());
 		found.set(None);
 		title.set(String::new());
 		note.set(String::new());
 		selected.set(Vec::new());
+		drafts.set(Vec::new());
 	};
 	let look_up = move |_| {
 		let text = input.get_untracked();
@@ -1549,12 +1695,14 @@ fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 		let Some(c) = found.get_untracked() else { return };
 		let Some(p) = ctx.page.get_untracked() else { return };
 		let (t, n, l) = (title.get_untracked(), note.get_untracked(), selected.get_untracked());
+		let dr = drafts.get_untracked();
 		reset();
 		open.set(false);
 		ctx.act(async move {
 			let a = current_session();
+			let labels = picked_labels(&p.uri, l, dr).await?;
 			let subject = subject_value(&a, &c).await;
-			let input = ItemInput { page: p.uri.clone(), subject, labels: l, title: t, note: n };
+			let input = ItemInput { page: p.uri.clone(), subject, labels, title: t, note: n };
 			add_item(&a, &input).await.map(|_| ()).map_err(|e| e.to_string())
 		});
 	};
@@ -1593,7 +1741,10 @@ fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 				{preview}
 				<Show when=move || found.with(Option::is_some)>
 					<EntryFields title=title note=note />
-					{move || view! { <LabelPicker labels=labels() selected=selected /> }}
+					{move || {
+						let owner = ctx.page.with(|p| p.as_ref().is_some_and(|p| p.owner() == current_session().did));
+						view! { <LabelPicker labels=labels() selected=selected drafts=owner.then_some(drafts) /> }
+					}}
 				</Show>
 				<div class="flex gap-2 items-center">
 					<Show when=move || found.with(Option::is_some)>

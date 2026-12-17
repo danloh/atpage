@@ -166,6 +166,17 @@ fn subject_record_uri(subject: &Value) -> Option<String> {
 	subject.get("ref").and_then(|r| r.get("uri")).and_then(Value::as_str).map(str::to_string)
 }
 
+/// Whether the directory reads `collection` but none of its apps' filters
+/// take this record. Unknown collections are not judged here.
+pub fn rejected_by_app(
+	dir: &crate::feed::directory::Directory,
+	collection: &str,
+	value: &Value,
+) -> bool {
+	dir.find_collection(collection).is_some()
+		&& dir.app_for_record(collection, value, None, None, None).is_none()
+}
+
 /// The card of a record of another app: the catalog's or the viewer's custom
 /// apps, else one borrowed from `repos` (collectors, then the page owner).
 async fn record_card(uri: &str, cid: &str, value: Value, repos: &[String]) -> Option<CardView> {
@@ -181,6 +192,11 @@ async fn record_card(uri: &str, cid: &str, value: Value, repos: &[String]) -> Op
 		value,
 	};
 	let dir = leptos::prelude::GetUntracked::get_untracked(&crate::feed::state().dir);
+	// The directory knows the collection but none of its apps shows this
+	// record (a draft, an NSFW flag, spoilers): left out, as in the Feed.
+	if rejected_by_app(&dir, collection, &item.value) {
+		return None;
+	}
 	let (app, spec, borrowed) =
 		match dir.app_for_record(collection, &item.value, None, Some(rkey), None) {
 			Some((a, s)) => (Some(a.clone()), Some(s.clone()), false),
@@ -434,7 +450,7 @@ pub async fn load_page(
 					}
 					subjects.insert(u.clone(), SubjectView::Record(c));
 				}
-				// Unreadable, no card, or not for signed-out viewers.
+				// Unreadable, turned down by its app, or not for signed-out viewers.
 				_ => {
 					hidden.insert(u.clone());
 				}
@@ -505,4 +521,21 @@ pub async fn load_page(
 		hidden_subjects: hidden,
 		subject_times: times,
 	})
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::feed::catalog::bundled_catalog;
+	use crate::feed::directory::Directory;
+	use serde_json::json;
+
+	#[test]
+	fn records_their_app_turns_down() {
+		let dir = Directory::new(bundled_catalog());
+		let review = "social.popfeed.feed.review";
+		assert!(rejected_by_app(&dir, review, &json!({"containsSpoilers": true})));
+		assert!(!rejected_by_app(&dir, review, &json!({"containsSpoilers": false})));
+		assert!(!rejected_by_app(&dir, "com.example.unknown", &json!({})));
+	}
 }

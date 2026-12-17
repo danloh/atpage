@@ -1,14 +1,17 @@
 //! "Add to page" from a Feed card: picks one of the pages the account may
-//! add to (its own, or ones it edits) and writes an entry for the record.
+//! add to (its own, or ones it edits) and writes an entry for the record,
+//! with an optional heading, note and labels (on one's own pages, new
+//! labels too).
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::Value;
 
+use crate::core::lexicon::PageLabel;
 use crate::feed::card::CardView;
-use crate::pagekit::label_color;
 use crate::pagekit::mine::{MyPage, Role, my_pages};
 use crate::pagekit::writes::{ItemInput, StrongRef, add_item, record_subject};
+use crate::pages::topic_page::{LabelPicker, picked_labels};
 use crate::resources::auth::current_session;
 
 #[component]
@@ -16,6 +19,8 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 	let pages = RwSignal::new(None::<Vec<MyPage>>);
 	let chosen = RwSignal::new(None::<usize>);
 	let selected = RwSignal::new(Vec::<String>::new());
+	let drafts = RwSignal::new(Vec::<String>::new());
+	let title = RwSignal::new(String::new());
 	let note = RwSignal::new(String::new());
 	let error = RwSignal::new(None::<String>);
 	let done = RwSignal::new(None::<String>);
@@ -38,9 +43,15 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 	});
 
 	let close = move || {
+		// After an add the pages may have new labels: read them again next time.
+		if done.get_untracked().is_some() {
+			pages.set(None);
+		}
 		target.set(None);
 		chosen.set(None);
 		selected.set(Vec::new());
+		drafts.set(Vec::new());
+		title.set(String::new());
 		note.set(String::new());
 		error.set(None);
 		done.set(None);
@@ -51,38 +62,45 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 		let Some(p) = pages.with_untracked(|l| l.as_ref().and_then(|l| l.get(i).cloned())) else {
 			return;
 		};
-		let input = ItemInput {
-			page: p.record.uri.clone(),
-			subject: record_subject(&StrongRef { uri: c.uri.clone(), cid: c.cid.clone() }),
-			labels: selected.get_untracked(),
-			title: String::new(),
-			note: note.get_untracked(),
-		};
+		let (sel, dr) = (selected.get_untracked(), drafts.get_untracked());
+		let (t, n) = (title.get_untracked(), note.get_untracked());
 		busy.set(true);
+		error.set(None);
 		spawn_local(async move {
-			match add_item(&current_session(), &input).await {
+			let res = async {
+				let labels = picked_labels(&p.record.uri, sel, dr).await?;
+				let input = ItemInput {
+					page: p.record.uri.clone(),
+					subject: record_subject(&StrongRef { uri: c.uri.clone(), cid: c.cid.clone() }),
+					labels,
+					title: t,
+					note: n,
+				};
+				add_item(&current_session(), &input).await.map_err(|e| e.to_string())
+			}
+			.await;
+			match res {
 				Ok(_) => done.set(Some(format!("Added to \u{201c}{}\u{201d}.", p.title()))),
-				Err(e) => error.set(Some(e.to_string())),
+				Err(e) => error.set(Some(e)),
 			}
 			busy.set(false);
 		});
 	};
 
-	let labels_of = move |i: usize| -> Vec<(String, String, Option<String>)> {
+	// The chosen page's labels, and whether it is one's own (new labels allowed).
+	let labels_of = move |i: usize| -> (Vec<PageLabel>, bool) {
 		pages.with(|l| {
-			l.as_ref()
-				.and_then(|l| l.get(i))
-				.and_then(|p| p.record.value.get("labels").and_then(Value::as_array).cloned())
-				.unwrap_or_default()
-				.iter()
-				.filter_map(|x| {
-					Some((
-						x.get("id")?.as_str()?.to_string(),
-						x.get("name")?.as_str()?.to_string(),
-						x.get("color").and_then(Value::as_str).map(str::to_string),
-					))
-				})
-				.collect()
+			let Some(p) = l.as_ref().and_then(|l| l.get(i)) else { return (Vec::new(), false) };
+			let labels = p
+				.record
+				.value
+				.get("labels")
+				.and_then(Value::as_array)
+				.into_iter()
+				.flatten()
+				.filter_map(|x| serde_json::from_value::<PageLabel>(x.clone()).ok())
+				.collect();
+			(labels, matches!(p.role, Role::Owner))
 		})
 	};
 
@@ -110,6 +128,7 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 										on:change=move |ev| {
 											chosen.set(event_target_value(&ev).parse().ok());
 											selected.set(Vec::new());
+											drafts.set(Vec::new());
 										}
 									>
 										<option value="" selected=true disabled=true>"Choose a page"</option>
@@ -118,28 +137,16 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 								}.into_any(),
 							}}
 							{move || chosen.get().map(|i| {
-								labels_of(i)
-									.into_iter()
-									.map(|(id, name, color)| {
-										let id2 = id.clone();
-										view! {
-											<label class="inline-flex items-center gap-1 text-sm mr-2">
-												<input
-													type="checkbox"
-													class="checkbox checkbox-xs"
-													prop:checked=move || selected.with(|s| s.contains(&id))
-													on:change=move |ev| {
-														let on = event_target_checked(&ev);
-														selected.update(|s| { s.retain(|x| *x != id2); if on { s.push(id2.clone()); } });
-													}
-												/>
-												<span class="w-2 h-2 rounded-full inline-block" style=format!("background:{}", label_color(color.as_deref()))></span>
-												{name}
-											</label>
-										}
-									})
-									.collect_view()
+								let (labels, own) = labels_of(i);
+								view! { <LabelPicker labels=labels selected=selected drafts=own.then_some(drafts) /> }
 							})}
+							<input
+								class="input input-sm input-bordered w-full"
+								placeholder="Heading (optional; the question on a Q&A page)"
+								maxlength="300"
+								prop:value=move || title.get()
+								on:input=move |ev| title.set(event_target_value(&ev))
+							/>
 							<textarea
 								class="textarea textarea-bordered text-sm"
 								placeholder="Your note (optional)"
