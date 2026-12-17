@@ -171,7 +171,14 @@ impl WebEffects {
 	async fn http(&self, req: &HttpRequest) -> EffectResult<(u16, String, Option<String>)> {
 		let method = reqwest::Method::from_bytes(req.method.as_bytes())
 			.map_err(|_| EffectError::permanent(format!("bad method {}", req.method)))?;
-		let mut b = client().request(method, &req.url);
+		// The secret host check ran on the target URL; a proxy, when set,
+		// only carries the request.
+		let proxy = crate::automations::state::store::cors_proxy();
+		let url = match &proxy {
+			Some(p) => crate::automations::state::proxied_url(p, &req.url),
+			None => req.url.clone(),
+		};
+		let mut b = client().request(method, &url);
 		for (k, v) in &req.headers {
 			b = b.header(k, v);
 		}
@@ -179,10 +186,16 @@ impl WebEffects {
 			b = b.body(body.clone());
 		}
 		let res = b.timeout(std::time::Duration::from_secs(15)).send().await.map_err(|e| {
-			EffectError::transient(format!(
-				"request to {} failed ({e}); the host may not accept browser requests (CORS)",
-				crate::feed::text::host_of(&req.url).unwrap_or_default()
-			))
+			let host = crate::feed::text::host_of(&req.url).unwrap_or_default();
+			EffectError::transient(match &proxy {
+				None => format!(
+					"request to {host} failed ({e}). Likely CORS: the host does not accept browser requests. Use a host that allows them, or set a CORS proxy on the Automations screen (Device tab)"
+				),
+				Some(p) => format!(
+					"request to {host} through the CORS proxy {} failed ({e}); check that the proxy is up and allows this request",
+					crate::feed::text::host_of(p).unwrap_or_default()
+				),
+			})
 		})?;
 		let status = res.status().as_u16();
 		let ct =

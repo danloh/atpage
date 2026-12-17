@@ -11,6 +11,7 @@ use crate::automations::effects::{notification_permission, request_notification_
 use crate::automations::log::{self, RunLogEntry};
 use crate::automations::records::set_enabled;
 use crate::automations::runner::{self, Idle, Loaded, Phase};
+use crate::automations::state::store;
 use crate::automations::templates::templates;
 use crate::feed::text::js_encode;
 use crate::pages::automation_ui::{StepLogs, status_badge};
@@ -23,6 +24,7 @@ enum Tab {
 	Mine,
 	Templates,
 	Log,
+	Device,
 }
 
 pub fn format_ms(ms: i64) -> String {
@@ -300,6 +302,8 @@ pub fn AutomationsPage() -> impl IntoView {
 		.into_any()
 	};
 
+	let device_view = move || view! { <DeviceSettings /> };
+
 	let tab_link = move |t: Tab, label: &'static str| {
 		view! {
 			<a role="tab" class=move || if tab.get() == t { "tab tab-active" } else { "tab" } on:click=move |_| tab.set(t)>
@@ -322,14 +326,143 @@ pub fn AutomationsPage() -> impl IntoView {
 				{tab_link(Tab::Mine, "Mine")}
 				{tab_link(Tab::Templates, "Templates")}
 				{tab_link(Tab::Log, "Log")}
+				{tab_link(Tab::Device, "Device")}
 			</div>
 			<div class="space-y-2">
 				{move || match tab.get() {
 					Tab::Mine => mine().into_any(),
 					Tab::Templates => templates_view().into_any(),
 					Tab::Log => log_view().into_any(),
+					Tab::Device => device_view().into_any(),
 				}}
 			</div>
 		</main>
+	}
+}
+
+/// This device's secrets (where each may be sent) and its CORS proxy.
+#[component]
+fn DeviceSettings() -> impl IntoView {
+	let rev = RwSignal::new(0u32);
+	let proxy_text = RwSignal::new(store::cors_proxy().unwrap_or_default());
+	let proxy_note = RwSignal::new(None::<Result<String, String>>);
+
+	let secrets = move || {
+		rev.track();
+		let Some(st) = runner::current().map(|r| r.store()) else {
+			return view! { <p class="text-sm opacity-70">"Sign in to see this device's secrets."</p> }.into_any();
+		};
+		let list: Vec<(String, Vec<String>)> = st
+			.borrow()
+			.secrets
+			.0
+			.iter()
+			.map(|(n, e)| (n.clone(), e.allowed_hosts.clone()))
+			.collect();
+		if list.is_empty() {
+			return view! { <p class="text-sm opacity-70">"No secrets saved on this device."</p> }
+				.into_any();
+		}
+		list.into_iter()
+			.map(|(name, hosts)| {
+				let st = st.clone();
+				let (n_del, st_del) = (name.clone(), st.clone());
+				let delete = move |_| {
+					let ok = web_sys::window()
+						.and_then(|w| {
+							w.confirm_with_message(&format!(
+								"Delete the secret {n_del} from this device?"
+							))
+							.ok()
+						})
+						.unwrap_or(false);
+					if ok {
+						st_del.borrow_mut().secrets.set(&n_del, None, &[]);
+						store::save_secrets(&st_del);
+						rev.update(|v| *v += 1);
+					}
+				};
+				let host_list = if hosts.is_empty() {
+					view! { <span class="text-xs opacity-60">"not sent anywhere"</span> }.into_any()
+				} else {
+					hosts
+						.into_iter()
+						.map(|h| {
+							let (st, name, h2) = (st.clone(), name.clone(), h.clone());
+							view! {
+								<span class="badge badge-sm gap-1">
+									{h}
+									<button
+										class="opacity-60 hover:opacity-100"
+										title="Stop sending it to this host"
+										on:click=move |_| {
+											st.borrow_mut().secrets.revoke_host(&name, &h2);
+											store::save_secrets(&st);
+											rev.update(|v| *v += 1);
+										}
+									>
+										"✕"
+									</button>
+								</span>
+							}
+						})
+						.collect_view()
+						.into_any()
+				};
+				view! {
+					<div class="flex flex-wrap items-center gap-2 py-1 border-b border-base-300">
+						<span class="font-mono text-sm">{name}</span>
+						<span class="text-xs opacity-60">"sent to"</span>
+						{host_list}
+						<span class="flex-1"></span>
+						<button class="btn btn-xs btn-ghost text-error" on:click=delete>"Delete"</button>
+					</div>
+				}
+			})
+			.collect_view()
+			.into_any()
+	};
+
+	let save_proxy = move |_| {
+		proxy_note.set(Some(match store::set_cors_proxy(&proxy_text.get_untracked()) {
+			Ok(Some(p)) => {
+				proxy_text.set(p);
+				Ok("Saved: fetch and webhook steps now go through this proxy.".into())
+			}
+			Ok(None) => {
+				proxy_text.set(String::new());
+				Ok("No proxy: requests go straight to each host.".into())
+			}
+			Err(e) => Err(e),
+		}));
+	};
+
+	view! {
+		<section class="card bg-base-200 p-3 space-y-2">
+			<h2 class="font-semibold">"Secrets on this device"</h2>
+			<p class="text-xs opacity-70">
+				"Values stay in this browser and go only to the hosts listed. Add a secret from an automation's editor."
+			</p>
+			{secrets}
+		</section>
+		<section class="card bg-base-200 p-3 space-y-2">
+			<h2 class="font-semibold">"CORS proxy (optional)"</h2>
+			<p class="text-xs opacity-70">
+				"Browsers block requests to hosts that don't allow them (CORS). A proxy you run or trust can carry fetch and webhook requests for you. Write {url} where the target URL goes, or leave it out to append the URL. The proxy sees every request it carries, secrets in headers and URLs included. None is set by default."
+			</p>
+			<div class="flex gap-2">
+				<input
+					class="input input-sm input-bordered flex-1"
+					placeholder="https://proxy.example/?url={url}"
+					prop:value=move || proxy_text.get()
+					on:input=move |ev| proxy_text.set(event_target_value(&ev))
+				/>
+				<button class="btn btn-sm" on:click=save_proxy>"Save"</button>
+			</div>
+			{move || proxy_note.get().map(|r| match r {
+				Ok(m) => view! { <p class="text-xs text-success">{m}</p> }.into_any(),
+				Err(e) => view! { <p class="text-xs text-error">{e}</p> }.into_any(),
+			})}
+		</section>
 	}
 }

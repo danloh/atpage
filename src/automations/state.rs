@@ -269,6 +269,35 @@ pub fn secrets_key(did: &str) -> String {
 	format!("atpage.automations.secrets.{did}")
 }
 
+/// Where this device keeps its CORS proxy (one for every account).
+pub const CORS_PROXY_KEY: &str = "atpage.automations.corsProxy";
+
+/// A CORS proxy as typed: an https URL, with `{url}` where the target goes
+/// (percent-encoded) or else the target appended as is.
+pub fn check_cors_proxy(typed: &str) -> Result<Option<String>, String> {
+	let t = typed.trim();
+	if t.is_empty() {
+		return Ok(None);
+	}
+	let u = url::Url::parse(&t.replace("{url}", "x")).map_err(|_| {
+		"The proxy must be a full URL, like https://proxy.example/?url={url}".to_string()
+	})?;
+	if u.scheme() != "https" || u.host_str().is_none() {
+		return Err("The proxy must be an https URL.".into());
+	}
+	Ok(Some(t.to_string()))
+}
+
+/// The URL to request `target` through `proxy`.
+pub fn proxied_url(proxy: &str, target: &str) -> String {
+	if proxy.contains("{url}") {
+		let enc: String = url::form_urlencoded::byte_serialize(target.as_bytes()).collect();
+		proxy.replace("{url}", &enc)
+	} else {
+		format!("{proxy}{target}")
+	}
+}
+
 pub mod store {
 	//! Loading and saving, debounced.
 
@@ -436,6 +465,21 @@ pub mod store {
 		write_state(st.did.clone(), st.state.clone());
 	}
 
+	/// This device's CORS proxy for fetch and webhook steps, if one is set.
+	pub fn cors_proxy() -> Option<String> {
+		LocalStorage::get::<String>(CORS_PROXY_KEY).ok().filter(|p| !p.trim().is_empty())
+	}
+
+	/// Sets (or, with an empty string, clears) the CORS proxy.
+	pub fn set_cors_proxy(typed: &str) -> Result<Option<String>, String> {
+		let p = check_cors_proxy(typed)?;
+		match &p {
+			Some(p) => LocalStorage::set(CORS_PROXY_KEY, p).map_err(|e| e.to_string())?,
+			None => LocalStorage::delete(CORS_PROXY_KEY),
+		}
+		Ok(p)
+	}
+
 	pub fn save_secrets(s: &Shared) {
 		let st = s.borrow();
 		if !st.loaded {
@@ -454,6 +498,22 @@ pub mod store {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn cors_proxy() {
+		assert_eq!(check_cors_proxy(" "), Ok(None));
+		assert!(check_cors_proxy("http://p.example/").is_err());
+		assert!(check_cors_proxy("p.example").is_err());
+		let p = check_cors_proxy("https://p.example/?url={url}").unwrap().unwrap();
+		assert_eq!(
+			proxied_url(&p, "https://a.b/c?d=1"),
+			"https://p.example/?url=https%3A%2F%2Fa.b%2Fc%3Fd%3D1"
+		);
+		assert_eq!(
+			proxied_url("https://p.example/", "https://a.b/c"),
+			"https://p.example/https://a.b/c"
+		);
+	}
 
 	#[test]
 	fn seen_failures_writes() {

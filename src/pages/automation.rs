@@ -27,7 +27,8 @@ fn permissions_view(p: Permissions) -> impl IntoView {
 	let mut lines: Vec<String> = vec![format!("Trigger: {}", p.trigger)];
 	if !p.writes.is_empty() {
 		for (what, fixed) in &p.writes {
-			let note = if *fixed { " (a fixed record)" } else { "" };
+			let note =
+				if *fixed { " (always the same target, whatever starts the run)" } else { "" };
 			lines.push(format!("Writes to your account: {what}{note}"));
 		}
 	}
@@ -77,7 +78,25 @@ pub fn AutomationPage() -> impl IntoView {
 			return;
 		};
 		spawn_local(async move {
-			match get_automation(&uri).await {
+			// Someone else's automation stays hidden when it, or its author,
+			// is labelled to hide, or the viewer blocked or muted the author.
+			let own = split_at_uri(&uri)
+				.is_some_and(|(d, _, _)| d == crate::resources::auth::current_session().did);
+			let list = [uri.clone()];
+			let (got, hidden) = futures::join!(get_automation(&uri), async {
+				if own {
+					Default::default()
+				} else {
+					crate::feed::moderation::hidden_records(&list).await
+				}
+			});
+			if hidden.contains(&uri) {
+				let _ = error.try_set(Some(
+					"This automation is hidden: it or its author is labelled by the moderation service, or you blocked or muted its author.".into(),
+				));
+				return;
+			}
+			match got {
 				Ok(r) => {
 					let p = validate_automation(&r.value, &ValidateOptions::default())
 						.map_err(|issues| issues.iter().map(|i| i.to_string()).collect());

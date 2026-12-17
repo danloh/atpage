@@ -15,7 +15,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
 use serde_json::{Map, Value, json};
 
-use crate::automations::describe::{secret_hosts, summary};
+use crate::automations::describe::{plaintext_secrets, secret_hosts, summary};
 use crate::automations::engine::conditions::OPERATORS;
 use crate::automations::engine::run::RunResult;
 use crate::automations::engine::time::device_time_zone;
@@ -207,21 +207,13 @@ fn fields(type_name: &str) -> Vec<F> {
 }
 
 /// The step types the editor adds (no `#hook`).
-const ADDABLE: [&str; 14] = [
-	t::CONDITION,
-	t::GET_RECORD,
-	t::GET_PROFILE,
-	t::SEARCH_RECORDS,
-	t::FETCH_URL,
-	t::SET_VARIABLE,
-	t::FOR_EACH,
-	t::CREATE_RECORD,
-	t::UPDATE_RECORD,
-	t::DELETE_RECORD,
-	t::POST,
-	t::WEBHOOK,
-	t::NOTIFY,
-	t::STOP,
+/// The steps the "+ Add a step" picker offers, by what they do.
+const ADDABLE: [(&str, &[&str]); 5] = [
+	("Check and control", &[t::CONDITION, t::FOR_EACH, t::SET_VARIABLE, t::STOP]),
+	("Read", &[t::GET_RECORD, t::GET_PROFILE, t::SEARCH_RECORDS, t::FETCH_URL]),
+	("Write to your repo", &[t::CREATE_RECORD, t::UPDATE_RECORD, t::DELETE_RECORD]),
+	("Publish", &[t::POST]),
+	("Send and notify", &[t::WEBHOOK, t::NOTIFY]),
 ];
 
 fn used_ids(v: &Value, out: &mut BTreeSet<String>) {
@@ -595,7 +587,16 @@ fn step_list(ed: Ed, obj: String, key: &'static str, depth: usize) -> AnyView {
 				}
 			>
 				<option value="" selected=true>{if depth > 1 { "+ Add a step here…" } else { "+ Add a step…" }}</option>
-				{ADDABLE.iter().map(|ty| view! { <option value=*ty>{short(ty)}</option> }).collect_view()}
+				{ADDABLE
+					.iter()
+					.map(|(group, types)| {
+						view! {
+							<optgroup label=*group>
+								{types.iter().map(|ty| view! { <option value=*ty>{short(ty)}</option> }).collect_view()}
+							</optgroup>
+						}
+					})
+					.collect_view()}
 			</select>
 		</div>
 	}
@@ -793,6 +794,14 @@ fn trigger_view(
 			.into_any(),
 			t::NOTIFICATION_TRIGGER => {
 				let reasons = ed.read("/trigger/reasons");
+				let other: Vec<String> = reasons
+					.as_array()
+					.into_iter()
+					.flatten()
+					.filter_map(Value::as_str)
+					.filter(|r| !KNOWN_NOTIFICATION_REASONS.contains(r))
+					.map(str::to_string)
+					.collect();
 				view! {
 					<div class="flex flex-wrap gap-3">
 						{KNOWN_NOTIFICATION_REASONS
@@ -827,6 +836,34 @@ fn trigger_view(
 							})
 							.collect_view()}
 					</div>
+					<label class="block">
+						<span class="text-xs opacity-70">"Other reasons (comma separated, for kinds Bluesky adds later)"</span>
+						<input
+							class=INPUT
+							placeholder="e.g. like-via-repost"
+							prop:value=other.join(", ")
+							on:change=move |ev| {
+								let typed: Vec<String> = event_target_value(&ev)
+									.split(',')
+									.map(|r| r.trim().to_lowercase())
+									.filter(|r| !r.is_empty())
+									.collect();
+								ed.draft.update(|d| {
+									let mut list: Vec<String> = d["trigger"]["reasons"]
+										.as_array()
+										.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+										.unwrap_or_default();
+									list.retain(|x| KNOWN_NOTIFICATION_REASONS.contains(&x.as_str()));
+									for r in typed {
+										if !list.contains(&r) {
+											list.push(r);
+										}
+									}
+									d["trigger"]["reasons"] = json!(list);
+								});
+							}
+						/>
+					</label>
 					<p class="text-xs opacity-60">"Checked every minute while atpage is open; your own posts are skipped."</p>
 				}
 				.into_any()
@@ -838,6 +875,21 @@ fn trigger_view(
 }
 
 // ---- The screen ----
+
+const PLACEHOLDER_HELP: [(&str, &str); 12] = [
+	("{{event.uri}}", "the record or notification that started the run"),
+	("{{event.did}}", "who made it"),
+	("{{event.rkey}}", "its record key"),
+	("{{event.record.text}}", "a field of the record (any path: event.record.…)"),
+	("{{event.reason}}", "a notification's reason (reply, mention…)"),
+	("{{steps.NAME.…}}", "the output of an earlier step, by its name"),
+	("{{item}}", "the current item inside a for-each step"),
+	("{{vars.NAME}}", "a value a set-variable step stored"),
+	("{{self}}", "your DID"),
+	("{{now}}", "the current time (ISO 8601)"),
+	("{{today}}", "today's date"),
+	("{{secret:NAME}}", "a secret saved on this device, sent only to the hosts listed"),
+];
 
 fn blank() -> Value {
 	json!({
@@ -924,7 +976,29 @@ pub fn AutomationEditPage() -> impl IntoView {
 		Err(e) => error.set(Some(format!("JSON: {e}"))),
 	};
 
+	// Credentials typed in plain text would be published with the record.
+	let leaks = Memo::new(move |_| {
+		checked
+			.with(|c| {
+				c.as_ref().ok().map(|a| plaintext_secrets(a.description.as_deref(), &a.steps))
+			})
+			.unwrap_or_default()
+	});
+
 	let save = move |_| {
+		if !leaks.with_untracked(Vec::is_empty) {
+			let ok = web_sys::window()
+				.and_then(|w| {
+					w.confirm_with_message(
+						"This automation seems to contain a plaintext secret, and automations are public records. Save anyway?",
+					)
+					.ok()
+				})
+				.unwrap_or(false);
+			if !ok {
+				return;
+			}
+		}
 		let mut value = ed.draft.get_untracked();
 		busy.set(true);
 		error.set(None);
@@ -1115,9 +1189,18 @@ pub fn AutomationEditPage() -> impl IntoView {
 			</section>
 			<section class="space-y-2">
 				<h2 class="font-semibold">"Steps"</h2>
-				<p class="text-xs opacity-60">
-					"Use {{event.record.text}}, {{steps.NAME.…}}, {{vars.NAME}}, {{self}}, {{now}} in fields. Fetch and webhook steps work only with https hosts that allow browser requests (CORS)."
-				</p>
+				<details class="text-xs bg-base-200 rounded p-2">
+					<summary class="cursor-pointer opacity-80">"Placeholders you can use in fields"</summary>
+					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 mt-2">
+						{PLACEHOLDER_HELP
+							.iter()
+							.map(|(p, what)| view! { <dt class="font-mono">{*p}</dt><dd class="opacity-70">{*what}</dd> })
+							.collect_view()}
+					</dl>
+					<p class="opacity-60 mt-2">
+						"Fetch and webhook steps work only with https hosts that allow browser requests (CORS), unless you set a CORS proxy on the Automations screen."
+					</p>
+				</details>
 				{step_list(ed, String::new(), "steps", 1)}
 			</section>
 		}
@@ -1135,6 +1218,24 @@ pub fn AutomationEditPage() -> impl IntoView {
 		}
 		.into_any(),
 	}
+	};
+
+	let leaks_view = move || {
+		let list = leaks.get();
+		(!list.is_empty()).then(|| {
+			view! {
+				<div class="alert alert-error text-sm block">
+					<b>"Possible plaintext secrets: automations are public records, anyone can read them."</b>
+					<ul class="list-disc ml-5">
+						{list
+							.into_iter()
+							.map(|w| view! { <li><span class="font-semibold">{w.place}</span>": "{w.reason}</li> })
+							.collect_view()}
+					</ul>
+					<p class="text-xs mt-1">"Save the value as a secret on this device and write {{secret:NAME}} in its place."</p>
+				</div>
+			}
+		})
 	};
 
 	let test_result = move || {
@@ -1170,6 +1271,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 			<Show when=move || loaded.get() fallback=|| view! { <span class="loading loading-dots"></span> }>
 				{form}
 				{issues}
+				{leaks_view}
 				{secrets_view}
 				<div class="flex flex-wrap gap-2">
 					<button
