@@ -21,16 +21,15 @@ watch = []
 ignore = ["./asset", "./shared", "./scripts", "./devlog.md", "./README.md"]
 
 [serve]
-address = "127.0.0.1"
+addresses = ["127.0.0.1"]
 port = 3001
 open = false
 no_autoreload = false
 
 [clean]
-dist = "dist"
 cargo = false
 
 [tools]
-wasm_bindgen = "0.2.128"
-wasm_opt = "version_123"
-tailwindcss = "4.1.15"
+wasm_bindgen = "0.2.130"
+wasm_opt = "version_134.a"
+tailwindcss = "4.3.5"
