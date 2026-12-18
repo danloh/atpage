@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::xrpc::jetstream::{LiveOptions, MAX_WANTED_COLLECTIONS, MAX_WANTED_DIDS};
+use crate::xrpc::jetstream::{LiveOptions, MAX_WANTED_COLLECTIONS};
 
 /// A subscription change counts from this long after it was made.
 pub const COVERAGE_MARGIN_MS: i64 = 2_000;
@@ -51,8 +51,10 @@ fn wanted_collections(o: &LiveOptions) -> impl Iterator<Item = &String> {
 	o.wanted_collections.iter().take(MAX_WANTED_COLLECTIONS)
 }
 
+/// Every wanted DID, past Jetstream's DID limit too: the channel then streams
+/// the collections whole and keeps only these DIDs' commits.
 fn wanted_dids(o: &LiveOptions) -> impl Iterator<Item = &String> {
-	o.wanted_dids.iter().take(MAX_WANTED_DIDS)
+	o.wanted_dids.iter()
 }
 
 /// Whether a stream resuming from `cursor_us` misses nothing.
@@ -172,6 +174,24 @@ mod tests {
 		let all = c.subscribe(&opts(&["a.b"], &[]), 9_000);
 		assert_eq!(all.covered_since("did:z", "a.b"), Some(11_000));
 		assert_eq!(all.all_ms, Some(11_000));
+	}
+
+	#[test]
+	fn every_wanted_did_is_kept_past_the_stream_limit() {
+		use crate::xrpc::jetstream::MAX_WANTED_DIDS;
+		let mut dids: Vec<String> = (0..MAX_WANTED_DIDS).map(|i| format!("did:plc:{i}")).collect();
+		let o = |d: &[String]| LiveOptions {
+			wanted_collections: vec!["a.b".into()],
+			wanted_dids: d.to_vec(),
+		};
+		let c = Coverage::default().restart(&o(&dids), 1_000);
+		dids.push("did:plc:new".into());
+		let c = c.subscribe(&o(&dids), 5_000);
+		// A follow added past the limit counts from its subscription, not before.
+		assert_eq!(c.all_ms, None);
+		assert_eq!(c.covered_since("did:plc:0", "a.b"), Some(1_000));
+		assert_eq!(c.covered_since("did:plc:new", "a.b"), Some(7_000));
+		assert_eq!(c.covered_since("did:plc:stranger", "a.b"), None);
 	}
 
 	#[test]

@@ -4,8 +4,10 @@
 //! the cache instead of its PDS.
 //!
 //! - Accounts: the viewer and the follows holding one of the Feed's
-//!   collections (the saved source list), at most Jetstream's
-//!   [`MAX_WANTED_DIDS`]; beyond that the channel does not run.
+//!   collections (the saved source list). Past Jetstream's
+//!   [`MAX_WANTED_DIDS`] the connection streams the collections whole and
+//!   keeps only those accounts' commits ([`stream_options`]); the Feed's
+//!   collections are small next to the network, so that costs little.
 //! - Coverage (since when each source is current) is kept per DID and
 //!   collection ([`Coverage`]): a new follow or app only starts over for
 //!   itself.
@@ -18,6 +20,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use gloo::timers::callback::Interval;
 
@@ -48,8 +51,9 @@ const BACKFILL_MAX_MS: i64 = 5 * 60 * 1000;
 
 // ---- Pure ----
 
-/// What the channel streams for `viewer` and their sources' DIDs; `None`
-/// past Jetstream's DID limit (or without collections).
+/// What the channel keeps for `viewer` and their sources' DIDs, any number
+/// of them (`None` without collections). See [`stream_options`] for what
+/// the connection asks Jetstream for.
 pub fn channel_want(viewer: &str, dids: &[String], collections: &[String]) -> Option<LiveOptions> {
 	let mut d: Vec<String> = dids.iter().filter(|x| x.starts_with("did:")).cloned().collect();
 	d.push(viewer.to_string());
@@ -58,8 +62,29 @@ pub fn channel_want(viewer: &str, dids: &[String], collections: &[String]) -> Op
 	let mut c = collections.to_vec();
 	c.sort();
 	c.dedup();
-	(!c.is_empty() && d.len() <= MAX_WANTED_DIDS)
-		.then_some(LiveOptions { wanted_collections: c, wanted_dids: d })
+	(!c.is_empty()).then_some(LiveOptions { wanted_collections: c, wanted_dids: d })
+}
+
+/// What a connection asks Jetstream for to keep `want`: its DIDs, or past
+/// Jetstream's limit every account (the commits are then filtered here,
+/// see [`keeps`]).
+pub fn stream_options(want: &LiveOptions) -> LiveOptions {
+	if want.wanted_dids.len() <= MAX_WANTED_DIDS {
+		return want.clone();
+	}
+	LiveOptions { wanted_collections: want.wanted_collections.clone(), wanted_dids: Vec::new() }
+}
+
+/// The DIDs whose commits are kept from a connection that streams every
+/// account (`None`: Jetstream filters them).
+fn did_filter(want: &LiveOptions) -> Option<Rc<HashSet<String>>> {
+	(want.wanted_dids.len() > MAX_WANTED_DIDS)
+		.then(|| Rc::new(want.wanted_dids.iter().cloned().collect()))
+}
+
+/// Whether a commit from `did` is one the channel keeps.
+fn keeps(filter: Option<&HashSet<String>>, did: &str) -> bool {
+	filter.is_none_or(|f| f.contains(did))
 }
 
 /// Whether the stream has caught up with the present.
@@ -176,6 +201,8 @@ struct Backfill {
 struct Channel {
 	viewer: String,
 	want: LiveOptions,
+	/// See [`did_filter`]; shared with the backfill.
+	filter: Option<Rc<HashSet<String>>>,
 	stream: LiveStream,
 	coverage: Coverage,
 	replay: ReplayWatch,
@@ -216,22 +243,28 @@ fn apply(c: &Commit) {
 
 fn on_live(ev: LiveEvent) {
 	let now = now_ms();
-	CH.with(|ch| {
+	let kept = CH.with(|ch| {
 		let mut ch = ch.borrow_mut();
-		let Some(ch) = ch.as_mut() else { return };
+		let Some(ch) = ch.as_mut() else { return false };
 		match &ev {
 			LiveEvent::Connected { .. } => ch.replay.connected(now),
 			LiveEvent::Disconnected { .. } => ch.replay.disconnected(),
 			LiveEvent::Commit(c) => {
+				// Any commit shows how far the replay has got.
 				ch.replay.event(c.time_us, now);
+				if !keeps(ch.filter.as_deref(), &c.did) {
+					return false;
+				}
 				if let Some(b) = ch.backfill.as_mut() {
 					b.touched.insert(c.uri.clone());
 				}
+				return true;
 			}
 			LiveEvent::Other { time_us } => ch.replay.event(*time_us, now),
 		}
+		false
 	});
-	if let LiveEvent::Commit(c) = &ev {
+	if let (true, LiveEvent::Commit(c)) = (kept, &ev) {
 		apply(c);
 	}
 }
@@ -258,7 +291,9 @@ fn on_backfill(generation: u64, ev: LiveEvent) {
 	let mut write = None;
 	let state = CH.with(|ch| {
 		let mut ch = ch.borrow_mut();
-		let b = ch.as_mut()?.backfill.as_mut().filter(|b| b.generation == generation)?;
+		let ch = ch.as_mut()?;
+		let filter = ch.filter.clone();
+		let b = ch.backfill.as_mut().filter(|b| b.generation == generation)?;
 		match ev {
 			LiveEvent::Connected { .. } => {
 				b.watch.connected(now);
@@ -269,7 +304,10 @@ fn on_backfill(generation: u64, ev: LiveEvent) {
 				None
 			}
 			LiveEvent::Commit(c) => {
-				if c.time_us < b.from_ms * 1000 && !b.touched.contains(&c.uri) {
+				if c.time_us < b.from_ms * 1000
+					&& keeps(filter.as_deref(), &c.did)
+					&& !b.touched.contains(&c.uri)
+				{
 					write = Some(c.clone());
 				}
 				Some(b.watch.event(c.time_us, now))
@@ -291,9 +329,10 @@ fn start_backfill(want: &LiveOptions, from_ms: i64, back_ms: i64) -> Backfill {
 		g.set(g.get() + 1);
 		g.get()
 	});
-	let stream = LiveStream::start_at(None, want.clone(), Some(back_ms * 1000), move |ev| {
-		on_backfill(generation, ev)
-	});
+	let stream =
+		LiveStream::start_at(None, stream_options(want), Some(back_ms * 1000), move |ev| {
+			on_backfill(generation, ev)
+		});
 	let timer = Interval::new(1_000, move || {
 		let state = CH.with(|ch| {
 			ch.borrow()
@@ -351,7 +390,8 @@ pub async fn ensure(viewer: &str, collections: &[String]) {
 		match ch.as_mut() {
 			Some(c) if c.viewer == viewer => {
 				if c.want != want {
-					c.stream.update_options(want.clone());
+					c.stream.update_options(stream_options(&want));
+					c.filter = did_filter(&want);
 					c.coverage = c.coverage.subscribe(&want, now);
 					c.want = want.clone();
 					save_coverage(&c.coverage);
@@ -368,11 +408,13 @@ pub async fn ensure(viewer: &str, collections: &[String]) {
 	let coverage = Coverage::parse(stored.as_deref());
 	let cursor = saved_cursor(CHANNEL);
 	let (coverage, stream, wait_ms, backfill) = if replayable(cursor, now) {
-		let stream = LiveStream::start(Some(CHANNEL), want.clone(), REPLAY_HORIZON_MS, on_live);
+		let stream =
+			LiveStream::start(Some(CHANNEL), stream_options(&want), REPLAY_HORIZON_MS, on_live);
 		(coverage.subscribe(&want, now), stream, FRESH_WAIT_MS, None)
 	} else {
 		let from = now - RECENT_REPLAY_MS;
-		let stream = LiveStream::start_at(Some(CHANNEL), want.clone(), Some(from * 1000), on_live);
+		let stream =
+			LiveStream::start_at(Some(CHANNEL), stream_options(&want), Some(from * 1000), on_live);
 		let backfill = start_backfill(&want, from, now - DEEP_REPLAY_MS);
 		(coverage.restart(&want, from), stream, RESTART_WAIT_MS, Some(backfill))
 	};
@@ -380,6 +422,7 @@ pub async fn ensure(viewer: &str, collections: &[String]) {
 	CH.with(|ch| {
 		*ch.borrow_mut() = Some(Channel {
 			viewer: viewer.to_string(),
+			filter: did_filter(&want),
 			want,
 			stream,
 			coverage,
@@ -445,7 +488,7 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn want_is_sorted_and_capped() {
+	fn want_is_sorted_and_filtered_past_the_limit() {
 		let w = channel_want(
 			"did:me",
 			&["did:b".into(), "did:a".into(), "x".into(), "did:a".into()],
@@ -455,8 +498,19 @@ mod tests {
 		assert_eq!(w.wanted_dids, ["did:a", "did:b", "did:me"]);
 		assert_eq!(w.wanted_collections, ["a.b", "c.d"]);
 		assert!(channel_want("did:me", &[], &[]).is_none());
+		assert_eq!(stream_options(&w), w);
+		assert!(did_filter(&w).is_none());
+		assert!(keeps(None, "did:x"));
+		// Past Jetstream's limit: every account streamed, the wanted ones kept.
 		let many: Vec<String> = (0..MAX_WANTED_DIDS).map(|i| format!("did:plc:{i}")).collect();
-		assert!(channel_want("did:me", &many, &["a.b".into()]).is_none());
+		let w = channel_want("did:me", &many, &["a.b".into()]).unwrap();
+		assert_eq!(w.wanted_dids.len(), MAX_WANTED_DIDS + 1);
+		let s = stream_options(&w);
+		assert!(s.wanted_dids.is_empty());
+		assert_eq!(s.wanted_collections, ["a.b"]);
+		let f = did_filter(&w).unwrap();
+		assert!(keeps(Some(&f), "did:plc:42") && keeps(Some(&f), "did:me"));
+		assert!(!keeps(Some(&f), "did:plc:stranger"));
 	}
 
 	#[test]

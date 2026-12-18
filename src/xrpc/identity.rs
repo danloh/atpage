@@ -1,11 +1,13 @@
 //! Identity: handle → DID and DID → PDS, for `did:plc` and `did:web`.
 //!
-//! DID documents are cached for 24 h, in memory and in localStorage (so a
-//! new visit does not resolve every account again); handles in memory. A PDS
+//! DID documents are cached for 24 h, in memory and across visits (so a new
+//! visit does not resolve every account again): the newest in localStorage
+//! (read at start, and by index.html's prefetch), all of them in IndexedDB
+//! (merged in at the first miss). Handles are cached in memory. A PDS
 //! that answers as if the account moved can be re-resolved with [`forget`].
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeSet, HashMap};
 
 use serde::Deserialize;
 
@@ -22,19 +24,31 @@ struct Cached {
 	at_ms: i64,
 }
 
-/// localStorage key of the saved DID documents, and how many are kept.
+/// localStorage key of the newest DID documents (index.html's prefetch reads
+/// it too), and how many it keeps.
 const STORE_KEY: &str = "atpage.identity.dids";
-const STORE_MAX: usize = 3000;
+const STORE_MAX: usize = 1_000;
+/// IndexedDB (`kv`) key of every saved DID document, and how many it keeps:
+/// enough for a Feed reading thousands of accounts.
+const IDB_KEY: &str = "atpage.identity.dids";
+const IDB_MAX: usize = 20_000;
+/// DID documents kept in memory at most.
+const DIDS_MAX: usize = 20_000;
 
 thread_local! {
 	static DIDS: RefCell<HashMap<String, Cached>> = RefCell::new(load_saved());
 	static SAVING: RefCell<Option<gloo::timers::callback::Timeout>> = const { RefCell::new(None) };
+	/// The IndexedDB copy has been merged into `DIDS`.
+	static IDB_LOADED: Cell<bool> = const { Cell::new(false) };
+	static IDB_LOADS: Flights<(), ()> = RefCell::new(HashMap::new());
+	/// Forgotten before the IndexedDB copy was merged (kept out of it).
+	static FORGOTTEN: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
 	static HANDLES: RefCell<HashMap<String, (String, i64)>> = RefCell::new(HashMap::new());
 	static RESOLVING: Flights<String, Result<Cached, XrpcError>> = RefCell::new(HashMap::new());
 	static HANDLE_LOOKUPS: Flights<String, Result<String, XrpcError>> = RefCell::new(HashMap::new());
 }
 
-/// DID documents and handles kept in memory at most.
+/// Handles kept in memory at most.
 const MEMORY_MAX: usize = 5_000;
 
 #[derive(Deserialize)]
@@ -103,7 +117,7 @@ pub fn remember_doc(did: &str, doc_json: &str) {
 	DIDS.with(|m| {
 		let mut m = m.borrow_mut();
 		m.insert(did.to_string(), c);
-		flight::prune(&mut m, MEMORY_MAX, TTL_MS, now_ms(), |c| c.at_ms);
+		flight::prune(&mut m, DIDS_MAX, TTL_MS, now_ms(), |c| c.at_ms);
 	});
 	save_soon();
 }
@@ -119,35 +133,78 @@ fn load_saved() -> HashMap<String, Cached> {
 	m
 }
 
-/// Saves the cache within a second (the newest [`STORE_MAX`] entries).
+/// Merges the documents saved in IndexedDB into memory, once (the newer of
+/// two entries wins).
+async fn load_idb() {
+	if IDB_LOADED.with(Cell::get) {
+		return;
+	}
+	flight::join(&IDB_LOADS, (), async {
+		if IDB_LOADED.with(Cell::get) {
+			return;
+		}
+		let saved: Vec<(String, Cached)> =
+			crate::helper::cache_db::get(IDB_KEY).await.unwrap_or_default();
+		let now = now_ms();
+		let forgotten = FORGOTTEN.with(|f| std::mem::take(&mut *f.borrow_mut()));
+		DIDS.with(|m| {
+			let mut m = m.borrow_mut();
+			for (did, c) in saved {
+				if now - c.at_ms >= TTL_MS || forgotten.contains(&did) {
+					continue;
+				}
+				if m.get(&did).is_none_or(|old| old.at_ms < c.at_ms) {
+					m.insert(did, c);
+				}
+			}
+			flight::prune(&mut m, DIDS_MAX, TTL_MS, now, |c| c.at_ms);
+		});
+		IDB_LOADED.with(|l| l.set(true));
+	})
+	.await
+}
+
+/// Saves the cache within two seconds: the newest [`STORE_MAX`] entries to
+/// localStorage, the newest [`IDB_MAX`] to IndexedDB (once its copy has been
+/// merged, so a save never drops what an earlier visit kept).
 fn save_soon() {
 	if !cfg!(target_arch = "wasm32") || SAVING.with(|s| s.borrow().is_some()) {
 		return;
 	}
-	let t = gloo::timers::callback::Timeout::new(1_000, || {
-		use gloo::storage::{LocalStorage, Storage};
+	let t = gloo::timers::callback::Timeout::new(2_000, || {
 		SAVING.with(|s| *s.borrow_mut() = None);
-		let now = now_ms();
-		let mut list: Vec<(String, Cached)> = DIDS.with(|m| {
-			m.borrow()
-				.iter()
-				.filter(|(_, c)| now - c.at_ms < TTL_MS)
-				.map(|(k, v)| (k.clone(), v.clone()))
-				.collect()
+		leptos::task::spawn_local(async {
+			use gloo::storage::{LocalStorage, Storage};
+			load_idb().await;
+			let now = now_ms();
+			let mut list: Vec<(String, Cached)> = DIDS.with(|m| {
+				m.borrow()
+					.iter()
+					.filter(|(_, c)| now - c.at_ms < TTL_MS)
+					.map(|(k, v)| (k.clone(), v.clone()))
+					.collect()
+			});
+			list.sort_by_key(|(_, c)| std::cmp::Reverse(c.at_ms));
+			list.truncate(IDB_MAX);
+			let hot: HashMap<String, Cached> = list.iter().take(STORE_MAX).cloned().collect();
+			let _ = LocalStorage::set(STORE_KEY, &hot);
+			crate::helper::cache_db::put(IDB_KEY, &list).await;
 		});
-		list.sort_by_key(|(_, c)| std::cmp::Reverse(c.at_ms));
-		list.truncate(STORE_MAX);
-		let map: HashMap<String, Cached> = list.into_iter().collect();
-		let _ = LocalStorage::set(STORE_KEY, &map);
 	});
 	SAVING.with(|s| *s.borrow_mut() = Some(t));
 }
 
+fn fresh(did: &str, now: i64) -> Option<Cached> {
+	DIDS.with(|m| m.borrow().get(did).cloned()).filter(|c| now - c.at_ms < TTL_MS)
+}
+
 async fn cached(did: &str) -> Result<Cached, XrpcError> {
 	let now = now_ms();
-	if let Some(c) = DIDS.with(|m| m.borrow().get(did).cloned())
-		&& now - c.at_ms < TTL_MS
-	{
+	if let Some(c) = fresh(did, now) {
+		return Ok(c);
+	}
+	load_idb().await;
+	if let Some(c) = fresh(did, now) {
 		return Ok(c);
 	}
 	let key = did.to_string();
@@ -156,7 +213,7 @@ async fn cached(did: &str) -> Result<Cached, XrpcError> {
 		DIDS.with(|m| {
 			let mut m = m.borrow_mut();
 			m.insert(key, c.clone());
-			flight::prune(&mut m, MEMORY_MAX, TTL_MS, now_ms(), |c| c.at_ms);
+			flight::prune(&mut m, DIDS_MAX, TTL_MS, now_ms(), |c| c.at_ms);
 		});
 		save_soon();
 		Ok(c)
@@ -177,6 +234,9 @@ pub async fn handle_for(did: &str) -> Option<String> {
 /// Drops the cached document, so the next call resolves it again.
 pub fn forget(did: &str) {
 	DIDS.with(|m| m.borrow_mut().remove(did));
+	if !IDB_LOADED.with(Cell::get) {
+		FORGOTTEN.with(|f| f.borrow_mut().insert(did.to_string()));
+	}
 	save_soon();
 }
 
