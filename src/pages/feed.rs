@@ -15,12 +15,20 @@ use leptos_router::hooks::{use_navigate, use_query_map};
 use crate::feed::card::{CardView, label_warning, time_ago};
 use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
 use crate::feed::index::channel;
-use crate::feed::index::page::SAMPLE;
 use crate::feed::live::{self, LiveCount};
 use crate::feed::{self as feedmod};
 use crate::pages::nav::Nav;
 use crate::resources::auth::{ProfileRes, use_auth};
 use crate::xrpc::{graph, identity, now_ms};
+
+/// Empty pages (every read went to sources with nothing new this far down)
+/// read on at once, at most this many times per click.
+const AUTO_CONTINUE: usize = 3;
+/// A background fill reads in calls of a bounded size, this long apart...
+const FILL_PAUSE_MS: u32 = 1_000;
+/// ...and at most this many calls per feed and visit (the rest of the
+/// sources come in as the live channel covers them, or on a later fill).
+const FILL_MAX_CALLS: usize = 30;
 
 /// The Feed's tabs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,14 +109,12 @@ pub fn FeedPage() -> impl IntoView {
 		})
 	});
 
-	// A sampled first page's full version, read in the background: offered
+	// A partial first page's full version, read in the background: offered
 	// through a pill (cards, cursor, how many are new), never swapped in
 	// under the reader.
 	let pending = RwSignal::new(None::<(Vec<CardView>, Option<String>, usize)>);
 	// Cards come from this device's index while the network page loads.
 	let updating = RwSignal::new(false);
-	// Feeds whose background fill is through: their pages are no longer sampled.
-	let filled = StoredValue::new(HashSet::<String>::new());
 	let filling = StoredValue::new(HashSet::<String>::new());
 
 	let load = move |reset: bool, refresh: bool| {
@@ -147,17 +153,9 @@ pub fn FeedPage() -> impl IntoView {
 			_ => a.did.clone(),
 		};
 		let feed_key = format!("{source}|{scope_now:?}|{}", ids.join(","));
-		if refresh {
-			filled.update_value(|f| {
-				f.insert(feed_key.clone());
-			});
-		}
-		let sampled =
-			scope_now == Scope::Following && !filled.with_value(|f| f.contains(&feed_key));
-		let req = FeedRequest {
+		let mut req = FeedRequest {
 			cursor: if reset { None } else { cursor.get_untracked() },
 			refresh,
-			sample: sampled.then_some(SAMPLE),
 			..FeedRequest::new(source.clone(), scope_now, specs.clone())
 		};
 		// The live channel keeps the viewer's Following sources current in the
@@ -184,12 +182,24 @@ pub fn FeedPage() -> impl IntoView {
 					}
 				}
 			}
-			let res = feed_page(&req).await;
+			let mut res = feed_page(&req).await;
+			// A page's reads are bounded: one that found nothing to show goes on.
+			let mut partial = false;
+			for _ in 0..AUTO_CONTINUE {
+				match &res {
+					Ok(p) if p.items.is_empty() && p.cursor.is_some() && current() => {
+						partial |= p.partial;
+						req = FeedRequest { cursor: p.cursor.clone(), refresh: false, ..req };
+						res = feed_page(&req).await;
+					}
+					_ => break,
+				}
+			}
 			// The page may be gone (or reloaded) by now.
 			if !current() {
 				return;
 			}
-			let page = match res {
+			let mut page = match res {
 				Ok(p) => p,
 				Err(e) => {
 					error.set(Some(e.to_string()));
@@ -198,6 +208,7 @@ pub fn FeedPage() -> impl IntoView {
 					return;
 				}
 			};
+			page.partial |= partial;
 			let new_cards = cards_for(&dir, &set, page.items).await;
 			if !current() {
 				return;
@@ -225,23 +236,37 @@ pub fn FeedPage() -> impl IntoView {
 				(_, f) => format!("From {} accounts; {f} reads failed.", page.sources),
 			});
 			loading.set(false);
-			// A sample: the rest of the sources in the background, then the
-			// full first page through the pill.
+			// A sample: the rest of the sources in the background, a bounded
+			// call at a time, then the full first page through the pill.
 			if page.partial && !filling.with_value(|f| f.contains(&feed_key)) {
 				filling.update_value(|f| {
 					f.insert(feed_key.clone());
 				});
 				let (dir, set, key) = (dir.clone(), set.clone(), feed_key.clone());
-				let full_req =
-					FeedRequest { cursor: None, sample: None, background: true, ..req.clone() };
+				let full_req = FeedRequest {
+					cursor: None,
+					sample: None,
+					refresh: false,
+					background: true,
+					..req.clone()
+				};
 				spawn_local(async move {
-					let full = feed_page(&full_req).await;
+					let mut full = feed_page(&full_req).await;
+					for _ in 1..FILL_MAX_CALLS {
+						if !matches!(&full, Ok(p) if p.partial) || !current() {
+							break;
+						}
+						gloo::timers::future::TimeoutFuture::new(FILL_PAUSE_MS).await;
+						if !current() {
+							break;
+						}
+						full = feed_page(&full_req).await;
+					}
 					let _ = filling.try_update_value(|f| f.remove(&key));
 					if !current() {
 						return;
 					}
 					let Ok(full) = full else { return };
-					let _ = filled.try_update_value(|f| f.insert(key));
 					let full_cards = cards_for(&dir, &set, full.items).await;
 					if !current() {
 						return;

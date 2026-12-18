@@ -8,9 +8,18 @@
 //! source current; a source the channel covers needs no head read at all
 //! (a virtual segment from its coverage).
 //!
-//! A page that knows nothing of many sources reads only the [`SAMPLE`]
-//! likeliest to have something new and comes back `partial`; the Feed reads
-//! the rest in the background and offers the full first page.
+//! However many sources there are, one call reads a bounded number of
+//! `listRecords` pages ([`FOREGROUND_READS`], [`BACKGROUND_READS`]):
+//!
+//! - heads: at most [`SAMPLE`] unknown sources ([`BACKGROUND_HEADS`] in the
+//!   background), the likeliest to have something new, with a few picks
+//!   reserved per collection ([`sample_order`]); the page is then `partial`,
+//!   and the Feed reads the rest in the background, in chunks, and offers the
+//!   full first page;
+//! - further down: the sources blocking the page with the highest floors
+//!   first. When the budget runs out the page ends early, still in order (an
+//!   item is shown only once no unread source could hold a newer one), and
+//!   the next page goes on from there.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -28,8 +37,17 @@ use crate::xrpc::{XrpcError, now_ms, pool};
 
 /// A stored segment is trusted this long after its head was read.
 pub const SEGMENT_TTL_MS: i64 = 5 * 60 * 1000;
-/// Sources whose heads a first-visit page reads at most.
+/// Unknown sources whose heads a page reads at most...
 pub const SAMPLE: usize = 40;
+/// ...and a background fill call.
+pub const BACKGROUND_HEADS: usize = 100;
+/// `listRecords` reads one page reads at most (heads included)...
+pub const FOREGROUND_READS: usize = 80;
+/// ...and one background fill call.
+pub const BACKGROUND_READS: usize = 150;
+/// Picks per collection at the front of the sample order, so a small app's
+/// accounts are read even when a big one's are more active.
+const SAMPLE_SHARE: usize = 2;
 /// Records per `listRecords` call (and for `unorderedKeys` collections).
 const PAGE_SIZE: u32 = 10;
 const UNORDERED_PAGE_SIZE: u32 = 20;
@@ -146,7 +164,9 @@ pub fn did_spread(did: &str) -> u32 {
 }
 
 /// The order in which unknown sources' heads are sampled: the viewer's own,
-/// then by the newest record seen of them, then spread by [`did_spread`].
+/// then the first [`SAMPLE_SHARE`] of each collection (round by round),
+/// then the rest; each by the newest record seen of them, then spread by
+/// [`did_spread`].
 pub fn sample_order(
 	viewer: &str,
 	newest: &HashMap<SrcKey, i64>,
@@ -169,7 +189,39 @@ pub fn sample_order(
 			.then(a.did.cmp(&b.did))
 			.then(a.collection.cmp(&b.collection))
 	});
-	out
+	// Each source's rank within its collection (the viewer's own aside).
+	let mut seen: HashMap<String, usize> = HashMap::new();
+	let ranks: Vec<usize> = out
+		.iter()
+		.map(|r| {
+			if r.did == viewer {
+				return 0;
+			}
+			let n = seen.entry(r.collection.clone()).or_default();
+			*n += 1;
+			*n
+		})
+		.collect();
+	let mut ranked: Vec<(usize, SourceRef)> = ranks.into_iter().zip(out).collect();
+	// Stable: within a group, the order above.
+	ranked.sort_by_key(|(rank, _)| if *rank <= SAMPLE_SHARE { *rank } else { SAMPLE_SHARE + 1 });
+	ranked.into_iter().map(|(_, r)| r).collect()
+}
+
+/// Sources to read further down, those blocking the page highest first,
+/// at most `budget`.
+fn pick_reads(
+	mut jobs: Vec<(SourceRef, Segment)>,
+	rules: &BTreeMap<String, CollectionRule>,
+	budget: usize,
+) -> Vec<(SourceRef, Segment)> {
+	// Nothing known (`None`) blocks everything: first.
+	let rank = |(r, s): &(SourceRef, Segment)| {
+		known_floor(s, &rules[&r.collection]).map_or((1, None), |f| (0, Some(f)))
+	};
+	jobs.sort_by_key(|j| std::cmp::Reverse(rank(j)));
+	jobs.truncate(budget);
+	jobs
 }
 
 // ---- I/O ----
@@ -264,13 +316,19 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 	let mut failed: BTreeSet<SrcKey> = BTreeSet::new();
 	let mut failures = 0usize;
 
-	// Heads of the sources not known (or no longer trusted); with a sample,
+	// `listRecords` reads left for this call.
+	let mut budget = if req.background { BACKGROUND_READS } else { FOREGROUND_READS };
+	// Heads of the sources not known (or no longer trusted); past the cap,
 	// only the likeliest to have something new.
 	let mut partial = false;
 	if !req.cache_only {
 		let mut heads: Vec<SourceRef> =
 			refs.iter().filter(|r| !segs.contains_key(&src_key(r))).cloned().collect();
-		if let Some(n) = req.sample.filter(|n| heads.len() > *n) {
+		let cap = req
+			.sample
+			.unwrap_or(if req.background { BACKGROUND_HEADS } else { SAMPLE })
+			.min(budget);
+		if heads.len() > cap {
 			let newest: HashMap<SrcKey, i64> = persist::with(|ix| {
 				nsids
 					.iter()
@@ -282,9 +340,10 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 					.collect()
 			});
 			heads = sample_order(&req.viewer, &newest, &heads);
-			heads.truncate(n);
+			heads.truncate(cap);
 			partial = true;
 		}
+		budget -= heads.len();
 		let conc = if req.background { BACKGROUND_CONCURRENCY } else { CONCURRENCY };
 		let results = pool(heads.clone(), conc, |r| {
 			let rule = rules[&r.collection].clone();
@@ -411,7 +470,8 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 			segs.extend(known_segments(&rules, &refs, cov.as_ref(), trust));
 			continue;
 		}
-		if out.needs.is_empty() || round > MAX_ROUNDS || req.cache_only {
+		// Out of reads: the page ends where it is (in order), the next goes on.
+		if out.needs.is_empty() || round > MAX_ROUNDS || req.cache_only || budget == 0 {
 			persist::schedule_flush();
 			return Ok(FeedPage {
 				items: dedupe_documents(out.items),
@@ -428,6 +488,8 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 			.iter()
 			.filter_map(|r| segs.get(&src_key(r)).filter(|(_, s)| !s.done).cloned())
 			.collect();
+		let jobs = pick_reads(jobs, &rules, budget);
+		budget -= jobs.len();
 		let conc = if req.background { BACKGROUND_CONCURRENCY } else { CONCURRENCY };
 		let results = pool(jobs.clone(), conc, |(r, seg)| {
 			let rule = rules[&r.collection].clone();
@@ -528,7 +590,43 @@ mod tests {
 		let o = sample_order("did:me", &newest, &refs);
 		let dids: Vec<&str> = o.iter().map(|r| r.did.as_str()).collect();
 		assert_eq!(&dids[..3], ["did:me", "did:b", "did:a"]);
+		assert_eq!(&dids[3..], ["did:c"]);
 		assert_eq!(did_spread(""), 0x811c_9dc5);
 		assert_eq!(did_spread("a"), 0xe40c_292c);
+	}
+
+	#[test]
+	fn sample_reserves_picks_per_collection() {
+		let sr = |d: &str, c: &str| SourceRef { did: d.into(), collection: c.into() };
+		// "big" is the more active collection: by recency alone it would fill the sample.
+		let mut refs = vec![sr("did:s1", "small"), sr("did:s2", "small"), sr("did:s3", "small")];
+		let mut newest = HashMap::new();
+		for i in 0..6 {
+			let d = format!("did:b{i}");
+			newest.insert(("big".to_string(), d.clone()), 100 - i);
+			refs.push(sr(&d, "big"));
+		}
+		for (i, d) in ["did:s1", "did:s2", "did:s3"].iter().enumerate() {
+			newest.insert(("small".to_string(), d.to_string()), 10 - i as i64);
+		}
+		let o = sample_order("did:me", &newest, &refs);
+		let dids: Vec<&str> = o.iter().map(|r| r.did.as_str()).collect();
+		// Round 1: each collection's first; round 2: their second; then by recency.
+		assert_eq!(&dids[..4], ["did:b0", "did:s1", "did:b1", "did:s2"]);
+		assert_eq!(&dids[4..], ["did:b2", "did:b3", "did:b4", "did:b5", "did:s3"]);
+	}
+
+	#[test]
+	fn reads_go_to_the_highest_floors_first() {
+		let rules = BTreeMap::from([("a.b".to_string(), rule(false))]);
+		let job = |d: &str, floor: Option<i64>| {
+			let seg =
+				Segment { head_at: 0, floor: floor.map(key), next: None, done: false, pages: 1 };
+			(SourceRef { did: d.into(), collection: "a.b".into() }, seg)
+		};
+		let jobs = vec![job("did:low", Some(5)), job("did:none", None), job("did:high", Some(50))];
+		let picked = pick_reads(jobs, &rules, 2);
+		let dids: Vec<&str> = picked.iter().map(|(r, _)| r.did.as_str()).collect();
+		assert_eq!(dids, ["did:none", "did:high"]);
 	}
 }

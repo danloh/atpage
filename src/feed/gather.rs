@@ -47,9 +47,11 @@ pub struct FeedRequest {
 	pub refresh: bool,
 	/// From what this device's index holds only (no network).
 	pub cache_only: bool,
-	/// Read the heads of at most this many unknown sources (the page is then `partial`).
+	/// Read the heads of at most this many unknown sources (the page is then
+	/// `partial`); default `feed::index::page::SAMPLE`, or `BACKGROUND_HEADS`
+	/// in the background.
 	pub sample: Option<usize>,
-	/// A background fill: fewer reads at a time.
+	/// A background fill: fewer reads at a time, more per call.
 	pub background: bool,
 }
 
