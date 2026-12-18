@@ -6,9 +6,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::catalog::{AppEntry, CollectionSpec, fill_link};
+use super::catalog::{AppEntry, CollectionSpec};
 use super::check::SampleRecord;
-use super::refs::{RefLookup, card_value, get_field};
+use super::refs::{RefLookup, card_value, get_field, record_link};
 use super::text::{
 	blob_thumb_url, excerpt, guess_card, host_of, leaflet_image, leaflet_text, markdown_to_plain,
 	neodb_meta, neodb_url, safe_http_url, semble_card_url, standard_doc_url, standard_text,
@@ -256,7 +256,7 @@ pub fn card_view(
 		None
 	};
 	c.link = match template {
-		Some(t) => fill_link(t, did, &item.rkey),
+		Some(_) => spec.and_then(|s| record_link(s, &item.uri, v, did)),
 		None => code_link.or(shared.clone()),
 	};
 	if let Some(link) = &c.link {

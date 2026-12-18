@@ -271,16 +271,77 @@ pub fn is_link_template(s: &str) -> bool {
 				if lit.contains('}') || lit.chars().any(|c| c.is_whitespace() || is_ctrl(c)) {
 					return false;
 				}
-				if let Some(t) = tail.strip_prefix("{did}") {
-					rest = t;
-				} else if let Some(t) = tail.strip_prefix("{rkey}") {
-					rest = t;
-				} else {
+				let Some((p, t)) = link_placeholder(tail) else { return false };
+				if LinkPart::parse(p).is_none() {
 					return false;
 				}
+				rest = t;
 			}
 		}
 	}
+}
+
+/// What a link placeholder names: a part of the record's own address, or
+/// of the address of its reference `name` (`{@name.part}`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkPart<'a> {
+	pub reference: Option<&'a str>,
+	pub part: AddressPart,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressPart {
+	Did,
+	Collection,
+	Rkey,
+	/// The whole `at://did/collection/rkey`.
+	Uri,
+}
+
+impl<'a> LinkPart<'a> {
+	/// `did`, `collection`, `rkey`, `uri`, or `@name.` before one of them.
+	fn parse(p: &'a str) -> Option<Self> {
+		let (reference, part) = match p.strip_prefix('@') {
+			Some(r) => {
+				let (name, part) = r.split_once('.')?;
+				if !is_ref_name(name) {
+					return None;
+				}
+				(Some(name), part)
+			}
+			None => (None, p),
+		};
+		let part = match part {
+			"did" => AddressPart::Did,
+			"collection" => AddressPart::Collection,
+			"rkey" => AddressPart::Rkey,
+			"uri" => AddressPart::Uri,
+			_ => return None,
+		};
+		Some(Self { reference, part })
+	}
+}
+
+/// The placeholder `s` starts with (`"{did}/x"` → `("did", "/x")`).
+fn link_placeholder(s: &str) -> Option<(&str, &str)> {
+	let (p, rest) = s.strip_prefix('{')?.split_once('}')?;
+	Some((p, rest))
+}
+
+/// The references a link template uses (`{@name.…}`).
+pub fn link_ref_names(template: &str) -> Vec<&str> {
+	let mut out = Vec::new();
+	let mut rest = template;
+	while let Some(i) = rest.find('{') {
+		let Some((p, t)) = link_placeholder(&rest[i..]) else { break };
+		if let Some(LinkPart { reference: Some(name), .. }) = LinkPart::parse(p)
+			&& !out.contains(&name)
+		{
+			out.push(name);
+		}
+		rest = t;
+	}
+	out
 }
 
 /// DID syntax as `fillLink` checks it.
@@ -307,13 +368,42 @@ fn is_rkey(s: &str) -> bool {
 		&& all(s, |c| c.is_ascii_alphanumeric() || b"._:~-".contains(&c))
 }
 
-/// Fills an "open in app" template; `None` when the DID or record key could
-/// change the URL's structure.
-pub fn fill_link(template: &str, did: &str, rkey: &str) -> Option<String> {
-	if !is_link_did(did) || !is_rkey(rkey) {
-		return None;
+/// Fills an "open in app" template from the record's address (`own`:
+/// `at://did/collection/rkey`) and those of its references (`ref_uri(name)`,
+/// read from the record itself). `None` when one is missing or could change
+/// the URL's structure.
+pub fn fill_link(
+	template: &str,
+	own: &str,
+	ref_uri: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+	let address = |uri: &str| -> Option<(String, String, String)> {
+		let (did, col, rkey) = crate::xrpc::split_at_uri(uri)?;
+		(is_link_did(did) && is_nsid(col) && is_rkey(rkey))
+			.then(|| (did.to_string(), col.to_string(), rkey.to_string()))
+	};
+	let own = address(own)?;
+	let mut out = String::with_capacity(template.len() + 64);
+	let mut rest = template;
+	while let Some(i) = rest.find('{') {
+		out.push_str(&rest[..i]);
+		let (p, t) = link_placeholder(&rest[i..])?;
+		let part = LinkPart::parse(p)?;
+		let target = match part.reference {
+			None => own.clone(),
+			Some(name) => address(&ref_uri(name)?)?,
+		};
+		let (did, col, rkey) = target;
+		match part.part {
+			AddressPart::Did => out.push_str(&did),
+			AddressPart::Collection => out.push_str(&col),
+			AddressPart::Rkey => out.push_str(&rkey),
+			AddressPart::Uri => out.push_str(&format!("at://{did}/{col}/{rkey}")),
+		}
+		rest = t;
 	}
-	Some(template.replace("{did}", did).replace("{rkey}", rkey))
+	out.push_str(rest);
+	Some(out)
 }
 
 // ---- Parsing ----
@@ -336,10 +426,16 @@ fn obj<'a>(v: &'a Value, at: &str, allowed: &[&str]) -> R<&'a Map<String, Value>
 	Ok(o)
 }
 
+/// Missing, or empty text.
+fn is_blank(v: Option<&Value>) -> bool {
+	v.is_none_or(|v| v.as_str() == Some(""))
+}
+
 fn string(v: Option<&Value>, at: &str, max: usize) -> R<String> {
 	match v.and_then(Value::as_str) {
 		Some(s) if !s.is_empty() && s.encode_utf16().count() <= max => Ok(s.to_string()),
-		_ => bad(format!("{at}: expected a string (1–{max})")),
+		_ if is_blank(v) => bad(format!("{at}: required")),
+		_ => bad(format!("{at}: expected text of at most {max} characters")),
 	}
 }
 
@@ -498,8 +594,13 @@ fn collection(v: &Value, at: &str, extra: &[&str]) -> R<CollectionSpec> {
 			let l = https(o.get("link"), &format!("{at}.link"))?;
 			if !is_link_template(&l) {
 				return bad(format!(
-					"{at}.link: fixed https host; placeholders {{did}} and {{rkey}} only"
+					"{at}.link: fixed https host; placeholders {{did}}, {{collection}}, {{rkey}}, {{uri}}, or {{@name.did}} etc. of a reference"
 				));
+			}
+			let names: BTreeSet<&str> =
+				ref_list.iter().flatten().map(|r| r.name.as_str()).collect();
+			if let Some(n) = link_ref_names(&l).into_iter().find(|n| !names.contains(n)) {
+				return bad(format!("{at}.link: no reference named \"{n}\""));
 			}
 			Some(l)
 		}
@@ -535,6 +636,7 @@ fn lex_text(v: Option<&Value>, at: &str, chars: usize, bytes: usize) -> R<String
 		Some(s) if !s.is_empty() && s.len() <= bytes && s.chars().count() <= chars => {
 			Ok(s.to_string())
 		}
+		_ if is_blank(v) => bad(format!("{at}: required")),
 		_ => bad(format!("{at}: expected text of at most {chars} characters")),
 	}
 }
@@ -724,12 +826,58 @@ mod tests {
 	#[test]
 	fn fills_links_safely() {
 		let t = "https://pinksea.art/{did}/oekaki/{rkey}";
+		let no_refs = |_: &str| None;
 		assert_eq!(
-			fill_link(t, "did:plc:abc", "3l2aaaaaaaaaa").as_deref(),
+			fill_link(t, "at://did:plc:abc/com.example.a.b/3l2aaaaaaaaaa", no_refs).as_deref(),
 			Some("https://pinksea.art/did:plc:abc/oekaki/3l2aaaaaaaaaa")
 		);
-		assert_eq!(fill_link(t, "did:plc:abc", "../x"), None);
-		assert_eq!(fill_link(t, "did:plc:a/b", "k"), None);
+		assert_eq!(fill_link(t, "at://did:plc:abc/com.example.a.b/..", no_refs), None);
+		assert_eq!(fill_link(t, "at://did:plc:a/b/com.example.a.b/k", no_refs), None);
+	}
+
+	#[test]
+	fn links_to_references() {
+		let t = "https://popfeed.social/list/{@list.uri}?from={collection}/{rkey}";
+		assert!(is_link_template(t));
+		assert_eq!(link_ref_names(t), vec!["list"]);
+		let list = "at://did:plc:b/social.popfeed.feed.list/3m42";
+		let refs = |n: &str| (n == "list").then(|| list.to_string());
+		assert_eq!(
+			fill_link(t, "at://did:plc:a/social.popfeed.feed.listItem/3m43", refs).as_deref(),
+			Some(
+				"https://popfeed.social/list/at://did:plc:b/social.popfeed.feed.list/3m42?from=social.popfeed.feed.listItem/3m43"
+			)
+		);
+		let parts = "https://x.example/{@list.did}/{@list.collection}/{@list.rkey}";
+		assert_eq!(
+			fill_link(parts, "at://did:plc:a/social.popfeed.feed.listItem/3m43", refs).as_deref(),
+			Some("https://x.example/did:plc:b/social.popfeed.feed.list/3m42")
+		);
+		// Unread reference, or one whose address could break the URL: no link.
+		assert_eq!(
+			fill_link(t, "at://did:plc:a/social.popfeed.feed.listItem/3m43", |_| None),
+			None
+		);
+		let evil = |_: &str| Some("at://did:plc:b/social.popfeed.feed.list/x?y#z".to_string());
+		assert_eq!(fill_link(t, "at://did:plc:a/social.popfeed.feed.listItem/3m43", evil), None);
+		for bad in [
+			"https://x.example/{@List.uri}",
+			"https://x.example/{@list}",
+			"https://x.example/{@list.name}",
+			"https://x.example/{uri",
+		] {
+			assert!(!is_link_template(bad), "{bad}");
+		}
+		// A link may only use declared references.
+		let app = |link: &str| {
+			json!({"id": "x", "name": "X", "homepage": "https://x.example", "collections": [{
+				"nsid": "social.popfeed.feed.listItem", "time": {}, "card": {"title": "title"}, "link": link,
+				"refs": [{"name": "list", "field": "listUri", "collection": "social.popfeed.feed.list"}]
+			}]})
+		};
+		parse_app_entry(&app(t), "x", EntryKind::Catalog).unwrap_or_else(|e| panic!("{e}"));
+		let e = parse_app_entry(&app("https://x.example/{@book.uri}"), "x", EntryKind::Catalog);
+		assert!(e.unwrap_err().contains("no reference named \"book\""));
 	}
 
 	#[test]

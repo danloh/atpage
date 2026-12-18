@@ -12,18 +12,18 @@ use leptos::task::spawn_local;
 use leptos_meta::Title;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::feed::card::{RefMap, card_view, preview_items};
-use crate::feed::catalog::{AppEntry, CollectionSpec};
+use crate::feed::catalog::{AppEntry, CollectionSpec, MAX_REFS, RefSpec, VisibilitySpec};
 use crate::feed::check::{
 	Level, SampleRecord, check_collection, prune_refs, sample_ref_uris, suggest_collection,
 	with_ref_card,
 };
 use crate::feed::custom::{
 	AppTemplate, MAX_CUSTOM_COLLECTIONS, create_custom_app, custom_app_id, custom_app_record,
-	delete_custom_app, developer_templates, is_custom_key, parse_custom_app, slugify,
-	templates_from_input, update_custom_app,
+	delete_custom_app, developer_templates, is_custom_key, parse_custom_app, parse_custom_draft,
+	slugify, templates_from_input, update_custom_app,
 };
 use crate::feed::gather::records_by_uri;
 use crate::feed::lexicon::{fetch_lexicon, merge_suggestions, suggest_from_lexicon};
@@ -44,60 +44,25 @@ fn opt(s: String) -> Option<String> {
 	(!t.is_empty()).then(|| t.to_string())
 }
 
+/// A validation error without the record key it starts with
+/// (`"draft.name: required"` → `"name: required"`): the page names the app.
+fn unprefixed(key: &str, e: String) -> String {
+	match e.strip_prefix(key).and_then(|r| r.strip_prefix('.')) {
+		Some(rest) => rest.to_string(),
+		None => e,
+	}
+}
+
 fn blank_app() -> AppEntry {
 	AppEntry {
 		id: custom_app_id("draft"),
 		name: String::new(),
-		homepage: "https://".into(),
+		homepage: String::new(),
 		description: None,
 		description_i18n: None,
 		default_enabled: false,
 		collections: vec![CollectionSpec::default()],
 	}
-}
-
-/// The parts of a collection edited as JSON: filters, references, announcement.
-fn advanced_json(c: &CollectionSpec) -> String {
-	let mut o = serde_json::Map::new();
-	if let Some(v) = &c.visibility {
-		o.insert("visibility".into(), json!(v));
-	}
-	if let Some(r) = &c.refs {
-		o.insert("refs".into(), json!(r));
-	}
-	if let Some(a) = &c.announcement {
-		o.insert("announcement".into(), json!(a));
-	}
-	if o.is_empty() {
-		String::new()
-	} else {
-		serde_json::to_string_pretty(&Value::Object(o)).unwrap_or_default()
-	}
-}
-
-fn apply_advanced(c: &mut CollectionSpec, text: &str) -> Result<(), String> {
-	if text.trim().is_empty() {
-		c.visibility = None;
-		c.refs = None;
-		c.announcement = None;
-		return Ok(());
-	}
-	let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
-	let o = v.as_object().ok_or("expected an object")?;
-	if let Some(k) =
-		o.keys().find(|k| !["visibility", "refs", "announcement"].contains(&k.as_str()))
-	{
-		return Err(format!("unknown field \"{k}\""));
-	}
-	let get = |k: &str| o.get(k).cloned().filter(|v| !v.is_null());
-	c.visibility = get("visibility")
-		.map(serde_json::from_value)
-		.transpose()
-		.map_err(|e| format!("visibility: {e}"))?;
-	c.refs =
-		get("refs").map(serde_json::from_value).transpose().map_err(|e| format!("refs: {e}"))?;
-	c.announcement = get("announcement").and_then(|v| v.as_str().map(str::to_string));
-	Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -334,7 +299,8 @@ pub fn AppEditPage() -> impl IntoView {
 	let json_mode = RwSignal::new(false);
 	let json_text = RwSignal::new(String::new());
 	let import_input = RwSignal::new(String::new());
-	let notice = RwSignal::new(None::<String>);
+	// Back from JSON with an unfinished app: say what saving would refuse.
+	let show_problems = RwSignal::new(false);
 
 	// Load the record being edited.
 	if let Some(key) = key.clone() {
@@ -392,6 +358,7 @@ pub fn AppEditPage() -> impl IntoView {
 			serde_json::to_string_pretty(&custom_app_record(&app, &created, None))
 				.unwrap_or_default(),
 		);
+		show_problems.set(false);
 		json_mode.set(true);
 	};
 	let from_json = move || -> bool {
@@ -404,8 +371,13 @@ pub fn AppEditPage() -> impl IntoView {
 		};
 		let k =
 			Some(effective_rkey()).filter(|k| is_custom_key(k)).unwrap_or_else(|| "draft".into());
-		match parse_custom_app(&k, &v) {
-			Ok(app) => {
+		// Back to the form even when unfinished; saving checks everything.
+		match parse_custom_draft(&k, &v) {
+			Ok(mut app) => {
+				show_problems.set(parse_custom_app(&k, &v).is_err());
+				if app.collections.is_empty() {
+					app.collections.push(CollectionSpec::default());
+				}
 				ctx.draft.set(app);
 				ctx.error.set(None);
 				json_mode.set(false);
@@ -430,7 +402,7 @@ pub fn AppEditPage() -> impl IntoView {
 		let k = effective_rkey();
 		if !is_custom_key(&k) {
 			ctx.error
-				.set(Some("Key: lowercase letters, digits and inner dashes, at most 48.".into()));
+				.set(Some("App id: lowercase letters, digits and dashes (-), at most 48, not starting or ending with a dash.".into()));
 			return;
 		}
 		let app = AppEntry { id: custom_app_id(&k), ..ctx.draft.get_untracked() };
@@ -445,14 +417,20 @@ pub fn AppEditPage() -> impl IntoView {
 			match res {
 				Ok(_) => {
 					st.reload_custom(&a.did).await;
-					if prior.is_none() {
+					// Turn the new app on, from settings just read: this page
+					// may be the first one opened, and toggling on the defaults
+					// would turn every other app off. Unread, leave them alone.
+					if prior.is_none()
+						&& let Ok(c) = feedmod::prefs::sync(Some(&a), &a.did).await
+					{
+						st.prefs_record.set(c.record);
 						let dir = st.dir.get_untracked();
 						let next = dir.with_app_enabled(&st.prefs(), &custom_app_id(&k), true);
 						let _ = st.save_prefs(next).await;
 					}
 					go_apps();
 				}
-				Err(e) => ctx.error.set(Some(e)),
+				Err(e) => ctx.error.set(Some(unprefixed(&k, e))),
 			}
 			ctx.busy.set(false);
 		});
@@ -557,14 +535,22 @@ pub fn AppEditPage() -> impl IntoView {
 			<p class="text-sm opacity-70">
 				"Show records of any atproto app in your Feed. The definition is saved in your repo ("
 				<code>"app.atpage.feedApp"</code>
-				"), so it works in atpage.app too, and others can import it."
+				"), so it works in atpage.app too, and others can import it. Fields marked "
+				<span class="text-error">"*"</span> " are required."
 			</p>
 			{move || {
 				ctx.error
 					.get()
 					.map(|e| view! { <div class="alert alert-error whitespace-pre-line">{e}</div> })
 			}}
-			{move || notice.get().map(|e| view! { <div class="alert alert-info">{e}</div> })}
+			{move || {
+				let app = show_problems.get().then(|| ctx.draft.get())?;
+				let record = custom_app_record(&app, &now_iso(), None);
+				let why = parse_custom_app("draft", &record).err().map(|e| unprefixed("draft", e))?;
+				Some(
+					view! { <div class="alert alert-warning">"Not ready to save yet: "{why}</div> },
+				)
+			}}
 
 			<Show when=move || !editing>
 				<div class="flex gap-2">
@@ -631,7 +617,7 @@ pub fn AppEditPage() -> impl IntoView {
 							ctx.draft.update(|d| d.collections.push(CollectionSpec::default()))
 						}
 					>
-						"Add a collection"
+						"Add another collection"
 					</button>
 				</Show>
 			</Show>
@@ -727,14 +713,17 @@ fn AppForm(
 	let d = ctx.draft;
 	view! {
 		<fieldset class="fieldset">
-			<label class="label">"Name"</label>
+			<label class="label">{label_text("Name *")}</label>
 			<input
 				class="input input-bordered w-full"
 				maxlength="64"
 				prop:value=move || d.with(|d| d.name.clone())
 				on:input=move |ev| d.update(|d| d.name = event_target_value(&ev))
 			/>
-			<label class="label">"Key (in your repo; cannot be changed later)"</label>
+			<label class="label">{label_text("App id *")}</label>
+			<p class="text-xs opacity-60">
+				"Lowercase letters, digits and dashes (-). It names the record in your repo and can't be changed later."
+			</p>
 			<input
 				class="input input-bordered w-full font-mono"
 				disabled=editing
@@ -750,9 +739,10 @@ fn AppForm(
 					rkey.set(event_target_value(&ev));
 				}
 			/>
-			<label class="label">"Homepage (https)"</label>
+			<label class="label">{label_text("Homepage (https) *")}</label>
 			<input
 				class="input input-bordered w-full"
+				placeholder="https://example.com"
 				prop:value=move || d.with(|d| d.homepage.clone())
 				on:input=move |ev| d.update(|d| d.homepage = event_target_value(&ev))
 			/>
@@ -766,6 +756,44 @@ fn AppForm(
 	}
 }
 
+/// A label; a trailing `" *"` marks a required field.
+fn label_text(label: &'static str) -> impl IntoView {
+	match label.strip_suffix(" *") {
+		Some(l) => view! {
+			{l}
+			" "
+			<span class="text-error">"*"</span>
+		}
+		.into_any(),
+		None => label.into_any(),
+	}
+}
+
+/// Under a collection (NSID) input: where to read its schema (new tab).
+fn schema_link(nsid: impl Fn() -> String + Send + Sync + Copy + 'static) -> impl IntoView {
+	move || {
+		let n = nsid();
+		let n = n.trim();
+		(!n.is_empty()).then(|| {
+			let href = format!(
+				"https://lexicon.garden/search?q={}",
+				js_sys::encode_uri_component(n).as_string().unwrap_or_default()
+			);
+			let label = format!("Schema of {n} on lexicon.garden ↗");
+			view! {
+				<a
+					class="link text-xs opacity-70 w-fit"
+					href=href
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{label}
+				</a>
+			}
+		})
+	}
+}
+
 /// A text input bound to one optional field of collection `i`.
 fn col_input(
 	ctx: Ctx,
@@ -776,7 +804,7 @@ fn col_input(
 	set: fn(&mut CollectionSpec, Option<String>),
 ) -> impl IntoView {
 	view! {
-		<label class="label text-xs">{label}</label>
+		<label class="label text-xs">{label_text(label)}</label>
 		<input
 			class="input input-sm input-bordered w-full font-mono"
 			placeholder=placeholder
@@ -789,14 +817,6 @@ fn col_input(
 #[component]
 fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 	let nsid = Memo::new(move |_| ctx.col(i, |c| c.nsid.clone()).unwrap_or_default());
-	let advanced = RwSignal::new(ctx.col_now(i, advanced_json).unwrap_or_default());
-	let advanced_error = RwSignal::new(None::<String>);
-	// Keep the JSON box in step when the spec changes elsewhere (fill, template).
-	Effect::new(move |_| {
-		let text = ctx.col(i, advanced_json).unwrap_or_default();
-		advanced.set(text);
-		advanced_error.set(None);
-	});
 	let account = RwSignal::new(String::new());
 
 	let report = Memo::new(move |_| {
@@ -894,11 +914,12 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 			{col_input(
 				ctx,
 				i,
-				"Collection (NSID)",
+				"Collection (NSID) *",
 				"com.example.post",
 				|c| Some(c.nsid.clone()),
 				|c, v| c.nsid = v.unwrap_or_default(),
 			)}
+			{schema_link(move || nsid.get())}
 			<div class="flex flex-wrap gap-2 items-center">
 				<button
 					class="btn btn-xs btn-primary"
@@ -942,11 +963,14 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 			{col_input(
 				ctx,
 				i,
-				"Link ({did} and {rkey} are filled in)",
+				"Link (placeholders: {did} {collection} {rkey} {uri}, or a reference's, e.g. {@list.uri})",
 				"https://example.com/{did}/{rkey}",
 				|c| c.link.clone(),
 				|c, v| c.link = v,
 			)}
+			<p class="text-xs opacity-60">
+				"The card needs a title, a text or an image (at least one)."
+			</p>
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-2">
 				<div>
 					{col_input(
@@ -1043,56 +1067,300 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 					"Keys are not time-ordered"
 				</label>
 			</div>
-			<details>
-				<summary class="text-xs cursor-pointer">
-					"Filters, references, announcement (JSON)"
-				</summary>
-				<textarea
-					class="textarea textarea-bordered font-mono text-xs w-full h-32"
-					placeholder="{\"visibility\": [{\"field\": \"draft\", \"public\": [\"false\"], \"default\": \"false\"}]}"
-					prop:value=move || advanced.get()
-					on:input=move |ev| advanced.set(event_target_value(&ev))
-					on:change=move |_| {
-						let text = advanced.get_untracked();
-						let mut err = None;
-						ctx.set_col(
-							i,
-							|c| {
-								if let Err(e) = apply_advanced(c, &text) {
-									err = Some(e);
-								}
-							},
-						);
-						advanced_error.set(err);
-					}
-				/>
-				{move || {
-					advanced_error.get().map(|e| view! { <p class="text-xs text-error">{e}</p> })
-				}}
-			</details>
+			<FilterList ctx=ctx i=i at=RulesAt::Collection />
+			<RefList ctx=ctx i=i />
 			{checks}
 			{preview}
 		</div>
 	}
 }
 
-#[cfg(test)]
-mod tests {
-	use super::*;
+/// Filters a record must pass (as the validator allows: 1–5 per list).
+const MAX_FILTERS: usize = 5;
 
-	#[test]
-	fn advanced_round_trip() {
-		let mut c = CollectionSpec::default();
-		apply_advanced(&mut c, r#"{"visibility":[{"field":"draft","public":["false"],"default":"false"}],"announcement":"postRef"}"#)
-			.unwrap();
-		assert_eq!(c.visibility().len(), 1);
-		assert_eq!(c.announcement.as_deref(), Some("postRef"));
-		let text = advanced_json(&c);
-		let mut d = CollectionSpec::default();
-		apply_advanced(&mut d, &text).unwrap();
-		assert_eq!(c, d);
-		assert!(apply_advanced(&mut d, r#"{"nope":1}"#).is_err());
-		apply_advanced(&mut d, "").unwrap();
-		assert!(d.visibility.is_none());
+/// Which filter list a `FilterList` edits: the collection's own, or the
+/// one of its reference `j` (applied to the referenced records).
+#[derive(Clone, Copy)]
+enum RulesAt {
+	Collection,
+	Ref(usize),
+}
+
+impl RulesAt {
+	fn get(self, c: &CollectionSpec) -> Vec<VisibilitySpec> {
+		match self {
+			Self::Collection => c.visibility().to_vec(),
+			Self::Ref(j) => c.refs().get(j).and_then(|r| r.visibility.clone()).unwrap_or_default(),
+		}
+	}
+
+	/// Edits the list; an emptied list is dropped (the record has no `[]`).
+	fn edit(self, c: &mut CollectionSpec, f: impl FnOnce(&mut Vec<VisibilitySpec>)) {
+		let slot = match self {
+			Self::Collection => &mut c.visibility,
+			Self::Ref(j) => match c.refs.as_mut().and_then(|r| r.get_mut(j)) {
+				Some(r) => &mut r.visibility,
+				None => return,
+			},
+		};
+		let mut list = slot.take().unwrap_or_default();
+		f(&mut list);
+		*slot = (!list.is_empty()).then_some(list);
+	}
+}
+
+/// `"a, b"` ⇄ `["a", "b"]`.
+fn split_values(s: &str) -> Vec<String> {
+	s.split(',').map(str::trim).filter(|v| !v.is_empty()).map(str::to_string).collect()
+}
+
+/// The filter list `at` of collection `i`, one filter per box: a record is
+/// shown only when its field holds one of the shown values.
+#[component]
+fn FilterList(ctx: Ctx, i: usize, at: RulesAt) -> impl IntoView {
+	let n = Memo::new(move |_| ctx.col(i, |c| at.get(c).len()).unwrap_or(0));
+	let cell = move |k: usize, f: fn(&VisibilitySpec) -> String| {
+		move || ctx.col(i, |c| at.get(c).get(k).map(f)).flatten().unwrap_or_default()
+	};
+	let set = move |k: usize, f: Box<dyn FnOnce(&mut VisibilitySpec)>| {
+		ctx.set_col(i, |c| {
+			at.edit(c, |l| {
+				if let Some(v) = l.get_mut(k) {
+					f(v)
+				}
+			})
+		});
+	};
+	let remove = move |k: usize| {
+		ctx.set_col(i, |c| {
+			at.edit(c, |l| {
+				if k < l.len() {
+					l.remove(k);
+				}
+			})
+		})
+	};
+	let item = move |k: usize| {
+		view! {
+			<div class="rounded-box border border-base-300 p-2 flex flex-col gap-1">
+				<div class="flex items-center">
+					<span class="text-xs font-semibold flex-1">{format!("Filter {}", k + 1)}</span>
+					<button
+						class="btn btn-xs btn-ghost text-error"
+						title="Remove this filter"
+						on:click=move |_| remove(k)
+					>
+						"✕"
+					</button>
+				</div>
+				<label class="flex flex-col gap-0.5">
+					<span class="text-xs opacity-70">{label_text("Field *")}</span>
+					<input
+						class="input input-xs input-bordered w-full font-mono"
+						placeholder="draft"
+						prop:value=cell(k, |v| v.field.clone())
+						on:input=move |ev| {
+							let s = event_target_value(&ev).trim().to_string();
+							set(k, Box::new(move |v| v.field = s));
+						}
+					/>
+				</label>
+				<label class="flex flex-col gap-0.5">
+					<span class="text-xs opacity-70">
+						{label_text("Shown values (comma-separated) *")}
+					</span>
+					// Parsed on change: a comma typed mid-list must not vanish.
+					<input
+						class="input input-xs input-bordered w-full font-mono"
+						placeholder="false, no"
+						prop:value=cell(k, |v| v.public.join(", "))
+						on:change=move |ev| {
+							let list = split_values(&event_target_value(&ev));
+							set(k, Box::new(move |v| v.public = list));
+						}
+					/>
+				</label>
+				<label class="flex flex-col gap-0.5">
+					<span class="text-xs opacity-70">"If the field is missing, take it as"</span>
+					<input
+						class="input input-xs input-bordered w-full font-mono"
+						placeholder="false"
+						prop:value=cell(k, |v| v.default.clone())
+						on:input=move |ev| {
+							let s = event_target_value(&ev);
+							set(k, Box::new(move |v| v.default = s));
+						}
+					/>
+				</label>
+			</div>
+		}
+	};
+	let add = move |_| {
+		ctx.set_col(i, |c| {
+			at.edit(c, |l| {
+				l.push(VisibilitySpec {
+					field: String::new(),
+					public: Vec::new(),
+					default: String::new(),
+				})
+			})
+		})
+	};
+	let (title, help) = match at {
+		RulesAt::Collection => {
+			("Filters", "Show a record only when its field holds one of the shown values.")
+		}
+		RulesAt::Ref(_) => ("Filters on the referenced record", ""),
+	};
+	view! {
+		<div class="flex flex-col gap-1">
+			<div class="flex items-center gap-2">
+				<h4 class="text-xs font-semibold flex-1">{title}</h4>
+				<Show when=move || { n.get() < MAX_FILTERS }>
+					<button class="btn btn-xs btn-ghost" on:click=add>
+						"+ Add filter"
+					</button>
+				</Show>
+			</div>
+			{(!help.is_empty()).then(|| view! { <p class="text-xs opacity-60">{help}</p> })}
+			{move || (0..n.get()).map(item).collect_view()}
+		</div>
+	}
+}
+
+/// The references of collection `i`, one per box: records it points to,
+/// whose fields the card can show as `@name.path`.
+#[component]
+fn RefList(ctx: Ctx, i: usize) -> impl IntoView {
+	let n = Memo::new(move |_| ctx.col(i, |c| c.refs().len()).unwrap_or(0));
+	let cell = move |j: usize, f: fn(&RefSpec) -> String| {
+		move || ctx.col(i, |c| c.refs().get(j).map(f)).flatten().unwrap_or_default()
+	};
+	let set = move |j: usize, f: Box<dyn FnOnce(&mut RefSpec)>| {
+		ctx.set_col(i, |c| {
+			if let Some(r) = c.refs.as_mut().and_then(|l| l.get_mut(j)) {
+				f(r)
+			}
+		});
+	};
+	let text = move |j: usize,
+	                 label: &'static str,
+	                 placeholder: &'static str,
+	                 get: fn(&RefSpec) -> String,
+	                 put: fn(&mut RefSpec, String)| {
+		view! {
+			<label class="flex flex-col gap-0.5">
+				<span class="text-xs opacity-70">{label_text(label)}</span>
+				<input
+					class="input input-xs input-bordered w-full font-mono"
+					placeholder=placeholder
+					prop:value=cell(j, get)
+					on:input=move |ev| {
+						let s = event_target_value(&ev).trim().to_string();
+						set(j, Box::new(move |r| put(r, s)));
+					}
+				/>
+			</label>
+		}
+	};
+	let remove = move |j: usize| {
+		ctx.set_col(i, |c| {
+			let mut l = c.refs.take().unwrap_or_default();
+			if j < l.len() {
+				l.remove(j);
+			}
+			c.refs = (!l.is_empty()).then_some(l);
+		})
+	};
+	let item = move |j: usize| {
+		view! {
+			<div class="rounded-box border border-base-300 p-2 flex flex-col gap-1">
+				<div class="flex items-center">
+					<span class="text-xs font-semibold flex-1">
+						{format!("Reference {}", j + 1)}
+					</span>
+					<button
+						class="btn btn-xs btn-ghost text-error"
+						title="Remove this reference"
+						on:click=move |_| remove(j)
+					>
+						"✕"
+					</button>
+				</div>
+				{text(
+					j,
+					"Name (used as @name in the card) *",
+					"book",
+					|r| r.name.clone(),
+					|r, s| r.name = s,
+				)}
+				{text(
+					j,
+					"Field holding the link *",
+					"subject",
+					|r| r.field.clone(),
+					|r, s| r.field = s,
+				)}
+				{text(
+					j,
+					"Collection of the referenced record (NSID) *",
+					"com.example.book",
+					|r| r.collection.clone(),
+					|r, s| r.collection = s,
+				)}
+				{schema_link(move || {
+					ctx.col(i, |c| c.refs().get(j).map(|r| r.collection.clone()))
+						.flatten()
+						.unwrap_or_default()
+				})}
+				<label class="flex items-center gap-1 text-xs">
+					<input
+						type="checkbox"
+						class="checkbox checkbox-xs"
+						prop:checked=move || {
+							ctx.col(i, |c| c.refs().get(j).and_then(|r| r.same_repo))
+								.flatten()
+								.unwrap_or(false)
+						}
+						on:change=move |ev| {
+							let on = event_target_checked(&ev);
+							set(j, Box::new(move |r| r.same_repo = on.then_some(true)));
+						}
+					/>
+					"Only from the same account"
+				</label>
+				<div class="pl-2 border-l border-base-300">
+					<FilterList ctx=ctx i=i at=RulesAt::Ref(j) />
+				</div>
+			</div>
+		}
+	};
+	let add = move |_| {
+		ctx.set_col(i, |c| {
+			c.refs.get_or_insert_with(Vec::new).push(RefSpec {
+				name: String::new(),
+				field: String::new(),
+				collection: String::new(),
+				same_repo: None,
+				visibility: None,
+			})
+		})
+	};
+	view! {
+		<div class="flex flex-col gap-1">
+			<div class="flex items-center gap-2">
+				<h4 class="text-xs font-semibold flex-1">"References"</h4>
+				<Show when=move || { n.get() < MAX_REFS }>
+					<button class="btn btn-xs btn-ghost" on:click=add>
+						"+ Add reference"
+					</button>
+				</Show>
+			</div>
+			<p class="text-xs opacity-60">
+				"A record this one points to (an at:// link or strong ref in the field). The card shows its fields as "
+				<code>"@name.path"</code> ", e.g. " <code>"@book.title"</code> "."
+			</p>
+			{move || (0..n.get()).map(item).collect_view()}
+		</div>
 	}
 }

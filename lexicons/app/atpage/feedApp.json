@@ -56,7 +56,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 512,
-          "description": "'Open in app' URL: https on a fixed host, with only the {did} and {rkey} placeholders."
+          "description": "'Open in app' URL: https on a fixed host. Placeholders: {did}, {collection}, {rkey} and {uri} (the whole at:// URI) of the record, or the same of one of its references as {@name.did} etc. (e.g. {@list.uri}); a record whose reference is missing gets no link."
         }
       }
     },

@@ -71,6 +71,16 @@ pub fn ref_uri(r: &RefSpec, value: &Value, did: &str) -> Option<String> {
 	Some(raw.to_string())
 }
 
+/// The "open in app" link of a record at `uri` (by `did`) under `spec`:
+/// its link template filled from the record's address and those of its
+/// references (read from the record; the referenced records need not be known).
+pub fn record_link(spec: &CollectionSpec, uri: &str, value: &Value, did: &str) -> Option<String> {
+	let template = spec.link.as_deref()?;
+	super::catalog::fill_link(template, uri, |name| {
+		spec.refs().iter().find(|r| r.name == name).and_then(|r| ref_uri(r, value, did))
+	})
+}
+
 /// Every URI a record's references point at under `spec`.
 pub fn ref_uris(spec: &CollectionSpec, value: &Value, did: &str) -> Vec<String> {
 	let mut out: Vec<String> = Vec::new();

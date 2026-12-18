@@ -7,12 +7,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde_json::Value;
 
 use super::catalog::{
-	CardSpec, CollectionSpec, MAX_REFS, RefSpec, VisibilitySpec, fill_link, is_nsid, is_ref_name,
+	CardSpec, CollectionSpec, MAX_REFS, RefSpec, VisibilitySpec, is_nsid, is_ref_name,
+	link_ref_names,
 };
 use super::custom::is_reserved_collection;
 use super::refs::{
-	RefLookup, accepts_record, card_value, get_field, has_ref_filters, parse_at_uri, ref_uri,
-	refs_accept,
+	RefLookup, accepts_record, card_value, get_field, has_ref_filters, parse_at_uri, record_link,
+	ref_uri, refs_accept,
 };
 use crate::core::lexicon::is_tid;
 
@@ -910,8 +911,21 @@ pub fn check_collection(
 		}
 		None => add(Level::Warn, "no link template: cards have no \"Open in app\" link".into()),
 		Some(link) => {
-			if let Some(bad) = shown.iter().find(|r| fill_link(link, r.did(), r.rkey()).is_none()) {
-				add(Level::Fail, format!("link not fillable for {}", bad.uri));
+			let unfilled: Vec<&SampleRecord> = shown
+				.iter()
+				.filter(|r| record_link(spec, &r.uri, &r.value, r.did()).is_none())
+				.collect();
+			match unfilled.first() {
+				None => {}
+				// A record may lack a reference: its card has no link, like any other.
+				Some(_) if !link_ref_names(link).is_empty() => add(
+					Level::Warn,
+					format!(
+						"no link for {} % of shown records (the reference is missing)",
+						pct(unfilled.len(), shown.len())
+					),
+				),
+				Some(bad) => add(Level::Fail, format!("link not fillable for {}", bad.uri)),
 			}
 		}
 	}

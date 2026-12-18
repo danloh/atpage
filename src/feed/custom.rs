@@ -102,6 +102,40 @@ pub fn parse_custom_app(rkey: &str, value: &Value) -> Result<AppEntry, String> {
 	Ok(app)
 }
 
+/// A custom app record still being written, read for the editor's form:
+/// only its shape is checked (known fields, the right JSON types), so an
+/// unfinished app can go back to the form. Saving still runs
+/// `parse_custom_app`.
+pub fn parse_custom_draft(rkey: &str, value: &Value) -> Result<AppEntry, String> {
+	if let Ok(app) = parse_custom_app(rkey, value) {
+		return Ok(app);
+	}
+	let Some(v) = value.as_object() else {
+		return Err("not an object".into());
+	};
+	if let Some(k) = v.keys().find(|k| !RECORD_FIELDS.contains(&k.as_str())) {
+		return Err(format!("unknown field \"{k}\""));
+	}
+	let text = |k: &str| match v.get(k) {
+		None | Some(Value::Null) => Ok(None),
+		Some(Value::String(s)) => Ok(Some(s.clone())),
+		Some(_) => Err(format!("{k}: expected text")),
+	};
+	let collections: Vec<CollectionSpec> = match v.get("collections") {
+		None | Some(Value::Null) => Vec::new(),
+		Some(c) => serde_json::from_value(c.clone()).map_err(|e| format!("collections: {e}"))?,
+	};
+	Ok(AppEntry {
+		id: custom_app_id(rkey),
+		name: text("name")?.unwrap_or_default(),
+		homepage: text("homepage")?.unwrap_or_default(),
+		description: text("description")?.filter(|d| !d.is_empty()),
+		description_i18n: None,
+		default_enabled: false,
+		collections,
+	})
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RecordBody<'a> {
@@ -395,6 +429,22 @@ mod tests {
 		let mut r = record();
 		r["collections"][0]["announcement"] = json!("postRef");
 		assert!(parse_custom_app("x", &r).is_err());
+	}
+
+	#[test]
+	fn drafts_need_only_their_shape() {
+		let draft = json!({"name": "", "homepage": "https://",
+			"collections": [{"nsid": "", "card": {}}], "createdAt": "2026-01-01T00:00:00Z"});
+		assert!(parse_custom_app("x", &draft).is_err());
+		let app = parse_custom_draft("x", &draft).unwrap();
+		assert_eq!(app.collections.len(), 1);
+		assert_eq!(app.homepage, "https://");
+		assert!(parse_custom_draft("x", &json!({"nope": 1})).is_err());
+		assert!(parse_custom_draft("x", &json!({"collections": [{"nsid": 3}]})).is_err());
+		assert_eq!(
+			parse_custom_draft("x", &record()).unwrap(),
+			parse_custom_app("x", &record()).unwrap()
+		);
 	}
 
 	#[test]
