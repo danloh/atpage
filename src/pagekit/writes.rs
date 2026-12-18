@@ -834,7 +834,8 @@ mod tests {
 		let edited = StrongRef { cid: "c2".into(), ..item.clone() };
 		let hide = rev("e", "hide", json!({"createdAt": "2026-01-01T00:00:00.000Z"}));
 		let restore = rev("f", "accept", json!({"createdAt": "2026-01-02T00:00:00.000Z"}));
-		let od = owner_decides(PAGE_URI, "did:plc:o", &[hide.clone()], &edited, "did:plc:e");
+		let od =
+			owner_decides(PAGE_URI, "did:plc:o", std::slice::from_ref(&hide), &edited, "did:plc:e");
 		assert!(od.decision, "a hide follows to later versions");
 		let od = owner_decides(PAGE_URI, "did:plc:o", &[hide, restore], &edited, "did:plc:e");
 		assert_eq!(od, OwnerDecides::default());

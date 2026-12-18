@@ -924,10 +924,10 @@ fn index_walk(
 		let p = pds.list(&r.did, &r.collection, seg.next.as_deref().filter(|_| seg.read), size);
 		let rule = rule_of(&r.collection);
 		for rec in &p.records {
-			if let Some(key) = record_key(&rule, rec) {
-				if seg.floor.as_ref().is_none_or(|f| &key < f) {
-					seg.floor = Some(key);
-				}
+			if let Some(key) = record_key(&rule, rec)
+				&& seg.floor.as_ref().is_none_or(|f| &key < f)
+			{
+				seg.floor = Some(key);
 			}
 		}
 		seg.records.extend(p.records.iter().cloned());

@@ -375,10 +375,10 @@ impl Validate for PageReview {
 		if let Some(l) = &self.labels {
 			check_item_labels("labels", l)?;
 		}
-		if let Some(p) = &self.position {
-			if !is_position(p) {
-				return invalid(format!("position is not [0-9A-Za-z]{{1,64}}: {p:?}"));
-			}
+		if let Some(p) = &self.position
+			&& !is_position(p)
+		{
+			return invalid(format!("position is not [0-9A-Za-z]{{1,64}}: {p:?}"));
 		}
 		datetime("createdAt", &self.created_at)?;
 		Ok(())

@@ -484,7 +484,8 @@ impl Effects for WebEffects {
 			.map_err(|e| EffectError::transient(format!("notification failed: {e:?}")))?;
 		if let Some(target) = notification_target(req.link.as_deref()) {
 			// The handlers live until the notification is clicked or closed.
-			let handlers: Rc<RefCell<Vec<Closure<dyn FnMut()>>>> = Rc::default();
+			type Handlers = Rc<RefCell<Vec<Closure<dyn FnMut()>>>>;
+			let handlers: Handlers = Rc::default();
 			let release = {
 				let (n, handlers) = (n.clone(), handlers.clone());
 				move || {

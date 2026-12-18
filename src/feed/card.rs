@@ -417,7 +417,7 @@ mod tests {
 			post_labels(&post(json!([l(a, "porn"), l(a, "!no-unauthenticated")]))),
 			(vec!["porn".to_string()], true)
 		);
-		assert_eq!(post_labels(&post(json!([l(a, "nudity"), l(m, "graphic-media")]))).1, false);
+		assert!(!post_labels(&post(json!([l(a, "nudity"), l(m, "graphic-media")]))).1);
 		let mut neg = l(m, "porn");
 		neg["neg"] = json!(true);
 		assert_eq!(post_labels(&post(json!([l(m, "porn"), neg]))).0, Vec::<String>::new());

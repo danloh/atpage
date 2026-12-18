@@ -389,7 +389,7 @@ impl Index {
 				}
 			}
 		}
-		picked.sort_by(|a, b| capped(&b.1).cmp(&capped(&a.1)));
+		picked.sort_by_key(|p| std::cmp::Reverse(capped(&p.1)));
 		let more = picked.len() > limit;
 		picked.truncate(limit);
 		let out = picked

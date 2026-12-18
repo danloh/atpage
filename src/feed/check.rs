@@ -153,8 +153,9 @@ fn is_machine_string(s: &str) -> bool {
 			&& parts[1..].iter().all(|p| {
 				!p.is_empty()
 					&& p.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-			}) && (!s.contains('#')
-			|| (!frag.is_empty() && frag.bytes().all(|c| c.is_ascii_alphabetic())))
+			})
+			&& (!s.contains('#')
+				|| (!frag.is_empty() && frag.bytes().all(|c| c.is_ascii_alphabetic())))
 	};
 	let cid = s.len() >= 51
 		&& s.starts_with('b')

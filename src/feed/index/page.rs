@@ -356,7 +356,7 @@ pub async fn feed_page(req: &FeedRequest) -> Result<FeedPage, XrpcError> {
 			}
 		});
 		let capped = |k: &SortKey| SortKey { ms: k.ms.min(now), uri: k.uri.clone() };
-		cands.sort_by(|a, b| capped(&b.1.key).cmp(&capped(&a.1.key)));
+		cands.sort_by_key(|c| std::cmp::Reverse(capped(&c.1.key)));
 		if cands.len() > want {
 			more = true;
 			cands.truncate(want);

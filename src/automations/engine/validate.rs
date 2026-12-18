@@ -120,7 +120,8 @@ pub fn is_nsid(s: &str) -> bool {
 			!p.is_empty()
 				&& p.len() <= 63
 				&& p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-		}) && parts[0].as_bytes()[0].is_ascii_alphabetic()
+		})
+		&& parts[0].as_bytes()[0].is_ascii_alphabetic()
 		&& parts.last().is_some_and(|n| {
 			n.as_bytes()[0].is_ascii_alphabetic() && n.bytes().all(|c| c.is_ascii_alphanumeric())
 		})

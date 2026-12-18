@@ -578,7 +578,8 @@ pub fn plaintext_secrets(description: Option<&str>, steps: &[Step]) -> Vec<Secre
 				if let Ok(u) = url::Url::parse(masked.trim()) {
 					for (k, val) in u.query_pairs() {
 						if SENSITIVE_QUERY_KEYS.contains(&k.to_lowercase().as_str())
-							&& !val.is_empty() && !val.contains("__PLACEHOLDER__")
+							&& !val.is_empty()
+							&& !val.contains("__PLACEHOLDER__")
 						{
 							push(
 								format!("{label} URL (?{k}=…)"),

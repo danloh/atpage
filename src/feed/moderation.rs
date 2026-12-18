@@ -53,9 +53,11 @@ pub fn is_label_subject(s: &str) -> bool {
 		p.next() == Some("did")
 			&& p.next().is_some_and(|m| {
 				!m.is_empty() && m.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-			}) && p.next().is_some_and(|id| {
-			!id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:%-".contains(&b))
-		})
+			})
+			&& p.next().is_some_and(|id| {
+				!id.is_empty()
+					&& id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:%-".contains(&b))
+			})
 	};
 	let Some(rest) = s.strip_prefix("at://") else { return ok_did(s) };
 	let parts: Vec<&str> = rest.split('/').collect();

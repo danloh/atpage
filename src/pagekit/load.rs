@@ -436,7 +436,7 @@ pub async fn load_page(
 			let cid = cids.get(&u).cloned().unwrap_or_default();
 			let repos = lenders.get(&u).cloned().unwrap_or_default();
 			async move {
-				let Some(v) = v else { return None };
+				let v = v?;
 				let created = v.get("createdAt").and_then(Value::as_str).map(str::to_string);
 				Some((created, record_card(&u, &cid, v, &repos).await))
 			}

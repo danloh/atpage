@@ -21,7 +21,8 @@ fn is_handle(h: &str) -> bool {
 			!p.is_empty()
 				&& p.len() <= 63
 				&& p.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-		}) && parts.last().is_some_and(|tld| tld.as_bytes()[0].is_ascii_alphabetic())
+		})
+		&& parts.last().is_some_and(|tld| tld.as_bytes()[0].is_ascii_alphabetic())
 }
 
 /// The facets of `text`: `(start, end, facet)` with byte offsets.

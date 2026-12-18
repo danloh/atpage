@@ -68,11 +68,11 @@ fn parse_atpage(raw: &str) -> Option<AtPageValue> {
 }
 
 pub async fn get_atpage_record(did: &str, service: &str) -> Option<AtPageValue> {
-	match get_record("one.atpage.page", "self", service, &did).await {
+	match get_record("one.atpage.page", "self", service, did).await {
 		Ok(raw_data) => parse_atpage(&raw_data),
 		Err(e) => {
 			gloo::console::log!("get_atpage_record error: ", format!("{:?}", e));
-			return None;
+			None
 		}
 	}
 }
