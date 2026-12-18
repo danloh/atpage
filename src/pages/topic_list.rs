@@ -67,7 +67,11 @@ pub fn PagesPage() -> impl IntoView {
 
 	let tab_link = move |t: Tab, label: &'static str| {
 		view! {
-			<a role="tab" class=move || if tab.get() == t { "tab tab-active" } else { "tab" } on:click=move |_| tab.set(t)>
+			<a
+				role="tab"
+				class=move || if tab.get() == t { "tab tab-active" } else { "tab" }
+				on:click=move |_| tab.set(t)
+			>
 				{label}
 			</a>
 		}
@@ -76,23 +80,42 @@ pub fn PagesPage() -> impl IntoView {
 	let page_list = move || {
 		pages.get().map(|list| {
 			if list.is_empty() {
-				return view! { <p class="opacity-70 text-sm">"No pages yet. Create one, or follow pages others share."</p> }.into_any();
+				return view! {
+					<p class="opacity-70 text-sm">
+						"No pages yet. Create one, or follow pages others share."
+					</p>
+				}
+				.into_any();
 			}
 			let profiles = owners.get();
 			list.into_iter()
 				.map(|p| {
 					let (owner, rkey) = parse_page_uri(&p.record.uri).unwrap_or_default();
-					let href = crate::helper::base::href(&page_path(&handle_or_did(&profiles, &owner), &rkey));
-					let owner_name = profiles.get(&owner).map(|x| x.name()).unwrap_or_else(|| owner.clone());
-					let desc = p.record.value.get("description").and_then(|d| d.as_str()).map(|d| crate::feed::text::excerpt(d, 160));
+					let href = crate::helper::base::href(&page_path(
+						&handle_or_did(&profiles, &owner),
+						&rkey,
+					));
+					let owner_name =
+						profiles.get(&owner).map(|x| x.name()).unwrap_or_else(|| owner.clone());
+					let desc = p
+						.record
+						.value
+						.get("description")
+						.and_then(|d| d.as_str())
+						.map(|d| crate::feed::text::excerpt(d, 160));
 					view! {
-						<a class="card card-border p-3 hover:bg-base-200 flex flex-col gap-1" href=href>
+						<a
+							class="card card-border p-3 hover:bg-base-200 flex flex-col gap-1"
+							href=href
+						>
 							<div class="flex items-center gap-2">
 								<span class="font-semibold flex-1 truncate">{p.title()}</span>
 								<span class="badge badge-sm badge-outline">{p.role.label()}</span>
 							</div>
 							<span class="text-xs opacity-70">{format!("by {owner_name}")}</span>
-							{desc.filter(|d| !d.is_empty()).map(|d| view! { <span class="text-sm opacity-80">{d}</span> })}
+							{desc
+								.filter(|d| !d.is_empty())
+								.map(|d| view! { <span class="text-sm opacity-80">{d}</span> })}
 						</a>
 					}
 				})
@@ -104,26 +127,48 @@ pub fn PagesPage() -> impl IntoView {
 	let update_list = move || {
 		ups.get().map(|list| {
 			if list.is_empty() {
-				return view! { <p class="opacity-70 text-sm">"No updates yet. New entries in your pages and the pages you follow show here."</p> }.into_any();
+				return view! {
+					<p class="opacity-70 text-sm">
+						"No updates yet. New entries in your pages and the pages you follow show here."
+					</p>
+				}
+				.into_any();
 			}
 			let now = now_ms();
 			list.into_iter()
 				.map(|u| {
 					let p = &u.page;
 					let owner = p.owner().to_string();
-					let href = crate::helper::base::href(&page_path(&handle_or_did(&p.profiles, &owner), p.rkey()));
-					let collector = u.entry.original_collector.clone().unwrap_or_else(|| u.entry.collector.clone());
+					let href = crate::helper::base::href(&page_path(
+						&handle_or_did(&p.profiles, &owner),
+						p.rkey(),
+					));
+					let collector = u
+						.entry
+						.original_collector
+						.clone()
+						.unwrap_or_else(|| u.entry.collector.clone());
 					let who = p.profiles.get(&collector).map(|x| x.name()).unwrap_or(collector);
 					let subject = p.subjects.get(&u.entry.subject_key).cloned();
 					view! {
 						<article class="card card-border p-3 flex flex-col gap-2 break-words">
 							<div class="text-xs opacity-80">
-								<a class="link font-semibold" href=href>{p.page.title.clone()}</a>
+								<a class="link font-semibold" href=href>
+									{p.page.title.clone()}
+								</a>
 								{format!(" · {who} · {}", time_ago(&u.entry.collected_at, now))}
 							</div>
-							{u.entry.title.clone().map(|t| view! { <h3 class="font-bold">{t}</h3> })}
+							{u
+								.entry
+								.title
+								.clone()
+								.map(|t| view! { <h3 class="font-bold">{t}</h3> })}
 							{subject.map(|s| view! { <SubjectBody s=s /> })}
-							{u.entry.note.clone().map(|n| view! { <p class="text-sm whitespace-pre-line">{n}</p> })}
+							{u
+								.entry
+								.note
+								.clone()
+								.map(|n| view! { <p class="text-sm whitespace-pre-line">{n}</p> })}
 						</article>
 					}
 				})
@@ -141,17 +186,25 @@ pub fn PagesPage() -> impl IntoView {
 					{tab_link(Tab::Updates, "Updates")}
 					{tab_link(Tab::Pages, "Pages")}
 				</div>
-				<span class="flex-1"></span>
-				<a class="btn btn-sm btn-primary" href=crate::helper::base::href("/page-edit")>"New page"</a>
+				<span class="flex-1" />
+				<a class="btn btn-sm btn-primary" href=crate::helper::base::href("/page-edit")>
+					"New page"
+				</a>
 			</div>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			<Show when=move || tab.get() == Tab::Pages>
-				<Show when=move || pages.with(Option::is_some) fallback=|| view! { <span class="loading loading-dots self-center"></span> }>
+				<Show
+					when=move || pages.with(Option::is_some)
+					fallback=|| view! { <span class="loading loading-dots self-center" /> }
+				>
 					<div class="flex flex-col gap-2">{page_list}</div>
 				</Show>
 			</Show>
 			<Show when=move || tab.get() == Tab::Updates>
-				<Show when=move || ups.with(Option::is_some) fallback=|| view! { <span class="loading loading-dots self-center"></span> }>
+				<Show
+					when=move || ups.with(Option::is_some)
+					fallback=|| view! { <span class="loading loading-dots self-center" /> }
+				>
 					<div class="flex flex-col gap-3">{update_list}</div>
 				</Show>
 			</Show>

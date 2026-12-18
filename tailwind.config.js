@@ -7,5 +7,5 @@ module.exports = {
 		"./src/**/*.{js,ts,jsx,tsx,rs,scss,css,html}",
 		"./index.html",
 		"./src/main.rs",
-	]
+	],
 };

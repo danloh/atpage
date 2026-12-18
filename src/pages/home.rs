@@ -2,8 +2,10 @@ use leptos::html::{Input, Textarea};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_meta::Title;
-use phosphor_leptos::{ARROW_SQUARE_OUT, CARET_DOWN, CARET_UP, COPY, Icon, LINK_SIMPLE, PENCIL_SIMPLE, PLUS, TRASH};
 use leptos_use_textarea_autosize::{UseTextareaAutosizeReturn, use_textarea_autosize};
+use phosphor_leptos::{
+	ARROW_SQUARE_OUT, CARET_DOWN, CARET_UP, COPY, Icon, LINK_SIMPLE, PENCIL_SIMPLE, PLUS, TRASH,
+};
 
 use crate::resources::atpage::{
 	AtPageValue, LinkEntry, fetch_atpage, put_atpage_record, sorted_links,
@@ -49,35 +51,84 @@ pub fn Home() -> impl IntoView {
 							aria-label="Handle"
 							autocomplete="off"
 							spellcheck="false"
-							on:keydown=move |ev| if ev.key() == "Enter" { view_page() }
+							on:keydown=move |ev| {
+								if ev.key() == "Enter" {
+									view_page()
+								}
+							}
 						/>
-						<button class="home-ghost text-sm font-medium px-2 py-1 rounded-lg" on:click=move |_| view_page()>
+						<button
+							class="home-ghost text-sm font-medium px-2 py-1 rounded-lg cursor-pointer"
+							on:click=move |_| view_page()
+						>
 							"View"
 						</button>
 					</label>
-					<button class="home-cta whitespace-nowrap rounded-xl px-5 py-3 font-semibold" on:click=move |_| go("/setup")>
+					<button
+						class="home-cta whitespace-nowrap rounded-xl px-5 py-3 font-semibold cursor-pointer"
+						on:click=move |_| go("/setup")
+					>
 						"Set up your page"
 					</button>
 				</div>
 
 				<div class="mt-14 w-full grid gap-4 sm:grid-cols-3">
-					<a href=crate::helper::base::href("/feed") class="home-card rounded-2xl p-5 flex flex-col gap-2">
-						<svg class="home-icon h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-							<path d="M4 11a9 9 0 0 1 9 9" /><path d="M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" />
+					<a
+						href=crate::helper::base::href("/feed")
+						class="home-card rounded-2xl p-5 flex flex-col gap-2"
+					>
+						<svg
+							class="home-icon h-6 w-6"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path d="M4 11a9 9 0 0 1 9 9" />
+							<path d="M4 4a16 16 0 0 1 16 16" />
+							<circle cx="5" cy="19" r="1" />
 						</svg>
 						<span class="font-semibold text-lg">"Feed"</span>
-						<span class="home-muted text-sm">"Everything your follows publish, across every app."</span>
+						<span class="home-muted text-sm">
+							"Everything your follows publish, across every app."
+						</span>
 					</a>
-					<a href=crate::helper::base::href("/automations") class="home-card rounded-2xl p-5 flex flex-col gap-2">
-						<svg class="home-icon h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+					<a
+						href=crate::helper::base::href("/automations")
+						class="home-card rounded-2xl p-5 flex flex-col gap-2"
+					>
+						<svg
+							class="home-icon h-6 w-6"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
 							<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
 						</svg>
 						<span class="font-semibold text-lg">"Automations"</span>
 						<span class="home-muted text-sm">"Make your apps talk to each other."</span>
 					</a>
-					<a href=crate::helper::base::href("/pages") class="home-card rounded-2xl p-5 flex flex-col gap-2">
-						<svg class="home-icon h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-							<path d="m12 2 9 5-9 5-9-5 9-5z" /><path d="m3 12 9 5 9-5" /><path d="m3 17 9 5 9-5" />
+					<a
+						href=crate::helper::base::href("/pages")
+						class="home-card rounded-2xl p-5 flex flex-col gap-2"
+					>
+						<svg
+							class="home-icon h-6 w-6"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						>
+							<path d="m12 2 9 5-9 5-9-5 9-5z" />
+							<path d="m3 12 9 5 9-5" />
+							<path d="m3 17 9 5 9-5" />
 						</svg>
 						<span class="font-semibold text-lg">"Pages"</span>
 						<span class="home-muted text-sm">"Curate by topic, from any app."</span>
@@ -90,14 +141,39 @@ pub fn Home() -> impl IntoView {
 			</main>
 
 			<footer class="flex items-center justify-center gap-5 pb-8">
-				<a href="https://atpage.app/profile/atpage.app" target="_blank" title="Bluesky" class="home-social">
-					<img class="home-mono h-5 w-5" src=crate::helper::base::href("/bluesky.svg") alt="Bluesky" loading="lazy" />
+				<a
+					href="https://atpage.app/profile/atpage.app"
+					target="_blank"
+					title="Bluesky"
+					class="home-social"
+				>
+					<img
+						class="home-mono h-5 w-5"
+						src=crate::helper::base::href("/bluesky.svg")
+						alt="Bluesky"
+						loading="lazy"
+					/>
 				</a>
 				<a href=crate::helper::base::href("/atpage.app") title="ATPage" class="home-social">
-					<img class="h-5 w-5 rounded" src=crate::helper::base::href("/favicon.svg") alt="ATPage" loading="lazy" />
+					<img
+						class="h-5 w-5 rounded"
+						src=crate::helper::base::href("/favicon.svg")
+						alt="ATPage"
+						loading="lazy"
+					/>
 				</a>
-				<a href="https://github.com/danloh/atpage" target="_blank" title="Source Code" class="home-social">
-					<img class="home-mono h-5 w-5" src=crate::helper::base::href("/github.svg") alt="GitHub" loading="lazy" />
+				<a
+					href="https://github.com/danloh/atpage"
+					target="_blank"
+					title="Source Code"
+					class="home-social"
+				>
+					<img
+						class="home-mono h-5 w-5"
+						src=crate::helper::base::href("/github.svg")
+						alt="GitHub"
+						loading="lazy"
+					/>
 				</a>
 			</footer>
 		</div>
@@ -122,7 +198,13 @@ pub fn SetupPage() -> impl IntoView {
 		<Title text="Setup atpage" />
 		<crate::pages::nav::Nav active="/setup" />
 		<div class="flex flex-col items-center justify-center px-3 mx-auto max-w-2xl">
-			<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
+			<Suspense fallback=move || {
+				view! {
+					<div class="w-full flex justify-center py-10">
+						<span class="loading loading-dots opacity-60" />
+					</div>
+				}
+			}>
 				{move || match profile.get() {
 					Some(p) => {
 						match p {
@@ -138,21 +220,32 @@ pub fn SetupPage() -> impl IntoView {
 											/>
 											<div class="flex-1 min-w-0">
 												<div class="font-semibold text-lg truncate">
-													{
-														profile.displayName.clone().map(|n| {
+													{profile
+														.displayName
+														.clone()
+														.map(|n| {
 															if n.trim().is_empty() { profile.handle.clone() } else { n }
 														})
-														.unwrap_or_else(|| profile.handle.clone())
-													}
+														.unwrap_or_else(|| profile.handle.clone())}
 												</div>
-												<div class="text-sm opacity-60 truncate">{format!("@{}", profile.handle)}</div>
-												{profile.description.clone().filter(|d| !d.trim().is_empty()).map(|d| view! {
-													<p class="text-sm opacity-80 mt-1 line-clamp-2">{d}</p>
-												})}
+												<div class="text-sm opacity-60 truncate">
+													{format!("@{}", profile.handle)}
+												</div>
+												{profile
+													.description
+													.clone()
+													.filter(|d| !d.trim().is_empty())
+													.map(|d| {
+														view! {
+															<p class="text-sm opacity-80 mt-1 line-clamp-2">{d}</p>
+														}
+													})}
 											</div>
 											<a
 												class="btn btn-sm shrink-0"
-												href=crate::helper::base::href(&format!("/{}", profile.handle))
+												href=crate::helper::base::href(
+													&format!("/{}", profile.handle),
+												)
 												title="View my page"
 											>
 												<Icon icon=ARROW_SQUARE_OUT size="16px" />
@@ -162,12 +255,12 @@ pub fn SetupPage() -> impl IntoView {
 										<SetupWrap did=profile.did.clone() />
 									</div>
 								}
-								.into_any()
+									.into_any()
 							}
-							Err(_e) => "".into_any()
+							Err(_e) => "".into_any(),
 						}
 					}
-					None => "".into_any()
+					None => "".into_any(),
 				}}
 			</Suspense>
 		</div>
@@ -180,12 +273,16 @@ pub fn SetupWrap(did: String) -> impl IntoView {
 
 	view! {
 		<div class="flex flex-col items-center justify-center">
-			<Suspense fallback=move || view! { <div class="w-full flex justify-center py-10"><span class="loading loading-dots opacity-60"></span></div> }>
+			<Suspense fallback=move || {
+				view! {
+					<div class="w-full flex justify-center py-10">
+						<span class="loading loading-dots opacity-60" />
+					</div>
+				}
+			}>
 				{move || match atpage.get() {
-					Some(val) => {
-						view! { <SetupForm val=val.unwrap_or_default() /> }.into_any()
-					}
-					None => "".into_any()
+					Some(val) => view! { <SetupForm val=val.unwrap_or_default() /> }.into_any(),
+					None => "".into_any(),
 				}}
 			</Suspense>
 		</div>
@@ -219,9 +316,11 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 				class="textarea font-bold w-full hidden"
 				prop:value={val.title.unwrap_or_default()}
 				placeholder="Title"
-			></textarea>
+			/>
 			<section class="setup-section">
-				<label for="description" class="setup-h">"Description"</label>
+				<label for="description" class="setup-h">
+					"Description"
+				</label>
 				<textarea
 					prop:value={val.description.unwrap_or_default()}
 					node_ref=desc_ref
@@ -230,15 +329,19 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 					class="textarea min-h-24 w-full"
 					placeholder="A line or two about you, shown at the top of your page"
 					on:input=move |evt| set_desc.set(event_target_value(&evt))
-				></textarea>
+				/>
 			</section>
 			<section class="setup-section">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div>
 						<h2 class="setup-h">"Apps"</h2>
-						<p class="setup-help">"Your page shows your own records from the apps your Feed shows."</p>
+						<p class="setup-help">
+							"Your page shows your own records from the apps your Feed shows."
+						</p>
 					</div>
-					<a class="btn btn-sm" href=crate::helper::base::href("/apps")>"Choose apps"</a>
+					<a class="btn btn-sm" href=crate::helper::base::href("/apps")>
+						"Choose apps"
+					</a>
 				</div>
 			</section>
 			<section class="setup-section">
@@ -248,14 +351,35 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 						<p class="setup-help">"Shown on your page in this order."</p>
 					</div>
 					<button
-						class=move || if editing.with(|e| e.as_deref() == Some("")) { "btn btn-sm btn-ghost" } else { "btn btn-sm" }
+						class=move || {
+							if editing.with(|e| e.as_deref() == Some("")) {
+								"btn btn-sm btn-ghost"
+							} else {
+								"btn btn-sm"
+							}
+						}
 						title="Add a link"
-						on:click=move |_| editing.update(|e| *e = if e.as_deref() == Some("") { None } else { Some(String::new()) })
+						on:click=move |_| {
+							editing
+								.update(|e| {
+									*e = if e.as_deref() == Some("") {
+										None
+									} else {
+										Some(String::new())
+									};
+								})
+						}
 					>
-						{move || if editing.with(|e| e.as_deref() == Some("")) {
-							view! { "Cancel" }.into_any()
-						} else {
-							view! { <Icon icon=PLUS size="14px" />"Add link" }.into_any()
+						{move || {
+							if editing.with(|e| e.as_deref() == Some("")) {
+								view! { "Cancel" }.into_any()
+							} else {
+								view! {
+									<Icon icon=PLUS size="14px" />
+									"Add link"
+								}
+									.into_any()
+							}
 						}}
 					</button>
 				</div>
@@ -266,15 +390,16 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 					{move || {
 						let lnks = links.get();
 						let n = lnks.len();
-						lnks
-							.into_iter()
+						lnks.into_iter()
 							.enumerate()
 							.map(|(i, link)| {
 								view! { <LinkBox links link idx=i count=n editing /> }
 							})
 							.collect_view()
 					}}
-					<Show when=move || links.with(|l| l.is_empty()) && editing.with(|e| e.is_none())>
+					<Show when=move || {
+						links.with(|l| l.is_empty()) && editing.with(|e| e.is_none())
+					}>
 						<p class="text-sm opacity-60 text-center py-4">"No links yet."</p>
 					</Show>
 				</div>
@@ -282,7 +407,10 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 			<section class="setup-section">
 				<div class="flex flex-wrap items-center justify-between gap-2">
 					<div>
-						<label for="style" class="setup-h">"Custom style "<span class="font-normal opacity-60">"(optional)"</span></label>
+						<label for="style" class="setup-h">
+							"Custom style "
+							<span class="font-normal opacity-60">"(optional)"</span>
+						</label>
 						<p class="setup-help">
 							"CSS for your page; leave it empty for the default (light, or dark on dark systems). "
 							<a
@@ -298,16 +426,22 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 						<button
 							class="btn btn-sm btn-ghost"
 							title="Copy the default style (light, dark for dark systems)"
-							on:click=move |_| _ = window().navigator().clipboard().write_text(DEFAULT_STYLE)
+							on:click=move |_| {
+								_ = window().navigator().clipboard().write_text(DEFAULT_STYLE);
+							}
 						>
-							<Icon icon=COPY size="14px" />"Copy default"
+							<Icon icon=COPY size="14px" />
+							"Copy default"
 						</button>
 						<button
 							class="btn btn-sm btn-ghost"
 							title="Copy the dark style (always dark)"
-							on:click=move |_| _ = window().navigator().clipboard().write_text(DARK_STYLE)
+							on:click=move |_| {
+								_ = window().navigator().clipboard().write_text(DARK_STYLE);
+							}
 						>
-							<Icon icon=COPY size="14px" />"Copy dark"
+							<Icon icon=COPY size="14px" />
+							"Copy dark"
 						</button>
 					</div>
 				</div>
@@ -319,52 +453,58 @@ pub fn SetupForm(val: AtPageValue) -> impl IntoView {
 					class="textarea min-h-24 w-full code-box"
 					placeholder="body { background: #fff8e3; }"
 					on:input=move |evt| set_style.set(event_target_value(&evt))
-				></textarea>
+				/>
 			</section>
-{move || save_error.get().map(|e| view! { <div class="alert alert-error text-sm">{format!("Not saved: {e}")}</div> })}
-			<div class="setup-save sticky bottom-0 -mx-3 px-3 py-3 z-10">
-			<button
-				class="btn btn-primary w-full"
-				disabled={disable_btn}
-				on:click=move |event| {
-					event.prevent_default();
-					spawn_local(async move {
-						disable_btn.set(true);
-						// the list order is the display order
-						let ordered = links
-							.get()
-							.into_iter()
-							.enumerate()
-							.map(|(i, l)| LinkEntry { order: i as i32, ..l })
-							.collect();
-						let new_data = AtPageValue {
-							links: ordered,
-							title: title_ref.get().map(|t| t.value()),
-							description: desc_ref.get().map(|d| d.value()),
-							style: style_ref.get().map(|s| s.value()),
-							..Default::default()
-						};
-
-						let auth = current_session();
-						match put_atpage_record(auth.clone(), &new_data).await {
-							Ok(_) => {
-								window()
-									.open_with_url_and_target(
-										&crate::helper::base::href(&format!("/{}", auth.handle)),
-										"_self",
-									)
-									.unwrap();
-							}
-							Err(e) => {
-								save_error.set(Some(e));
-								disable_btn.set(false);
-							}
+			{move || {
+				save_error
+					.get()
+					.map(|e| {
+						view! {
+							<div class="alert alert-error text-sm">{format!("Not saved: {e}")}</div>
 						}
-					});
-				}
-			>
-				{move || if disable_btn.get() { "Saving…" } else { "Save and view my page" }}
-			</button>
+					})
+			}}
+			<div class="setup-save sticky bottom-0 -mx-3 px-3 py-3 z-10">
+				<button
+					class="btn btn-primary w-full"
+					disabled={disable_btn}
+					on:click=move |event| {
+						event.prevent_default();
+						spawn_local(async move {
+							disable_btn.set(true);
+							let ordered = links
+								.get()
+								.into_iter()
+								.enumerate()
+								.map(|(i, l)| LinkEntry { order: i as i32, ..l })
+								.collect();
+							let new_data = AtPageValue {
+								links: ordered,
+								title: title_ref.get().map(|t| t.value()),
+								description: desc_ref.get().map(|d| d.value()),
+								style: style_ref.get().map(|s| s.value()),
+								..Default::default()
+							};
+							let auth = current_session();
+							match put_atpage_record(auth.clone(), &new_data).await {
+								Ok(_) => {
+									window()
+										.open_with_url_and_target(
+											&crate::helper::base::href(&format!("/{}", auth.handle)),
+											"_self",
+										)
+										.unwrap();
+								}
+								Err(e) => {
+									save_error.set(Some(e));
+									disable_btn.set(false);
+								}
+							}
+						});
+					}
+				>
+					{move || if disable_btn.get() { "Saving…" } else { "Save and view my page" }}
+				</button>
 			</div>
 		</div>
 	}
@@ -473,7 +613,12 @@ pub fn LinkForm(
 			class="at-link-form w-full flex flex-col gap-3 p-4 rounded-box border border-secondary/40 bg-base-100 shadow-lg"
 			on:keydown=move |ev| match ev.key().as_str() {
 				"Escape" => close(),
-				"Enter" if ev.target().and_then(|t| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlInputElement>(t).ok()).is_some() => {
+				"Enter" if ev
+					.target()
+					.and_then(|t| {
+						wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlInputElement>(t).ok()
+					})
+					.is_some() => {
 					ev.prevent_default();
 					save2();
 				}
@@ -484,37 +629,73 @@ pub fn LinkForm(
 			<div class="grid gap-2 sm:grid-cols-2">
 				<label class=field>
 					<span class=label>"Name *"</span>
-					<input node_ref=name_ref type="text" class=input prop:value=link.name placeholder="My blog" on:input=move |_| error.set(None) />
+					<input
+						node_ref=name_ref
+						type="text"
+						class=input
+						prop:value=link.name
+						placeholder="My blog"
+						on:input=move |_| error.set(None)
+					/>
 				</label>
 				<label class=field>
 					<span class=label>"Link address *"</span>
-					<input node_ref=url_ref type="url" class=input prop:value=link.url placeholder="https://example.com" on:input=move |_| error.set(None) />
+					<input
+						node_ref=url_ref
+						type="url"
+						class=input
+						prop:value=link.url
+						placeholder="https://example.com"
+						on:input=move |_| error.set(None)
+					/>
 				</label>
 			</div>
 			<label class=field>
 				<span class=label>"Description"</span>
-				<input node_ref=desc_ref type="text" class=input prop:value=link.description.unwrap_or_default() placeholder="A few words about the link (optional)" />
+				<input
+					node_ref=desc_ref
+					type="text"
+					class=input
+					prop:value=link.description.unwrap_or_default()
+					placeholder="A few words about the link (optional)"
+				/>
 			</label>
 			<label class=field>
 				<span class=label>"Icon"</span>
-				<input node_ref=icon_ref type="url" class=input prop:value=link.icon.unwrap_or_default() placeholder="https://example.com/icon.png (optional)" />
+				<input
+					node_ref=icon_ref
+					type="url"
+					class=input
+					prop:value=link.icon.unwrap_or_default()
+					placeholder="https://example.com/icon.png (optional)"
+				/>
 			</label>
 			<Show when=move || more_option.get()>
 				<label class=field>
 					<span class=label>"Category"</span>
-					<input node_ref=category_ref type="text" class=input prop:value=link.category.clone().unwrap_or_default() placeholder="e.g. Social, Projects (optional)" />
+					<input
+						node_ref=category_ref
+						type="text"
+						class=input
+						prop:value=link.category.clone().unwrap_or_default()
+						placeholder="e.g. Social, Projects (optional)"
+					/>
 				</label>
 				<div class=field>
 					<div class="flex flex-wrap items-center gap-2">
 						<span class=label>"Style"</span>
 						<button
 							class="btn btn-xs btn-ghost"
-							on:click=move |_| _ = window().navigator().clipboard().write_text(LINK_STYLE)
+							on:click=move |_| {
+								_ = window().navigator().clipboard().write_text(LINK_STYLE);
+							}
 						>
 							"Copy the snippet"
 						</button>
 					</div>
-					<code class="text-xs opacity-70 whitespace-pre-wrap break-all">{LINK_STYLE}</code>
+					<code class="text-xs opacity-70 whitespace-pre-wrap break-all">
+						{LINK_STYLE}
+					</code>
 					<textarea
 						node_ref=style_ref
 						class="textarea textarea-sm w-full code-box"
@@ -527,11 +708,16 @@ pub fn LinkForm(
 				<p class="text-xs text-error">{move || error.get()}</p>
 			</Show>
 			<div class="flex flex-wrap items-center justify-between gap-2 mt-1">
-				<button class="btn btn-xs btn-ghost text-xs" on:click=move |_| more_option.update(|m| *m = !*m)>
+				<button
+					class="btn btn-xs btn-ghost text-xs"
+					on:click=move |_| more_option.update(|m| *m = !*m)
+				>
 					{move || if more_option.get() { "− Fewer options" } else { "+ More options" }}
 				</button>
 				<div class="flex gap-2">
-					<button class="btn btn-sm btn-ghost" on:click=move |_| close()>"Cancel"</button>
+					<button class="btn btn-sm btn-ghost" on:click=move |_| close()>
+						"Cancel"
+					</button>
 					<button class="btn btn-sm btn-primary" on:click=move |_| save()>
 						{if is_edit { "Save" } else { "Add Link" }}
 					</button>
@@ -568,25 +754,57 @@ pub fn LinkBox(
 			class=("link-row-open", move || is_open.get())
 		>
 			<div class="h-9 w-9 shrink-0 rounded-lg bg-base-300/70 flex items-center justify-center overflow-hidden">
-				{match link.icon.clone().filter(|i| crate::helper::utils::safe_http_url(i).is_some()) {
-					Some(src) => view! { <img class="h-6 w-6 object-contain" src=src alt="" loading="lazy" /> }.into_any(),
-					None => view! { <Icon icon=LINK_SIMPLE size="18px" attr:class="opacity-60" /> }.into_any(),
+				{match link
+					.icon
+					.clone()
+					.filter(|i| crate::helper::utils::safe_http_url(i).is_some())
+				{
+					Some(src) => {
+						view! {
+							<img class="h-6 w-6 object-contain" src=src alt="" loading="lazy" />
+						}
+							.into_any()
+					}
+					None => {
+						view! { <Icon icon=LINK_SIMPLE size="18px" attr:class="opacity-60" /> }
+							.into_any()
+					}
 				}}
 			</div>
 			<div class="flex-1 min-w-0 flex flex-col gap-0.5">
 				<span class="font-medium truncate">{link.name}</span>
-				<a href={link.url.clone()} target="_blank" rel="noopener noreferrer" class="link link-hover text-xs opacity-60 truncate">
+				<a
+					href={link.url.clone()}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="link link-hover text-xs opacity-60 truncate"
+				>
 					{link.url.clone()}
 				</a>
-				{(link.category.as_deref().is_some_and(|c| !c.is_empty()) || link.description.as_deref().is_some_and(|d| !d.is_empty())).then(|| view! {
-					<div class="flex flex-wrap items-center gap-2 text-xs opacity-80 mt-1">
-						{link.category.clone().filter(|c| !c.is_empty()).map(|c| view! { <span class="badge badge-sm badge-ghost">{c}</span> })}
-						<span>{link.description.clone()}</span>
-					</div>
-				})}
-				{link.style.clone().filter(|st| !st.is_empty()).map(|st| view! {
-					<code class="text-xs opacity-70 mt-1 break-all">{st}</code>
-				})}
+				{(link.category.as_deref().is_some_and(|c| !c.is_empty())
+					|| link.description.as_deref().is_some_and(|d| !d.is_empty()))
+					.then(|| {
+						view! {
+							<div class="flex flex-wrap items-center gap-2 text-xs opacity-80 mt-1">
+								{link
+									.category
+									.clone()
+									.filter(|c| !c.is_empty())
+									.map(|c| {
+										view! {
+											<span class="badge badge-sm badge-ghost">{c}</span>
+										}
+									})} <span>{link.description.clone()}</span>
+							</div>
+						}
+					})}
+				{link
+					.style
+					.clone()
+					.filter(|st| !st.is_empty())
+					.map(|st| {
+						view! { <code class="text-xs opacity-70 mt-1 break-all">{st}</code> }
+					})}
 			</div>
 			<div class="flex items-center shrink-0 -mr-1">
 				<button
@@ -596,15 +814,30 @@ pub fn LinkBox(
 					on:click=move |event| {
 						event.prevent_default();
 						let u = url3.clone();
-						editing.update(|e| *e = if e.as_deref() == Some(u.as_str()) { None } else { Some(u) });
+						editing
+							.update(|e| {
+								*e = if e.as_deref() == Some(u.as_str()) { None } else { Some(u) };
+							});
 					}
 				>
 					<Icon icon=PENCIL_SIMPLE size="16px" />
 				</button>
-				<button class="btn btn-xs btn-ghost btn-square" title="Move up" aria-label="Move up" disabled=idx == 0 on:click=move |_| shift(-1)>
+				<button
+					class="btn btn-xs btn-ghost btn-square"
+					title="Move up"
+					aria-label="Move up"
+					disabled=idx == 0
+					on:click=move |_| shift(-1)
+				>
 					<Icon icon=CARET_UP size="16px" />
 				</button>
-				<button class="btn btn-xs btn-ghost btn-square" title="Move down" aria-label="Move down" disabled=idx + 1 == count on:click=move |_| shift(1)>
+				<button
+					class="btn btn-xs btn-ghost btn-square"
+					title="Move down"
+					aria-label="Move down"
+					disabled=idx + 1 == count
+					on:click=move |_| shift(1)
+				>
 					<Icon icon=CARET_DOWN size="16px" />
 				</button>
 				<button
@@ -615,7 +848,12 @@ pub fn LinkBox(
 						event.prevent_default();
 						let url = url.clone();
 						links.update(|lnks| lnks.retain(|l| l.url != url));
-						editing.update(|e| if e.as_deref() == Some(url.as_str()) { *e = None });
+						editing
+							.update(|e| {
+								if e.as_deref() == Some(url.as_str()) {
+									*e = None;
+								}
+							});
 					}
 				>
 					<Icon icon=TRASH size="16px" />

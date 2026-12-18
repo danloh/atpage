@@ -503,7 +503,13 @@ pub fn AppEditPage() -> impl IntoView {
 			let items = list
 				.into_iter()
 				.map(|t| {
-					let nsids = t.app.collections.iter().map(|c| c.nsid.clone()).collect::<Vec<_>>().join(", ");
+					let nsids = t
+						.app
+						.collections
+						.iter()
+						.map(|c| c.nsid.clone())
+						.collect::<Vec<_>>()
+						.join(", ");
 					let name = t.app.name.clone();
 					let uri = t.uri.clone();
 					view! {
@@ -512,7 +518,9 @@ pub fn AppEditPage() -> impl IntoView {
 								<div class="font-semibold">{name}</div>
 								<div class="text-xs opacity-60 break-all">{nsids}" · "{uri}</div>
 							</div>
-							<button class="btn btn-xs" on:click=move |_| ctx.use_template(&t)>"Use"</button>
+							<button class="btn btn-xs" on:click=move |_| ctx.use_template(&t)>
+								"Use"
+							</button>
 						</li>
 					}
 				})
@@ -521,7 +529,12 @@ pub fn AppEditPage() -> impl IntoView {
 				<div class="card card-border p-2">
 					<div class="flex items-center">
 						<h3 class="font-semibold flex-1">"Templates"</h3>
-						<button class="btn btn-xs btn-ghost" on:click=move |_| ctx.templates.set(Vec::new())>"✕"</button>
+						<button
+							class="btn btn-xs btn-ghost"
+							on:click=move |_| ctx.templates.set(Vec::new())
+						>
+							"✕"
+						</button>
 					</div>
 					<ul class="flex flex-col gap-2">{items}</ul>
 				</div>
@@ -534,14 +547,23 @@ pub fn AppEditPage() -> impl IntoView {
 		<Nav active="/apps" />
 		<div class="flex flex-col gap-3 p-2 mx-auto max-w-2xl w-full">
 			<div class="flex items-center gap-2">
-				<h1 class="text-xl font-bold flex-1">{if editing { "Edit custom app" } else { "New custom app" }}</h1>
-				<a class="btn btn-sm btn-ghost" href=crate::helper::base::href("/apps")>"Cancel"</a>
+				<h1 class="text-xl font-bold flex-1">
+					{if editing { "Edit custom app" } else { "New custom app" }}
+				</h1>
+				<a class="btn btn-sm btn-ghost" href=crate::helper::base::href("/apps")>
+					"Cancel"
+				</a>
 			</div>
 			<p class="text-sm opacity-70">
 				"Show records of any atproto app in your Feed. The definition is saved in your repo ("
-				<code>"app.atpage.feedApp"</code>"), so it works in atpage.app too, and others can import it."
+				<code>"app.atpage.feedApp"</code>
+				"), so it works in atpage.app too, and others can import it."
 			</p>
-			{move || ctx.error.get().map(|e| view! { <div class="alert alert-error whitespace-pre-line">{e}</div> })}
+			{move || {
+				ctx.error
+					.get()
+					.map(|e| view! { <div class="alert alert-error whitespace-pre-line">{e}</div> })
+			}}
 			{move || notice.get().map(|e| view! { <div class="alert alert-info">{e}</div> })}
 
 			<Show when=move || !editing>
@@ -552,7 +574,9 @@ pub fn AppEditPage() -> impl IntoView {
 						prop:value=move || import_input.get()
 						on:input=move |ev| import_input.set(event_target_value(&ev))
 					/>
-					<button class="btn btn-sm" disabled=move || ctx.busy.get() on:click=import>"Import"</button>
+					<button class="btn btn-sm" disabled=move || ctx.busy.get() on:click=import>
+						"Import"
+					</button>
 				</div>
 			</Show>
 			{templates_view}
@@ -560,45 +584,74 @@ pub fn AppEditPage() -> impl IntoView {
 			<div class="flex justify-end gap-2">
 				<Show
 					when=move || json_mode.get()
-					fallback=move || view! { <button class="btn btn-xs btn-ghost" on:click=move |_| to_json()>"Edit as JSON"</button> }
+					fallback=move || {
+						view! {
+							<button class="btn btn-xs btn-ghost" on:click=move |_| to_json()>
+								"Edit as JSON"
+							</button>
+						}
+					}
 				>
-					<button class="btn btn-xs btn-ghost" on:click=move |_| { from_json(); }>"Back to the form"</button>
+					<button
+						class="btn btn-xs btn-ghost"
+						on:click=move |_| {
+							from_json();
+						}
+					>
+						"Back to the form"
+					</button>
 				</Show>
 			</div>
 
 			<Show
 				when=move || !json_mode.get()
-				fallback=move || view! {
-					<textarea
-						class="textarea textarea-bordered font-mono text-xs w-full h-96"
-						prop:value=move || json_text.get()
-						on:input=move |ev| json_text.set(event_target_value(&ev))
-					></textarea>
+				fallback=move || {
+					view! {
+						<textarea
+							class="textarea textarea-bordered font-mono text-xs w-full h-96"
+							prop:value=move || json_text.get()
+							on:input=move |ev| json_text.set(event_target_value(&ev))
+						/>
+					}
 				}
 			>
 				<Show when=move || !editing>
 					<StartFrom ctx=ctx rkey_touched=rkey_touched />
 				</Show>
 				<AppForm ctx=ctx rkey=rkey rkey_touched=rkey_touched editing=editing />
-				{move || (0..n_cols.get()).map(|i| view! { <CollectionEditor ctx=ctx i=i /> }).collect_view()}
+				{move || {
+					(0..n_cols.get())
+						.map(|i| view! { <CollectionEditor ctx=ctx i=i /> })
+						.collect_view()
+				}}
 				<Show when=move || { n_cols.get() < MAX_CUSTOM_COLLECTIONS }>
 					<button
 						class="btn btn-sm btn-outline"
-						on:click=move |_| ctx.draft.update(|d| d.collections.push(CollectionSpec::default()))
+						on:click=move |_| {
+							ctx.draft.update(|d| d.collections.push(CollectionSpec::default()))
+						}
 					>
 						"Add a collection"
 					</button>
 				</Show>
 			</Show>
 
-			{move || ctx.save_blocker().map(|why| view! { <p class="text-sm text-warning">{why}</p> })}
+			{move || {
+				ctx.save_blocker().map(|why| view! { <p class="text-sm text-warning">{why}</p> })
+			}}
 			<div class="action-bar">
-				<button class="btn btn-sm btn-primary" disabled=move || ctx.busy.get() || ctx.save_blocker().is_some() on:click=save>
+				<button
+					class="btn btn-sm btn-primary"
+					disabled=move || ctx.busy.get() || ctx.save_blocker().is_some()
+					on:click=save
+				>
 					{move || if ctx.busy.get() { "Working…" } else { "Save" }}
 				</button>
 				<Show when=move || editing>
-					<span class="flex-1"></span>
-					<button class="btn btn-sm btn-ghost text-error" on:click=remove>"Delete"</button>
+					<span class="flex-1" />
+					<button class="btn btn-sm btn-ghost text-error" on:click=remove>
+						"Delete"
+					</button>
 				</Show>
 			</div>
 		</div>
@@ -650,7 +703,13 @@ fn StartFrom(ctx: Ctx, rkey_touched: RwSignal<bool>) -> impl IntoView {
 			<select class="select select-bordered w-full" on:change=choose>
 				{starters()
 					.into_iter()
-					.map(|t| view! { <option value=t.id selected=move || current.get() == t.id>{t.label}</option> })
+					.map(|t| {
+						view! {
+							<option value=t.id selected=move || current.get() == t.id>
+								{t.label}
+							</option>
+						}
+					})
 					.collect_view()}
 			</select>
 			<p class="text-xs opacity-70">{hint}</p>
@@ -679,7 +738,13 @@ fn AppForm(
 			<input
 				class="input input-bordered w-full font-mono"
 				disabled=editing
-				prop:value=move || if rkey_touched.get() { rkey.get() } else { slugify(&d.with(|d| d.name.clone())) }
+				prop:value=move || {
+					if rkey_touched.get() {
+						rkey.get()
+					} else {
+						slugify(&d.with(|d| d.name.clone()))
+					}
+				}
 				on:input=move |ev| {
 					rkey_touched.set(true);
 					rkey.set(event_target_value(&ev));
@@ -774,7 +839,13 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 						Level::Warn => ("!", "text-warning"),
 						Level::Fail => ("✕", "text-error"),
 					};
-					view! { <li><span class=class>{mark}</span>" "{c.text}</li> }
+					view! {
+						<li>
+							<span class=class>{mark}</span>
+							" "
+							{c.text}
+						</li>
+					}
 				})
 				.collect_view();
 			view! {
@@ -807,21 +878,47 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 				<Show when=move || { ctx.draft.with(|d| d.collections.len()) > 1 }>
 					<button
 						class="btn btn-xs btn-ghost text-error"
-						on:click=move |_| ctx.draft.update(|d| { if i < d.collections.len() { d.collections.remove(i); } })
+						on:click=move |_| {
+							ctx.draft
+								.update(|d| {
+									if i < d.collections.len() {
+										d.collections.remove(i);
+									}
+								})
+						}
 					>
 						"Remove"
 					</button>
 				</Show>
 			</div>
-			{col_input(ctx, i, "Collection (NSID)", "com.example.post", |c| Some(c.nsid.clone()), |c, v| c.nsid = v.unwrap_or_default())}
+			{col_input(
+				ctx,
+				i,
+				"Collection (NSID)",
+				"com.example.post",
+				|c| Some(c.nsid.clone()),
+				|c, v| c.nsid = v.unwrap_or_default(),
+			)}
 			<div class="flex flex-wrap gap-2 items-center">
-				<button class="btn btn-xs btn-primary" disabled=move || ctx.busy.get() on:click=move |_| ctx.sample(i, opt(account.get_untracked()), true)>
+				<button
+					class="btn btn-xs btn-primary"
+					disabled=move || ctx.busy.get()
+					on:click=move |_| ctx.sample(i, opt(account.get_untracked()), true)
+				>
 					"Fill from records"
 				</button>
-				<button class="btn btn-xs" disabled=move || ctx.busy.get() on:click=move |_| ctx.sample(i, opt(account.get_untracked()), false)>
+				<button
+					class="btn btn-xs"
+					disabled=move || ctx.busy.get()
+					on:click=move |_| ctx.sample(i, opt(account.get_untracked()), false)
+				>
 					"Test"
 				</button>
-				<button class="btn btn-xs btn-ghost" disabled=move || ctx.busy.get() on:click=find_templates>
+				<button
+					class="btn btn-xs btn-ghost"
+					disabled=move || ctx.busy.get()
+					on:click=find_templates
+				>
 					"Developer's templates"
 				</button>
 				<input
@@ -831,20 +928,85 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 					on:input=move |ev| account.set(event_target_value(&ev))
 				/>
 			</div>
-			<p class="text-xs opacity-60">{move || ctx.sample_note.with(|m| m.get(&nsid.get()).cloned())}</p>
-			{col_input(ctx, i, "Time field (empty: the record key's time)", "createdAt", |c| c.time.field.clone(), |c, v| c.time.field = v)}
-			{col_input(ctx, i, "Link ({did} and {rkey} are filled in)", "https://example.com/{did}/{rkey}", |c| c.link.clone(), |c, v| c.link = v)}
+			<p class="text-xs opacity-60">
+				{move || ctx.sample_note.with(|m| m.get(&nsid.get()).cloned())}
+			</p>
+			{col_input(
+				ctx,
+				i,
+				"Time field (empty: the record key's time)",
+				"createdAt",
+				|c| c.time.field.clone(),
+				|c, v| c.time.field = v,
+			)}
+			{col_input(
+				ctx,
+				i,
+				"Link ({did} and {rkey} are filled in)",
+				"https://example.com/{did}/{rkey}",
+				|c| c.link.clone(),
+				|c, v| c.link = v,
+			)}
 			<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-2">
-				<div>{col_input(ctx, i, "Card title", "title", |c| c.card.title.clone(), |c, v| c.card.title = v)}</div>
-				<div>{col_input(ctx, i, "Card text", "text", |c| c.card.text.clone(), |c, v| c.card.text = v)}</div>
-				<div>{col_input(ctx, i, "Card image (blob)", "image", |c| c.card.image.clone(), |c, v| c.card.image = v)}</div>
-				<div>{col_input(ctx, i, "Image alt text", "image.alt", |c| c.card.image_alt.clone(), |c, v| c.card.image_alt = v)}</div>
-				<div>{col_input(ctx, i, "Shared link (when no link above)", "url", |c| c.card.external_url.clone(), |c, v| c.card.external_url = v)}</div>
+				<div>
+					{col_input(
+						ctx,
+						i,
+						"Card title",
+						"title",
+						|c| c.card.title.clone(),
+						|c, v| c.card.title = v,
+					)}
+				</div>
+				<div>
+					{col_input(
+						ctx,
+						i,
+						"Card text",
+						"text",
+						|c| c.card.text.clone(),
+						|c, v| c.card.text = v,
+					)}
+				</div>
+				<div>
+					{col_input(
+						ctx,
+						i,
+						"Card image (blob)",
+						"image",
+						|c| c.card.image.clone(),
+						|c, v| c.card.image = v,
+					)}
+				</div>
+				<div>
+					{col_input(
+						ctx,
+						i,
+						"Image alt text",
+						"image.alt",
+						|c| c.card.image_alt.clone(),
+						|c, v| c.card.image_alt = v,
+					)}
+				</div>
+				<div>
+					{col_input(
+						ctx,
+						i,
+						"Shared link (when no link above)",
+						"url",
+						|c| c.card.external_url.clone(),
+						|c, v| c.card.external_url = v,
+					)}
+				</div>
 				<div>
 					<label class="label text-xs">"Text format"</label>
 					<select
 						class="select select-sm select-bordered w-full"
-						prop:value=move || ctx.col(i, |c| c.card.text_format.clone()).flatten().unwrap_or_else(|| "plain".into())
+						prop:value=move || {
+							ctx.col(i, |c| c.card.text_format.clone())
+								.flatten()
+								.unwrap_or_else(|| "plain".into())
+						}
 						on:change=move |ev| {
 							let v = event_target_value(&ev);
 							ctx.set_col(i, |c| c.card.text_format = (v == "markdown").then_some(v));
@@ -882,7 +1044,9 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 				</label>
 			</div>
 			<details>
-				<summary class="text-xs cursor-pointer">"Filters, references, announcement (JSON)"</summary>
+				<summary class="text-xs cursor-pointer">
+					"Filters, references, announcement (JSON)"
+				</summary>
 				<textarea
 					class="textarea textarea-bordered font-mono text-xs w-full h-32"
 					placeholder="{\"visibility\": [{\"field\": \"draft\", \"public\": [\"false\"], \"default\": \"false\"}]}"
@@ -891,15 +1055,20 @@ fn CollectionEditor(ctx: Ctx, i: usize) -> impl IntoView {
 					on:change=move |_| {
 						let text = advanced.get_untracked();
 						let mut err = None;
-						ctx.set_col(i, |c| {
-							if let Err(e) = apply_advanced(c, &text) {
-								err = Some(e);
-							}
-						});
+						ctx.set_col(
+							i,
+							|c| {
+								if let Err(e) = apply_advanced(c, &text) {
+									err = Some(e);
+								}
+							},
+						);
 						advanced_error.set(err);
 					}
-				></textarea>
-				{move || advanced_error.get().map(|e| view! { <p class="text-xs text-error">{e}</p> })}
+				/>
+				{move || {
+					advanced_error.get().map(|e| view! { <p class="text-xs text-error">{e}</p> })
+				}}
 			</details>
 			{checks}
 			{preview}

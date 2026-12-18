@@ -384,12 +384,20 @@ pub fn FeedPage() -> impl IntoView {
 			view! {
 				<a
 					role="tab"
-					class=move || if tab_on.get() == Tab::Account { "tab tab-active gap-1" } else { "tab gap-1" }
+					class=move || {
+						if tab_on.get() == Tab::Account {
+							"tab tab-active gap-1"
+						} else {
+							"tab gap-1"
+						}
+					}
 					title=format!("@{handle}")
 					on:click=move |_| tab_on.set(Tab::Account)
 				>
 					<span class="max-w-40 truncate">{format!("@{handle}")}</span>
-					<span class="opacity-60 hover:opacity-100" title="Close" on:click=close>"✕"</span>
+					<span class="opacity-60 hover:opacity-100" title="Close" on:click=close>
+						"✕"
+					</span>
 				</a>
 			}
 		})
@@ -405,38 +413,61 @@ pub fn FeedPage() -> impl IntoView {
 					{tab(Tab::Mine, "Mine")}
 					{account_tab}
 				</div>
-				<span class="flex-1"></span>
+				<span class="flex-1" />
 				{move || {
 					live_count
 						.get()
 						.map(|c| c.get())
 						.filter(|n| *n > 0)
-						.map(|n| view! {
-							<button class="btn btn-sm btn-primary rounded-full" on:click=move |_| load(true, true)>
-								{format!("{n} new")}
-							</button>
+						.map(|n| {
+							view! {
+								<button
+									class="btn btn-sm btn-primary rounded-full"
+									on:click=move |_| load(true, true)
+								>
+									{format!("{n} new")}
+								</button>
+							}
 						})
 				}}
-				<button class="btn btn-sm btn-ghost" title="Refresh" on:click=move |_| load(true, true)>"↻"</button>
+				<button
+					class="btn btn-sm btn-ghost"
+					title="Refresh"
+					on:click=move |_| load(true, true)
+				>
+					"↻"
+				</button>
 			</div>
 			<div class="flex gap-1 items-center">
 				<AppChips apps=chip_apps filter=filter />
-				<a href=crate::helper::base::href("/apps") class="btn btn-xs btn-ghost shrink-0 -ml-2 pb-1" title="Choose apps">"Apps…"</a>
+				<a
+					href=crate::helper::base::href("/apps")
+					class="btn btn-xs btn-ghost shrink-0 -ml-2 pb-1"
+					title="Choose apps"
+				>
+					"Apps…"
+				</a>
 			</div>
 			<Show when=move || ready.get() && shown.with(|s| s.is_empty())>
 				<div class="alert">
-					"No apps are on. "
-					<a class="link" href=crate::helper::base::href("/apps")>"Choose the apps your Feed shows."</a>
+					"No apps are on. " <a class="link" href=crate::helper::base::href("/apps")>
+						"Choose the apps your Feed shows."
+					</a>
 				</div>
 			</Show>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			{move || {
 				pending
 					.with(|p| p.as_ref().map(|(_, _, n)| *n))
-					.map(|n| view! {
-						<button class="btn btn-sm btn-primary rounded-full self-center" on:click=apply_pending>
-							{format!("Show {n} more from everyone you follow")}
-						</button>
+					.map(|n| {
+						view! {
+							<button
+								class="btn btn-sm btn-primary rounded-full self-center"
+								on:click=apply_pending
+							>
+								{format!("Show {n} more from everyone you follow")}
+							</button>
+						}
 					})
 			}}
 			<Show when=move || updating.get()>
@@ -447,13 +478,25 @@ pub fn FeedPage() -> impl IntoView {
 			</For>
 			<div class="flex flex-col items-center gap-1 py-4 text-sm opacity-70">
 				<Show when=move || !ready.get() || loading.get() || resolving.get()>
-					<span class="loading loading-dots"></span>
+					<span class="loading loading-dots" />
 				</Show>
 				<Show when=move || ready.get() && !loading.get() && !resolving.get() && !done.get()>
-					<button class="btn btn-sm" on:click=move |_| load(false, false)>"Load more"</button>
+					<button class="btn btn-sm" on:click=move |_| load(false, false)>
+						"Load more"
+					</button>
 				</Show>
-				<Show when=move || ready.get() && !loading.get() && done.get() && !shown.with(|s| s.is_empty())>
-					<span>{move || if cards.with(|c| c.is_empty()) { "Nothing here yet." } else { "End of the Feed." }}</span>
+				<Show when=move || {
+					ready.get() && !loading.get() && done.get() && !shown.with(|s| s.is_empty())
+				}>
+					<span>
+						{move || {
+							if cards.with(|c| c.is_empty()) {
+								"Nothing here yet."
+							} else {
+								"End of the Feed."
+							}
+						}}
+					</span>
 				</Show>
 				<span>{move || info.get()}</span>
 			</div>
@@ -533,7 +576,16 @@ pub fn AppChips(
 			on:pointercancel=on_up
 			on:wheel=on_wheel
 		>
-			<button class=move || chip_class(all_on()) on:click=move |_| if !dragged.get_value() { filter.set(BTreeSet::new()) }>"All"</button>
+			<button
+				class=move || chip_class(all_on())
+				on:click=move |_| {
+					if !dragged.get_value() {
+						filter.set(BTreeSet::new())
+					}
+				}
+			>
+				"All"
+			</button>
 			<For each=move || apps.get() key=|(id, name)| (id.clone(), name.clone()) let:app>
 				{
 					let (id, name) = app;
@@ -542,7 +594,16 @@ pub fn AppChips(
 					view! {
 						<button
 							class=move || chip_class(on())
-							on:click=move |_| if !dragged.get_value() { filter.update(|f| { if !f.remove(&id) { f.insert(id.clone()); } }) }
+							on:click=move |_| {
+								if !dragged.get_value() {
+									filter
+										.update(|f| {
+											if !f.remove(&id) {
+												f.insert(id.clone());
+											}
+										})
+								}
+							}
 						>
 							{name}
 						</button>
@@ -607,12 +668,21 @@ pub fn Card(
 	let when = time_ago(&c.time, now_ms());
 	let app_chip = c.app_id.clone().zip(c.app_name.clone()).map(|(id, app_name)| match filter {
 		Some(f) => view! {
-			<button class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap at-kind" title="Show only this app" on:click=move |_| f.set(BTreeSet::from([id.clone()]))>
+			<button
+				class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap at-kind"
+				title="Show only this app"
+				on:click=move |_| f.set(BTreeSet::from([id.clone()]))
+			>
 				{app_name}
 			</button>
 		}
 		.into_any(),
-		None => view! { <span class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap at-kind">{app_name}</span> }.into_any(),
+		None => view! {
+			<span class="badge badge-ghost badge-sm shrink-0 whitespace-nowrap at-kind">
+				{app_name}
+			</span>
+		}
+		.into_any(),
 	});
 	// `at-*` classes are hooks for a page's custom CSS.
 	let card_class = match &c.app_id {
@@ -627,20 +697,34 @@ pub fn Card(
 		<article class=card_class>
 			<header class="flex items-center gap-2 min-w-0 text-sm whitespace-nowrap at-meta">
 				{move || {
-					avatar().map(|src| {
-						view! {
-							<a class="shrink-0" href=bsky_href.clone() target="_blank" rel="noopener noreferrer" title="Bluesky profile">
-								<img class="w-6 h-6 rounded-full at-ava" src=src loading="lazy" />
-							</a>
-						}
-					})
+					avatar()
+						.map(|src| {
+							view! {
+								<a
+									class="shrink-0"
+									href=bsky_href.clone()
+									target="_blank"
+									rel="noopener noreferrer"
+									title="Bluesky profile"
+								>
+									<img
+										class="w-6 h-6 rounded-full at-ava"
+										src=src
+										loading="lazy"
+									/>
+								</a>
+							}
+						})
 				}}
-				<a class="shrink-0 max-w-[60%] font-semibold link link-hover truncate at-author" href=profile_href>{name}</a>
-				{handle_el}
-				<span class="shrink-0 opacity-60">"·"</span>
-				<span class="shrink-0 opacity-60 at-date" title=c.time.clone()>{when}</span>
-				<span class="flex-1 min-w-0"></span>
-				{app_chip}
+				<a
+					class="shrink-0 max-w-[60%] font-semibold link link-hover truncate at-author"
+					href=profile_href
+				>
+					{name}
+				</a> {handle_el} <span class="shrink-0 opacity-60">"·"</span>
+				<span class="shrink-0 opacity-60 at-date" title=c.time.clone()>
+					{when}
+				</span> <span class="flex-1 min-w-0" /> {app_chip}
 			</header>
 			<CardBody c=c add=add />
 		</article>
@@ -657,12 +741,27 @@ pub fn CardBody(
 ) -> impl IntoView {
 	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
 		view! {
-			<a class="min-w-0 truncate link link-primary text-sm at-title-link" href=href.clone() title=href target="_blank" rel="noopener noreferrer">{label}</a>
+			<a
+				class="min-w-0 truncate link link-primary text-sm at-title-link"
+				href=href.clone()
+				title=href
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				{label}
+			</a>
 		}
 	});
 	let add = add.map(|f| {
 		let c = c.clone();
-		view! { <button class="btn btn-xs btn-ghost shrink-0 ml-auto" on:click=move |_| f.run(c.clone())>"Add to page"</button> }
+		view! {
+			<button
+				class="btn btn-xs btn-ghost shrink-0 ml-auto"
+				on:click=move |_| f.run(c.clone())
+			>
+				"Add to page"
+			</button>
+		}
 	});
 	let footer = (link.is_some() || add.is_some())
 		.then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}</div> });
@@ -672,22 +771,40 @@ pub fn CardBody(
 	let revealed = RwSignal::new(warning.is_none());
 	let content = move || {
 		let image = c.image.clone().map(|src| {
-			view! { <img class="rounded block mx-auto max-w-full h-auto max-h-[70vh] object-contain at-image" src=src alt=c.image_alt.clone().unwrap_or_default() loading="lazy" /> }
+			view! {
+				<img
+					class="rounded block mx-auto max-w-full h-auto max-h-[70vh] object-contain at-image"
+					src=src
+					alt=c.image_alt.clone().unwrap_or_default()
+					loading="lazy"
+				/>
+			}
 		});
 		let meta = (!c.meta.is_empty())
 			.then(|| view! { <div class="text-xs opacity-70 at-info">{c.meta.join(" · ")}</div> });
 		view! {
 			{c.title.clone().map(|t| view! { <h3 class="font-bold at-title">{t}</h3> })}
 			{meta}
-			{c.text.clone().map(|t| view! { <p class="text-sm whitespace-pre-line at-ctn">{t}</p> })}
+			{c
+				.text
+				.clone()
+				.map(|t| view! { <p class="text-sm whitespace-pre-line at-ctn">{t}</p> })}
 			{image}
 		}
 	};
 	let cover = move || {
-		view! { <LabelCover warning=warning.clone().unwrap_or_default() by_author=true revealed=revealed /> }
+		view! {
+			<LabelCover
+				warning=warning.clone().unwrap_or_default()
+				by_author=true
+				revealed=revealed
+			/>
+		}
 	};
 	view! {
-		<Show when=move || revealed.get() fallback=cover>{content.clone()}</Show>
+		<Show when=move || revealed.get() fallback=cover>
+			{content.clone()}
+		</Show>
 		{footer}
 	}
 }

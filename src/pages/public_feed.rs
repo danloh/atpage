@@ -142,23 +142,33 @@ pub fn PublicFeed(
 		let out = signed_out();
 		cards.get().into_iter().filter(|c| !(out && c.signed_in_only)).collect::<Vec<_>>()
 	};
-	let notice = || view! { <p class="text-sm opacity-70 text-center py-2">"This account's Feed is shown only to signed-in users."</p> };
+	let notice = || {
+		view! {
+			<p class="text-sm opacity-70 text-center py-2">
+				"This account's Feed is shown only to signed-in users."
+			</p>
+		}
+	};
 	view! {
 		<Show when=move || !hidden() fallback=notice>
 			<div class="w-full flex flex-col gap-2 at-box at-feed">
 				<Show when=move || chip_apps.with(|a| !a.is_empty())>
 					<AppChips apps=chip_apps filter=filter />
 				</Show>
-				{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
+				{move || {
+					error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })
+				}}
 				<For each=visible key=|c| c.uri.clone() let:c>
 					<Card c=c profiles=profiles filter=filter />
 				</For>
 				<div class="flex flex-col items-center gap-1 py-2 text-sm opacity-70">
 					<Show when=move || loading.get()>
-						<span class="loading loading-dots"></span>
+						<span class="loading loading-dots" />
 					</Show>
 					<Show when=move || !loading.get() && !done.get()>
-						<button class="btn btn-sm" on:click=move |_| load(false)>"Load more"</button>
+						<button class="btn btn-sm" on:click=move |_| load(false)>
+							"Load more"
+						</button>
 					</Show>
 					<Show when=move || !loading.get() && done.get() && visible().is_empty()>
 						<span>"Nothing here yet."</span>

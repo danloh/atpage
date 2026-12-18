@@ -34,22 +34,46 @@ fn App() -> impl IntoView {
 	view! {
 		<Router base=crate::helper::base::base()>
 			<Routes fallback=|| "Not found">
-			  <Route path=path!("/") view=move || view! { <Home /> } />
+				<Route path=path!("/") view=move || view! { <Home /> } />
 				<Route path=path!("/login") view=move || view! { <LogIn /> } />
-				<Route path=path!("/oauth/callback") view=move || view! { <pages::auth::OAuthCallback /> } />
+				<Route
+					path=path!("/oauth/callback")
+					view=move || view! { <pages::auth::OAuthCallback /> }
+				/>
 				<Route path=path!("/setup") view=move || view! { <SetupPage /> } />
 				<Route path=path!("/feed") view=move || view! { <pages::feed::FeedPage /> } />
 				<Route path=path!("/apps") view=move || view! { <pages::apps::AppsPage /> } />
-				<Route path=path!("/pages") view=move || view! { <pages::topic_list::PagesPage /> } />
-				<Route path=path!("/page-edit") view=move || view! { <pages::topic_edit::TopicEditPage /> } />
-				<Route path=path!("/page/:name/:rkey") view=move || view! { <pages::topic_page::TopicPage /> } />
-				<Route path=path!("/apps/edit") view=move || view! { <pages::app_edit::AppEditPage /> } />
-				<Route path=path!("/automations") view=move || view! { <pages::automations::AutomationsPage /> } />
-				<Route path=path!("/automation") view=move || view! { <pages::automation::AutomationPage /> } />
-				<Route path=path!("/automation-edit") view=move || view! { <pages::automation_edit::AutomationEditPage /> } />
+				<Route
+					path=path!("/pages")
+					view=move || view! { <pages::topic_list::PagesPage /> }
+				/>
+				<Route
+					path=path!("/page-edit")
+					view=move || view! { <pages::topic_edit::TopicEditPage /> }
+				/>
+				<Route
+					path=path!("/page/:name/:rkey")
+					view=move || view! { <pages::topic_page::TopicPage /> }
+				/>
+				<Route
+					path=path!("/apps/edit")
+					view=move || view! { <pages::app_edit::AppEditPage /> }
+				/>
+				<Route
+					path=path!("/automations")
+					view=move || view! { <pages::automations::AutomationsPage /> }
+				/>
+				<Route
+					path=path!("/automation")
+					view=move || view! { <pages::automation::AutomationPage /> }
+				/>
+				<Route
+					path=path!("/automation-edit")
+					view=move || view! { <pages::automation_edit::AutomationEditPage /> }
+				/>
 				<Route path=path!("/:handle") view=move || view! { <AtPage /> } />
 			</Routes>
-			<div id="at-toast"></div>
+			<div id="at-toast" />
 		</Router>
 	}
 }

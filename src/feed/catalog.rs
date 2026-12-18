@@ -263,7 +263,8 @@ pub fn is_link_template(s: &str) -> bool {
 	loop {
 		match rest.find('{') {
 			None => {
-				break !rest.contains('}') && !rest.chars().any(|c| c.is_whitespace() || is_ctrl(c));
+				break !rest.contains('}')
+					&& !rest.chars().any(|c| c.is_whitespace() || is_ctrl(c));
 			}
 			Some(i) => {
 				let (lit, tail) = rest.split_at(i);

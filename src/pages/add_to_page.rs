@@ -106,59 +106,128 @@ pub fn AddToPage(target: RwSignal<Option<CardView>>) -> impl IntoView {
 
 	view! {
 		<Show when=move || target.with(Option::is_some)>
-			<div class="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-end sm:items-center justify-center p-2 sm:p-4" on:click=move |_| close()>
-				<div class="bg-base-200 border border-base-content/10 shadow-2xl rounded-box p-5 w-full max-w-md max-h-[90dvh] overflow-y-auto flex flex-col gap-3" role="dialog" aria-modal="true" on:click=|ev| ev.stop_propagation()>
+			<div
+				class="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-end sm:items-center justify-center p-2 sm:p-4"
+				on:click=move |_| close()
+			>
+				<div
+					class="bg-base-200 border border-base-content/10 shadow-2xl rounded-box p-5 w-full max-w-md max-h-[90dvh] overflow-y-auto flex flex-col gap-3"
+					role="dialog"
+					aria-modal="true"
+					on:click=|ev| ev.stop_propagation()
+				>
 					<h2 class="font-bold text-lg">"Add to page"</h2>
-					<p class="text-sm opacity-80 truncate">{move || target.with(|t| t.as_ref().and_then(|c| c.title.clone()).unwrap_or_default())}</p>
-					{move || error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })}
+					<p class="text-sm opacity-80 truncate">
+						{move || {
+							target
+								.with(|t| {
+									t.as_ref().and_then(|c| c.title.clone()).unwrap_or_default()
+								})
+						}}
+					</p>
+					{move || {
+						error
+							.get()
+							.map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })
+					}}
 					{move || match done.get() {
-						Some(msg) => view! {
-							<div class="alert alert-success text-sm">{msg}</div>
-							<button class="btn btn-sm" on:click=move |_| close()>"Close"</button>
-						}.into_any(),
-						None => view! {
-							{move || match pages.get() {
-								None => view! { <span class="loading loading-dots"></span> }.into_any(),
-								Some(l) if l.is_empty() => view! {
-									<p class="text-sm">"You have no pages yet. "<a class="link" href=crate::helper::base::href("/page-edit")>"Create one"</a></p>
-								}.into_any(),
-								Some(l) => view! {
-									<select
-										class="select select-sm select-bordered w-full"
-										on:change=move |ev| {
-											chosen.set(event_target_value(&ev).parse().ok());
-											selected.set(Vec::new());
-											drafts.set(Vec::new());
+						Some(msg) => {
+							view! {
+								<div class="alert alert-success text-sm">{msg}</div>
+								<button class="btn btn-sm" on:click=move |_| close()>
+									"Close"
+								</button>
+							}
+								.into_any()
+						}
+						None => {
+							view! {
+								{move || match pages.get() {
+									None => {
+										view! { <span class="loading loading-dots" /> }.into_any()
+									}
+									Some(l) if l.is_empty() => {
+										view! {
+											<p class="text-sm">
+												"You have no pages yet. "
+												<a
+													class="link"
+													href=crate::helper::base::href("/page-edit")
+												>
+													"Create one"
+												</a>
+											</p>
 										}
+											.into_any()
+									}
+									Some(l) => {
+										view! {
+											<select
+												class="select select-sm select-bordered w-full"
+												on:change=move |ev| {
+													chosen.set(event_target_value(&ev).parse().ok());
+													selected.set(Vec::new());
+													drafts.set(Vec::new());
+												}
+											>
+												<option value="" selected=true disabled=true>
+													"Choose a page"
+												</option>
+												{l
+													.into_iter()
+													.enumerate()
+													.map(|(i, p)| {
+														view! { <option value=i.to_string()>{p.title()}</option> }
+													})
+													.collect_view()}
+											</select>
+										}
+											.into_any()
+									}
+								}}
+								{move || {
+									chosen
+										.get()
+										.map(|i| {
+											let (labels, own) = labels_of(i);
+											view! {
+												<LabelPicker
+													labels=labels
+													selected=selected
+													drafts=own.then_some(drafts)
+												/>
+											}
+										})
+								}}
+								<input
+									class="input input-sm input-bordered w-full"
+									placeholder="Heading (optional; the question on a Q&A page)"
+									maxlength="300"
+									prop:value=move || title.get()
+									on:input=move |ev| title.set(event_target_value(&ev))
+								/>
+								<textarea
+									class="textarea textarea-bordered text-sm w-full min-h-20"
+									placeholder="Your note (optional)"
+									maxlength="1000"
+									prop:value=move || note.get()
+									on:input=move |ev| note.set(event_target_value(&ev))
+								/>
+								<div class="flex gap-2 justify-end">
+									<button class="btn btn-sm btn-ghost" on:click=move |_| close()>
+										"Cancel"
+									</button>
+									<button
+										class="btn btn-sm btn-primary"
+										disabled=move || busy.get() || chosen.get().is_none()
+										on:click=add
 									>
-										<option value="" selected=true disabled=true>"Choose a page"</option>
-										{l.into_iter().enumerate().map(|(i, p)| view! { <option value=i.to_string()>{p.title()}</option> }).collect_view()}
-									</select>
-								}.into_any(),
-							}}
-							{move || chosen.get().map(|i| {
-								let (labels, own) = labels_of(i);
-								view! { <LabelPicker labels=labels selected=selected drafts=own.then_some(drafts) /> }
-							})}
-							<input
-								class="input input-sm input-bordered w-full"
-								placeholder="Heading (optional; the question on a Q&A page)"
-								maxlength="300"
-								prop:value=move || title.get()
-								on:input=move |ev| title.set(event_target_value(&ev))
-							/>
-							<textarea
-								class="textarea textarea-bordered text-sm w-full min-h-20"
-								placeholder="Your note (optional)"
-								maxlength="1000"
-								prop:value=move || note.get()
-								on:input=move |ev| note.set(event_target_value(&ev))
-							></textarea>
-							<div class="flex gap-2 justify-end">
-								<button class="btn btn-sm btn-ghost" on:click=move |_| close()>"Cancel"</button>
-								<button class="btn btn-sm btn-primary" disabled=move || busy.get() || chosen.get().is_none() on:click=add>"Add"</button>
-							</div>
-						}.into_any(),
+										"Add"
+									</button>
+								</div>
+							}
+								.into_any()
+						}
 					}}
 				</div>
 			</div>

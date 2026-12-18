@@ -65,35 +65,75 @@ pub fn PostView(post: Value) -> impl IntoView {
 	let content = move || {
 		view! {
 			<p class="whitespace-pre-line break-words">{text.clone()}</p>
-			{(!images.is_empty()).then(|| view! {
-				<div class="grid grid-cols-2 gap-1">
-					{images.iter().cloned().map(|(src, alt)| view! { <img class="rounded w-full object-cover max-h-60" src=src alt=alt loading="lazy" /> }).collect_view()}
-				</div>
-			})}
-			{external.clone().map(|e| {
-				let uri = s(&e, &["uri"]).unwrap_or_default().to_string();
-				view! {
-					<LinkView
-						uri=uri
-						title=s(&e, &["title"]).map(str::to_string)
-						description=s(&e, &["description"]).map(str::to_string)
-						site_name=None
-						thumb=s(&e, &["thumb"]).map(str::to_string)
-					/>
-				}
-			})}
+			{(!images.is_empty())
+				.then(|| {
+					view! {
+						<div class="grid grid-cols-2 gap-1">
+							{images
+								.iter()
+								.cloned()
+								.map(|(src, alt)| {
+									view! {
+										<img
+											class="rounded w-full object-cover max-h-60"
+											src=src
+											alt=alt
+											loading="lazy"
+										/>
+									}
+								})
+								.collect_view()}
+						</div>
+					}
+				})}
+			{external
+				.clone()
+				.map(|e| {
+					let uri = s(&e, &["uri"]).unwrap_or_default().to_string();
+					view! {
+						<LinkView
+							uri=uri
+							title=s(&e, &["title"]).map(str::to_string)
+							description=s(&e, &["description"]).map(str::to_string)
+							site_name=None
+							thumb=s(&e, &["thumb"]).map(str::to_string)
+						/>
+					}
+				})}
 		}
 	};
-	let cover = move || view! { <LabelCover warning=warning.clone().unwrap_or_default() by_author=by_author revealed=revealed /> };
+	let cover = move || {
+		view! {
+			<LabelCover
+				warning=warning.clone().unwrap_or_default()
+				by_author=by_author
+				revealed=revealed
+			/>
+		}
+	};
 	view! {
 		<div class="flex flex-col gap-2">
 			<div class="flex items-center gap-2 text-sm">
-				{avatar.map(|a| view! { <img class="w-5 h-5 rounded-full" src=a loading="lazy" /> })}
-				<span class="font-semibold">{name}</span>
-				<span class="opacity-60">{handle}</span>
+				{avatar
+					.map(|a| view! { <img class="w-5 h-5 rounded-full" src=a loading="lazy" /> })}
+				<span class="font-semibold">{name}</span> <span class="opacity-60">{handle}</span>
 			</div>
-			<Show when=move || revealed.get() fallback=cover>{content.clone()}</Show>
-			{url.map(|u| view! { <a class="link link-primary text-sm" href=u target="_blank" rel="noopener noreferrer">"Open on Bluesky"</a> })}
+			<Show when=move || revealed.get() fallback=cover>
+				{content.clone()}
+			</Show>
+			{url
+				.map(|u| {
+					view! {
+						<a
+							class="link link-primary text-sm"
+							href=u
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							"Open on Bluesky"
+						</a>
+					}
+				})}
 		</div>
 	}
 }
@@ -110,11 +150,22 @@ pub fn LinkView(
 	let safe = uri.starts_with("https://") || uri.starts_with("http://");
 	let href = if safe { uri.clone() } else { String::new() };
 	view! {
-		<a class="flex gap-3 border border-base-300 rounded p-2 hover:bg-base-200" href=href target="_blank" rel="noopener noreferrer">
-			{thumb.map(|t| view! { <img class="w-20 h-20 rounded object-cover shrink-0" src=t loading="lazy" /> })}
+		<a
+			class="flex gap-3 border border-base-300 rounded p-2 hover:bg-base-200"
+			href=href
+			target="_blank"
+			rel="noopener noreferrer"
+		>
+			{thumb
+				.map(|t| {
+					view! {
+						<img class="w-20 h-20 rounded object-cover shrink-0" src=t loading="lazy" />
+					}
+				})}
 			<div class="min-w-0">
 				<div class="font-semibold line-clamp-2">{title.unwrap_or_else(|| uri.clone())}</div>
-				{description.map(|d| view! { <div class="text-sm opacity-80 line-clamp-3">{d}</div> })}
+				{description
+					.map(|d| view! { <div class="text-sm opacity-80 line-clamp-3">{d}</div> })}
 				<div class="text-xs opacity-60 truncate">{host}</div>
 			</div>
 		</a>
@@ -125,7 +176,11 @@ pub fn LinkView(
 pub fn SubjectBody(s: SubjectView) -> impl IntoView {
 	match s {
 		SubjectView::Post(p) => view! { <PostView post=p /> }.into_any(),
-		SubjectView::Record(c) => view! { <div class="flex flex-col gap-2"><CardBody c=c /></div> }.into_any(),
+		SubjectView::Record(c) => view! {
+			<div class="flex flex-col gap-2">
+				<CardBody c=c />
+			</div>
+		}.into_any(),
 		SubjectView::Link { uri, title, description, site_name, thumb } => {
 			view! { <LinkView uri=uri title=title description=description site_name=site_name thumb=thumb /> }.into_any()
 		}

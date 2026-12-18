@@ -1,167 +1,167 @@
 /* An example of a shared style file: every hook an atpage offers. */
 
 body {
-  background-color: lightblue;
+	background-color: lightblue;
 }
 
 /* the whole page */
 .at-screen {
-  background-color: lightblue;
+	background-color: lightblue;
 }
 
 .at-page a {
-  color: greenyellow;
+	color: greenyellow;
 }
 
 /* the profile: avatar and handle */
 .at-profile {
-  padding: auto;
+	padding: auto;
 }
 
 .at-avatar {
-  padding: auto;
+	padding: auto;
 }
 
 .at-handle {
-  padding: auto;
+	padding: auto;
 }
 
 .at-share {
-  padding: auto;
+	padding: auto;
 }
 
 /* the description and links */
 .at-view {
-  padding: auto;
+	padding: auto;
 }
 
 .at-description {
-  padding: auto;
+	padding: auto;
 }
 
 .at-links {
-  padding: auto;
+	padding: auto;
 }
 
 /* a link category's title */
 .at-cat {
-  padding: auto;
+	padding: auto;
 }
 
 .at-link {
-  padding: auto;
+	padding: auto;
 }
 
 .at-link-card {
-  padding: auto;
+	padding: auto;
 }
 
 .at-ico {
-  padding: auto;
+	padding: auto;
 }
 
 .at-desc {
-  padding: auto;
+	padding: auto;
 }
 
 .at-name {
-  padding: auto;
+	padding: auto;
 }
 
 .at-des {
-  padding: auto;
+	padding: auto;
 }
 
 /* the Feed: the account's records in other atproto apps */
 .at-box {
-  padding: auto;
+	padding: auto;
 }
 
 .at-feed {
-  padding: auto;
+	padding: auto;
 }
 
 /* the app filter chips above the cards */
 .at-app-chips {
-  padding: auto;
+	padding: auto;
 }
 
 .at-app-chip {
-  padding: auto;
+	padding: auto;
 }
 
 /* one card */
 .at-card {
-  padding: auto;
+	padding: auto;
 }
 
 /* the meta bar of a card */
 .at-meta {
-  padding: auto;
+	padding: auto;
 }
 
 /* the avatar image thumbnail */
 .at-ava {
-  padding: auto;
+	padding: auto;
 }
 
 /* the author's display name */
 .at-author {
-  padding: auto;
+	padding: auto;
 }
 
 .at-hdl {
-  padding: auto;
+	padding: auto;
 }
 
 .at-date {
-  padding: auto;
+	padding: auto;
 }
 
 /* the app badge */
 .at-kind {
-  padding: auto;
+	padding: auto;
 }
 
 .at-title {
-  padding: auto;
+	padding: auto;
 }
 
 /* details under the title, e.g. a rating or a date */
 .at-info {
-  padding: auto;
+	padding: auto;
 }
 
 .at-ctn {
-  padding: auto;
+	padding: auto;
 }
 
 .at-image {
-  padding: auto;
+	padding: auto;
 }
 
 /* the link to the record in its app */
 .at-title-link {
-  padding: auto;
+	padding: auto;
 }
 
 .at-btm {
-  padding: auto;
+	padding: auto;
 }
 
 .at-join {
-  padding: auto;
+	padding: auto;
 }
 
 #at-toast {
-  padding: auto;
+	padding: auto;
 }
 
 /* for a specific app: at-card-{app id}, e.g. at-card-leaflet,
    at-card-popfeed; a custom app's `custom:my-app` is at-card-custom-my-app.
    Reach a card's parts through it: */
 .at-card-leaflet .at-title {
-  padding: auto;
+	padding: auto;
 }
 
 /* for a specific link (name with spaces removed):

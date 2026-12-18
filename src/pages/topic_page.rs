@@ -228,46 +228,76 @@ pub fn TopicPage() -> impl IntoView {
 			};
 			view! {
 				<header class="flex flex-col gap-2">
-					{cover.map(|c| view! { <img class="w-full max-h-56 object-cover rounded" src=c /> })}
-					<h1 class="text-2xl font-bold break-words">{p.page.title.clone()}</h1>
+					{cover
+						.map(|c| {
+							view! { <img class="w-full max-h-56 object-cover rounded" src=c /> }
+						})} <h1 class="text-2xl font-bold break-words">{p.page.title.clone()}</h1>
 					<div class="flex flex-wrap gap-x-2 gap-y-1 items-center">
 						<span class="text-sm opacity-80 mr-1">
-							"by "<a class="link" href=owner_link>{owner_name}</a>
-							{(!editors.is_empty()).then(|| view! {
-								<span>" · editors: "</span>
-								{editors.into_iter().map(|(n, h)| view! { <a class="link mr-1" href=h>{n}</a> }).collect_view()}
-							})}
-						</span>
-						{is_owner.then(|| view! { <a class="btn btn-xs btn-ghost" href=edit_href>"Edit"</a> })}
-						{can_follow.then(|| {
-							let uri = uri.clone();
-							view! {
-								<button
-									class="btn btn-xs btn-ghost"
-									disabled=move || busy.get() || following.get().is_none()
-									on:click=move |_| {
-										let uri = uri.clone();
-										let on = following.get_untracked() == Some(true);
-										let a = current_session();
-										busy.set(true);
-										spawn_local(async move {
-											let r = if on {
-												unfollow_page(&a, &uri).await
-											} else {
-												follow_page(&a, &uri).await.map(|_| ())
-											};
-											busy.set(false);
-											match r {
-												Ok(()) => following.set(Some(!on)),
-												Err(e) => error.set(Some(e.to_string())),
-											}
-										});
+							"by "<a class="link" href=owner_link>
+								{owner_name}
+							</a>
+							{(!editors.is_empty())
+								.then(|| {
+									view! {
+										<span>" · editors: "</span>
+										{editors
+											.into_iter()
+											.map(|(n, h)| {
+												view! {
+													<a class="link mr-1" href=h>
+														{n}
+													</a>
+												}
+											})
+											.collect_view()}
 									}
-								>
-									{move || if following.get() == Some(true) { "Following ✓" } else { "Follow" }}
-								</button>
-							}
-						})}
+								})}
+						</span>
+						{is_owner
+							.then(|| {
+								view! {
+									<a class="btn btn-xs btn-ghost" href=edit_href>
+										"Edit"
+									</a>
+								}
+							})}
+						{can_follow
+							.then(|| {
+								let uri = uri.clone();
+								view! {
+									<button
+										class="btn btn-xs btn-ghost"
+										disabled=move || busy.get() || following.get().is_none()
+										on:click=move |_| {
+											let uri = uri.clone();
+											let on = following.get_untracked() == Some(true);
+											let a = current_session();
+											busy.set(true);
+											spawn_local(async move {
+												let r = if on {
+													unfollow_page(&a, &uri).await
+												} else {
+													follow_page(&a, &uri).await.map(|_| ())
+												};
+												busy.set(false);
+												match r {
+													Ok(()) => following.set(Some(!on)),
+													Err(e) => error.set(Some(e.to_string())),
+												}
+											});
+										}
+									>
+										{move || {
+											if following.get() == Some(true) {
+												"Following ✓"
+											} else {
+												"Follow"
+											}
+										}}
+									</button>
+								}
+							})}
 						<button
 							class="btn btn-xs btn-ghost"
 							on:click=move |_| {
@@ -276,22 +306,49 @@ pub fn TopicPage() -> impl IntoView {
 						>
 							"Copy link"
 						</button>
-						{can_add.then(|| view! {
-							<button
-								class=move || if add_open.get() { "btn btn-xs btn-ghost btn-active" } else { "btn btn-xs btn-primary" }
-								on:click=move |_| add_open.update(|o| *o = !*o)
-							>
-								"Add entry"
-							</button>
-						})}
+						{can_add
+							.then(|| {
+								view! {
+									<button
+										class=move || {
+											if add_open.get() {
+												"btn btn-xs btn-ghost btn-active"
+											} else {
+												"btn btn-xs btn-primary"
+											}
+										}
+										on:click=move |_| add_open.update(|o| *o = !*o)
+									>
+										"Add entry"
+									</button>
+								}
+							})}
 					</div>
-					{(!description.is_empty()).then(|| view! { <p class="whitespace-pre-line break-words">{description}</p> })}
-					{(!tags.is_empty()).then(|| view! {
-						<div class="flex flex-wrap gap-1">
-							{tags.into_iter().map(|t| view! { <span class="badge badge-ghost badge-sm">{format!("#{t}")}</span> }).collect_view()}
-						</div>
-					})}
-					{notices.into_iter().map(|n| view! { <div class="alert alert-info text-sm">{n}</div> }).collect_view()}
+					{(!description.is_empty())
+						.then(|| {
+							view! { <p class="whitespace-pre-line break-words">{description}</p> }
+						})}
+					{(!tags.is_empty())
+						.then(|| {
+							view! {
+								<div class="flex flex-wrap gap-1">
+									{tags
+										.into_iter()
+										.map(|t| {
+											view! {
+												<span class="badge badge-ghost badge-sm">
+													{format!("#{t}")}
+												</span>
+											}
+										})
+										.collect_view()}
+								</div>
+							}
+						})}
+					{notices
+						.into_iter()
+						.map(|n| view! { <div class="alert alert-info text-sm">{n}</div> })
+						.collect_view()}
 				</header>
 			}
 		})
@@ -319,7 +376,13 @@ pub fn TopicPage() -> impl IntoView {
 						>
 							{options
 								.into_iter()
-								.map(|(v, l)| view! { <option value=v selected=current == v>{l}</option> })
+								.map(|(v, l)| {
+									view! {
+										<option value=v selected=current == v>
+											{l}
+										</option>
+									}
+								})
 								.collect_view()}
 						</select>
 					</label>
@@ -342,13 +405,13 @@ pub fn TopicPage() -> impl IntoView {
 							class="select select-xs select-bordered"
 							on:change=move |ev| {
 								let l = event_target_value(&ev);
-								// A timeline reads oldest published first; the viewer can still change the order.
 								if l == "timeline" {
-									view_prefs.update(|vp| {
-										let vp = vp.get_or_insert_with(ViewPrefs::default);
-										vp.sort = Some("subjectTime".into());
-										vp.direction = Some("asc".into());
-									});
+									view_prefs
+										.update(|vp| {
+											let vp = vp.get_or_insert_with(ViewPrefs::default);
+											vp.sort = Some("subjectTime".into());
+											vp.direction = Some("asc".into());
+										});
 								}
 								layout_pref.set(Some(l));
 								relayout();
@@ -356,25 +419,44 @@ pub fn TopicPage() -> impl IntoView {
 						>
 							{layouts
 								.into_iter()
-								.map(|(v, l)| view! { <option value=v selected=layout == v>{l}</option> })
+								.map(|(v, l)| {
+									view! {
+										<option value=v selected=layout == v>
+											{l}
+										</option>
+									}
+								})
 								.collect_view()}
 						</select>
 					</label>
 					// A timeline is never grouped and a board always groups by label.
-					{(layout != "timeline" && layout != "board").then(|| select("Group", v.group_by.clone(), group_opts, |vp, x| vp.group_by = Some(x)))}
+					{(layout != "timeline" && layout != "board")
+						.then(|| select(
+							"Group",
+							v.group_by.clone(),
+							group_opts,
+							|vp, x| vp.group_by = Some(x),
+						))}
 					{select(
 						"Sort",
 						v.sort.clone(),
-						vec![("collectedAt", "collected"), ("subjectTime", "published"), ("manual", "manual")],
+						vec![
+							("collectedAt", "collected"),
+							("subjectTime", "published"),
+							("manual", "manual"),
+						],
 						|vp, x| vp.sort = Some(x),
 					)}
-					{(v.sort != "manual").then(|| select(
-						"Order",
-						v.direction.clone(),
-						vec![("desc", "newest first"), ("asc", "oldest first")],
-						|vp, x| vp.direction = Some(x),
-					))}
-					<Show when=move || view_prefs.with(Option::is_some) || layout_pref.with(Option::is_some)>
+					{(v.sort != "manual")
+						.then(|| select(
+							"Order",
+							v.direction.clone(),
+							vec![("desc", "newest first"), ("asc", "oldest first")],
+							|vp, x| vp.direction = Some(x),
+						))}
+					<Show when=move || {
+						view_prefs.with(Option::is_some) || layout_pref.with(Option::is_some)
+					}>
 						<button
 							class="btn btn-xs btn-ghost"
 							on:click=move |_| {
@@ -394,7 +476,12 @@ pub fn TopicPage() -> impl IntoView {
 	let body = move || {
 		page.get().map(|p| {
 			if p.owner_hidden {
-				return view! { <div class="alert">"The owner of this page asks to be shown only to signed-in people. Sign in to view it."</div> }.into_any();
+				return view! {
+					<div class="alert">
+						"The owner of this page asks to be shown only to signed-in people. Sign in to view it."
+					</div>
+				}
+				.into_any();
 			}
 			let viewer = auth.get().did;
 			let curator = p.is_curator(&viewer);
@@ -406,9 +493,15 @@ pub fn TopicPage() -> impl IntoView {
 				.groups
 				.iter()
 				.map(|g| {
-					let label = g.label.as_ref().and_then(|id| p.page.labels.iter().find(|l| &l.id == id).cloned());
-					let entries: Vec<PageEntry> =
-						g.entries.iter().filter_map(|i| p.assembly.entries.get(*i as usize).cloned()).collect();
+					let label = g
+						.label
+						.as_ref()
+						.and_then(|id| p.page.labels.iter().find(|l| &l.id == id).cloned());
+					let entries: Vec<PageEntry> = g
+						.entries
+						.iter()
+						.filter_map(|i| p.assembly.entries.get(*i as usize).cloned())
+						.collect();
 					(label, filtered(g.label.as_deref(), entries, &filter))
 				})
 				.filter(|(_, e)| !e.is_empty())
@@ -432,8 +525,12 @@ pub fn TopicPage() -> impl IntoView {
 			view! {
 				{content}
 				{empty.then(|| view! { <p class="opacity-70 text-sm">"No entries yet."</p> })}
-				{filtered_out.then(|| view! { <p class="opacity-70 text-sm">"No entries with these labels."</p> })}
-				{(curator && !p.hidden.is_empty()).then(|| view! { <HiddenList ctx=ctx page=p.clone() /> })}
+				{filtered_out
+					.then(|| {
+						view! { <p class="opacity-70 text-sm">"No entries with these labels."</p> }
+					})}
+				{(curator && !p.hidden.is_empty())
+					.then(|| view! { <HiddenList ctx=ctx page=p.clone() /> })}
 			}
 			.into_any()
 		})
@@ -442,30 +539,57 @@ pub fn TopicPage() -> impl IntoView {
 	let can_add = move || page.with(|p| p.as_ref().is_some_and(|p| p.is_curator(&auth.get().did)));
 
 	view! {
-		<Title text=move || page.with(|p| p.as_ref().map(|p| format!("{} · atpage", p.page.title)).unwrap_or_else(|| "Page · atpage".into())) />
+		<Title text=move || {
+			page.with(|p| {
+				p.as_ref()
+					.map(|p| format!("{} · atpage", p.page.title))
+					.unwrap_or_else(|| "Page · atpage".into())
+			})
+		} />
 		<Nav active="/pages" />
 		<div class="flex flex-col gap-4 p-2 mx-auto max-w-2xl w-full">
-			{move || load_error.get().map(|e| view! { <div class="alert alert-error">{format!("This page could not be loaded: {e}")}</div> })}
-			{header}
+			{move || {
+				load_error
+					.get()
+					.map(|e| {
+						view! {
+							<div class="alert alert-error">
+								{format!("This page could not be loaded: {e}")}
+							</div>
+						}
+					})
+			}} {header}
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
 			<Show when=can_add>
 				<AddEntry ctx=ctx open=add_open />
-			</Show>
-			{view_bar}
+			</Show> {view_bar}
 			{move || {
-				page.get().map(|p| {
-					// Without label groups, the timeline offers the labels' descriptions under the chips.
-					let describe = p.layout == "timeline";
-					let edit_href = (auth.get().did == p.owner()).then(|| {
-						crate::helper::base::href(&format!("/page-edit?uri={}", crate::feed::text::js_encode(&p.uri)))
-					});
-					view! { <LabelChips labels=p.page.labels.clone() filter=label_filter describe=describe open=labels_open edit_href=edit_href /> }
-				})
-			}}
-			<Show when=move || loading.get()>
-				<span class="loading loading-dots self-center"></span>
-			</Show>
-			{body}
+				page.get()
+					.map(|p| {
+						let describe = p.layout == "timeline";
+						let edit_href = (auth.get().did == p.owner())
+							.then(|| {
+								crate::helper::base::href(
+									&format!(
+										"/page-edit?uri={}",
+										crate::feed::text::js_encode(&p.uri),
+									),
+								)
+							});
+						// Without label groups, the timeline offers the labels' descriptions under the chips.
+						view! {
+							<LabelChips
+								labels=p.page.labels.clone()
+								filter=label_filter
+								describe=describe
+								open=labels_open
+								edit_href=edit_href
+							/>
+						}
+					})
+			}} <Show when=move || loading.get()>
+				<span class="loading loading-dots self-center" />
+			</Show> {body}
 		</div>
 	}
 }
@@ -552,10 +676,14 @@ fn group_header(
 	view! {
 		<div class=class style=(!compact).then(|| format!("border-color:{color}"))>
 			<div class="flex items-center gap-2 min-h-7">
-				<span class="w-3 h-3 rounded-full shrink-0" style=format!("background:{color}")></span>
-				<h2 class=if compact { "font-semibold break-words min-w-0" } else { "text-lg font-bold break-words min-w-0" }>{name}</h2>
+				<span class="w-3 h-3 rounded-full shrink-0" style=format!("background:{color}") />
+				<h2 class=if compact {
+					"font-semibold break-words min-w-0"
+				} else {
+					"text-lg font-bold break-words min-w-0"
+				}>{name}</h2>
 				{count_pill(count)}
-				<span class="flex-1"></span>
+				<span class="flex-1" />
 				{description.is_some().then(|| collapse_button(collapsed, key.clone()))}
 			</div>
 			{description.map(|d| described(collapsed, key, d, "text-sm opacity-70"))}
@@ -576,17 +704,22 @@ fn collapse_button(collapsed: RwSignal<HashSet<String>>, key: String) -> impl In
 			aria-label=move || if is_collapsed2() { "Show description" } else { "Hide description" }
 			aria-expanded=move || (!is_collapsed3()).to_string()
 			on:click=move |_| {
-				collapsed.update(|c| {
-					if !c.remove(&key) {
-						c.insert(key.clone());
-					}
-				})
+				collapsed
+					.update(|c| {
+						if !c.remove(&key) {
+							c.insert(key.clone());
+						}
+					})
 			}
 		>
 			{
 				let k = key.clone();
 				move || {
-					let icon = if collapsed.with(|c| c.contains(&k)) { CARET_DOWN } else { CARET_UP };
+					let icon = if collapsed.with(|c| c.contains(&k)) {
+						CARET_DOWN
+					} else {
+						CARET_UP
+					};
 					view! { <Icon icon=icon size="14px" /> }
 				}
 			}
@@ -624,8 +757,14 @@ fn list_view(
 				.collect_view();
 			view! {
 				<section class="flex flex-col gap-2">
-					{grouped.then(|| group_header(r.ctx.collapsed, label.as_ref(), entries.len(), false, true))}
-					{cards}
+					{grouped
+						.then(|| group_header(
+							r.ctx.collapsed,
+							label.as_ref(),
+							entries.len(),
+							false,
+							true,
+						))} {cards}
 				</section>
 			}
 		})
@@ -636,7 +775,7 @@ fn list_view(
 /// Left gutter of the timeline: the line runs through every row at 10px,
 /// so it stays continuous between cards.
 fn rail_line() -> impl IntoView {
-	view! { <span class="absolute left-[9px] top-0 bottom-0 w-0.5 bg-base-300" aria-hidden="true"></span> }
+	view! { <span class="absolute left-[9px] top-0 bottom-0 w-0.5 bg-base-300" aria-hidden="true" /> }
 }
 
 /// Timeline: one line of entries (never grouped) under day headers with the
@@ -651,9 +790,7 @@ fn timeline_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>) -
 			let rows = timeline_rows(&entries)
 				.into_iter()
 				.map(|row| match row {
-					TimelineRow::Month(m) => view! {
-						<h2 class="relative pl-7 pt-6 pb-1 text-xl font-bold">{rail_line()}{format_month(&m)}</h2>
-					}
+					TimelineRow::Month(m) => view! { <h2 class="relative pl-7 pt-6 pb-1 text-xl font-bold">{rail_line()}{format_month(&m)}</h2> }
 					.into_any(),
 					TimelineRow::Day(day, count) => {
 						let note = notes.get(&day).cloned();
@@ -671,13 +808,12 @@ fn timeline_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>) -
 						view! {
 							// The card reaches left to the line, which serves as its left edge.
 							<div class="relative pl-[11px] pb-3">
-								{rail_line()}
-								{r.card(&entries, &siblings, i, "timeline", None)}
+								{rail_line()} {r.card(&entries, &siblings, i, "timeline", None)}
 								<span
 									class="absolute left-[5px] top-5 w-3 h-3 rounded-full border-2 border-base-100"
 									style=format!("background:{color}")
 									aria-hidden="true"
-								></span>
+								/>
 							</div>
 						}
 						.into_any()
@@ -741,35 +877,38 @@ fn DayHeader(
 		// Sticks under the top while the day's entries scroll by.
 		<div class="relative pl-7 pt-4 pb-2 sticky top-0 z-10 bg-base-100">
 			{rail_line()}
-			<span class="absolute left-[3px] top-[22px] w-3.5 h-3.5 rounded-full bg-primary border-2 border-base-100" aria-hidden="true"></span>
-			<div class="flex items-center gap-2 min-h-7">
+			<span
+				class="absolute left-[3px] top-[22px] w-3.5 h-3.5 rounded-full bg-primary border-2 border-base-100"
+				aria-hidden="true"
+			/> <div class="flex items-center gap-2 min-h-7">
 				<h3 class="text-lg font-bold">{format_day(&day)}</h3>
 				{count_pill(count)}
-				<span class="flex-1"></span>
-				{is_owner.then(|| {
-					let active = editing.clone();
-					let label = move || {
-						if editing() {
-							"Close the note editor"
-						} else if has_note {
-							"Edit the note on this day (shown with its entries; days follow UTC)"
-						} else {
-							"Add a note on this day (shown with its entries; days follow UTC)"
+				<span class="flex-1" />
+				{is_owner
+					.then(|| {
+						let active = editing.clone();
+						let label = move || {
+							if editing() {
+								"Close the note editor"
+							} else if has_note {
+								"Edit the note on this day (shown with its entries; days follow UTC)"
+							} else {
+								"Add a note on this day (shown with its entries; days follow UTC)"
+							}
+						};
+						let label2 = label.clone();
+						view! {
+							<button
+								class="btn btn-xs btn-ghost btn-circle shrink-0 text-base"
+								class=("btn-active", active)
+								title=label
+								aria-label=label2
+								on:click=toggle
+							>
+								"✎"
+							</button>
 						}
-					};
-					let label2 = label.clone();
-					view! {
-						<button
-							class="btn btn-xs btn-ghost btn-circle shrink-0 text-base"
-							class=("btn-active", active)
-							title=label
-							aria-label=label2
-							on:click=toggle
-						>
-							"✎"
-						</button>
-					}
-				})}
+					})}
 				{has_note.then(|| collapse_button(ctx.collapsed, format!("desc:d:{day}")))}
 			</div>
 			<Show
@@ -777,7 +916,10 @@ fn DayHeader(
 				fallback={
 					let note = note.clone();
 					let key = format!("desc:d:{day}");
-					move || note.clone().map(|n| described(ctx.collapsed, key.clone(), n, "text-sm opacity-80"))
+					move || {
+						note.clone()
+							.map(|n| described(ctx.collapsed, key.clone(), n, "text-sm opacity-80"))
+					}
 				}
 			>
 				<div class="flex flex-col gap-2 pt-1">
@@ -788,9 +930,11 @@ fn DayHeader(
 						rows="3"
 						prop:value=move || text.get()
 						on:input=move |ev| text.set(event_target_value(&ev))
-					></textarea>
+					/>
 					<Show when=too_long>
-						<p class="text-xs text-error">{format!("Notes can have up to {MAX_DATE_NOTE} characters.")}</p>
+						<p class="text-xs text-error">
+							{format!("Notes can have up to {MAX_DATE_NOTE} characters.")}
+						</p>
 					</Show>
 					<div class="flex gap-2">
 						{
@@ -798,21 +942,29 @@ fn DayHeader(
 							view! {
 								<button
 									class="btn btn-xs btn-primary"
-									disabled=move || ctx.busy.get() || too_long() || text.with(|t| t.trim().is_empty())
+									disabled=move || {
+										ctx.busy.get() || too_long()
+											|| text.with(|t| t.trim().is_empty())
+									}
 									on:click=move |_| save(text.get_untracked())
 								>
 									"Save note"
 								</button>
 							}
 						}
-						{has_note.then(|| {
-							let save = save_remove.clone();
-							view! {
-								<button class="btn btn-xs btn-ghost text-error" disabled=move || ctx.busy.get() on:click=move |_| save(String::new())>
-									"Remove note"
-								</button>
-							}
-						})}
+						{has_note
+							.then(|| {
+								let save = save_remove.clone();
+								view! {
+									<button
+										class="btn btn-xs btn-ghost text-error"
+										disabled=move || ctx.busy.get()
+										on:click=move |_| save(String::new())
+									>
+										"Remove note"
+									</button>
+								}
+							})}
 					</div>
 				</div>
 			</Show>
@@ -845,16 +997,24 @@ fn qa_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>, grouped
 					.map(|i| r.card(&others, &siblings, i, "list", group.clone()))
 					.collect_view();
 				view! {
-					{has_questions.then(|| view! { <h3 class="pt-3 font-bold opacity-70">"Other entries"</h3> })}
+					{has_questions
+						.then(|| {
+							view! { <h3 class="pt-3 font-bold opacity-70">"Other entries"</h3> }
+						})}
 					{cards}
 				}
 			});
 			view! {
 				<section class="flex flex-col gap-3">
 					// Open questions stick instead of the group headers.
-					{grouped.then(|| group_header(r.ctx.collapsed, label.as_ref(), entries.len(), false, false))}
-					{questions}
-					{others_view}
+					{grouped
+						.then(|| group_header(
+							r.ctx.collapsed,
+							label.as_ref(),
+							entries.len(),
+							false,
+							false,
+						))} {questions} {others_view}
 				</section>
 			}
 		})
@@ -866,23 +1026,31 @@ fn qa_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>, grouped
 	};
 	let all_open2 = all_open.clone();
 	view! {
-		{(!keys.is_empty()).then(|| view! {
-			<div class="flex justify-end -mb-2">
-				<button
-					class="btn btn-xs btn-ghost"
-					on:click=move |_| {
-						let open = !all_open();
-						ctx.open_qa.update(|o| {
-							for k in keys.iter() {
-								if open { o.insert(k.clone()); } else { o.remove(k); }
+		{(!keys.is_empty())
+			.then(|| {
+				view! {
+					<div class="flex justify-end -mb-2">
+						<button
+							class="btn btn-xs btn-ghost"
+							on:click=move |_| {
+								let open = !all_open();
+								ctx.open_qa
+									.update(|o| {
+										for k in keys.iter() {
+											if open {
+												o.insert(k.clone());
+											} else {
+												o.remove(k);
+											}
+										}
+									});
 							}
-						});
-					}
-				>
-					{move || if all_open2() { "Collapse all" } else { "Expand all" }}
-				</button>
-			</div>
-		})}
+						>
+							{move || if all_open2() { "Collapse all" } else { "Expand all" }}
+						</button>
+					</div>
+				}
+			})}
 		<div class="flex flex-col gap-6">{sections}</div>
 	}
 	.into_any()
@@ -895,7 +1063,11 @@ fn qa_mark(text: &'static str, solid: bool) -> impl IntoView {
 	} else {
 		"absolute -left-[8px] top-[17px] w-3.5 h-3.5 rounded-sm flex items-center justify-center text-[9px] font-bold leading-none pointer-events-none border border-base-300 bg-base-100 text-base-content/70"
 	};
-	view! { <span class=class aria-hidden="true">{text}</span> }
+	view! {
+		<span class=class aria-hidden="true">
+			{text}
+		</span>
+	}
 }
 
 #[component]
@@ -925,7 +1097,11 @@ fn QaQuestion(r: Render, q: Question, group: Option<String>) -> impl IntoView {
 			(0..entries.len())
 				.map(|i| {
 					view! {
-						<div class="relative" class=("border-t", i > 0) class=("border-base-300", i > 0)>
+						<div
+							class="relative"
+							class=("border-t", i > 0)
+							class=("border-base-300", i > 0)
+						>
 							{r.card(&entries, &siblings, i, "qa", group.clone())}
 							{qa_mark("A", false)}
 						</div>
@@ -950,9 +1126,20 @@ fn QaQuestion(r: Render, q: Question, group: Option<String>) -> impl IntoView {
 					aria-expanded=move || open2().to_string()
 					on:click=toggle
 				>
-					<span class="flex-1 min-w-0 text-lg font-bold leading-snug break-words">{q.title}</span>
-					{(count > 1).then(|| view! { <span class="text-sm opacity-70 pt-0.5 shrink-0">{format!("{count} answers")}</span> })}
-					<span class="opacity-60 text-xs pt-1.5 shrink-0">{move || if open3() { "▲" } else { "▼" }}</span>
+					<span class="flex-1 min-w-0 text-lg font-bold leading-snug break-words">
+						{q.title}
+					</span>
+					{(count > 1)
+						.then(|| {
+							view! {
+								<span class="text-sm opacity-70 pt-0.5 shrink-0">
+									{format!("{count} answers")}
+								</span>
+							}
+						})}
+					<span class="opacity-60 text-xs pt-1.5 shrink-0">
+						{move || if open3() { "▲" } else { "▼" }}
+					</span>
 				</button>
 				{qa_mark("Q", true)}
 			</div>
@@ -965,7 +1152,8 @@ fn QaQuestion(r: Render, q: Question, group: Option<String>) -> impl IntoView {
 /// board, so the next one peeks in at the edge (two side by side from `sm`); each column fits the
 /// viewport and scrolls its own entries.
 fn board_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>) -> AnyView {
-	let width = if groups.len() > 1 { "w-[calc(100%-2rem)] sm:w-[calc(50%-0.375rem)]" } else { "w-full" };
+	let width =
+		if groups.len() > 1 { "w-[calc(100%-2rem)] sm:w-[calc(50%-0.375rem)]" } else { "w-full" };
 	let columns = groups
 		.into_iter()
 		.map(|(label, entries)| {
@@ -979,7 +1167,9 @@ fn board_view(r: &Render, groups: Vec<(Option<PageLabel>, Vec<PageEntry>)>) -> A
 					"{width} min-w-[260px] max-h-[calc(100dvh-2rem)] shrink-0 flex flex-col rounded-box border border-base-300 bg-base-200/50 snap-start",
 				)>
 					{group_header(r.ctx.collapsed, label.as_ref(), entries.len(), true, false)}
-					<div class="flex flex-col gap-2 p-2 min-h-0 overflow-y-auto overscroll-contain hover-scrollbar">{cards}</div>
+					<div class="flex flex-col gap-2 p-2 min-h-0 overflow-y-auto overscroll-contain hover-scrollbar">
+						{cards}
+					</div>
 				</div>
 			}
 		})
@@ -1099,7 +1289,9 @@ fn LabelChips(
 		let described: Vec<PageLabel> = if describe {
 			labels
 				.iter()
-				.filter(|l| edit_href.is_some() || l.description.as_deref().is_some_and(|d| !d.is_empty()))
+				.filter(|l| {
+					edit_href.is_some() || l.description.as_deref().is_some_and(|d| !d.is_empty())
+				})
 				.cloned()
 				.collect()
 		} else {
@@ -1117,18 +1309,28 @@ fn LabelChips(
 				let color = label_color(l.color.as_deref());
 				view! {
 					<button
-						class=move || if on() { "btn btn-xs btn-neutral shrink-0" } else { "btn btn-xs btn-outline shrink-0" }
+						class=move || {
+							if on() {
+								"btn btn-xs btn-neutral shrink-0"
+							} else {
+								"btn btn-xs btn-outline shrink-0"
+							}
+						}
 						aria-pressed=move || on2().to_string()
 						title=l.description.clone()
 						on:click=move |_| {
-							filter.update(|f| {
-								if !f.remove(&id) {
-									f.insert(id.clone());
-								}
-							})
+							filter
+								.update(|f| {
+									if !f.remove(&id) {
+										f.insert(id.clone());
+									}
+								})
 						}
 					>
-						<span class="w-2 h-2 rounded-full shrink-0" style=format!("background:{color}")></span>
+						<span
+							class="w-2 h-2 rounded-full shrink-0"
+							style=format!("background:{color}")
+						/>
 						{l.name}
 					</button>
 				}
@@ -1136,56 +1338,94 @@ fn LabelChips(
 			.collect_view();
 		view! {
 			<div class="flex flex-col">
-			<div class="flex gap-1 items-center">
-				<div class="flex flex-1 min-w-0 gap-1 items-center overflow-x-auto pb-1 hover-scrollbar" role="group" aria-label="Filter by label">
-					{chips}
-				</div>
-				<Show when=any_on>
-					<button class="btn btn-xs btn-ghost shrink-0" on:click=move |_| filter.set(HashSet::new())>"Clear"</button>
-				</Show>
-				{(!described.is_empty()).then(|| {
-					let label = move || if open.get() { "Hide label descriptions" } else { "Show label descriptions" };
-					view! {
+				<div class="flex gap-1 items-center">
+					<div
+						class="flex flex-1 min-w-0 gap-1 items-center overflow-x-auto pb-1 hover-scrollbar"
+						role="group"
+						aria-label="Filter by label"
+					>
+						{chips}
+					</div>
+					<Show when=any_on>
 						<button
-							class="btn btn-xs btn-ghost btn-circle shrink-0"
-							title=label
-							aria-label=label
-							aria-expanded=move || open.get().to_string()
-							on:click=move |_| open.update(|o| *o = !*o)
+							class="btn btn-xs btn-ghost shrink-0"
+							on:click=move |_| filter.set(HashSet::new())
 						>
-							{move || view! { <Icon icon=if open.get() { CARET_UP } else { CARET_DOWN } size="14px" /> }}
+							"Clear"
 						</button>
-					}
-				})}
-			</div>
-			{(!described.is_empty()).then(|| {
-				let rows = described
-					.into_iter()
-					.map(|l| {
-						let color = label_color(l.color.as_deref());
-						let text = l.description.clone().filter(|d| !d.is_empty());
-						let none = text.is_none();
-						view! {
-							<li class="flex gap-2 items-start">
-								<span class="w-2 h-2 rounded-full shrink-0 mt-1.5" style=format!("background:{color}")></span>
-								<p class="flex-1 min-w-0 text-sm whitespace-pre-line break-words">
-									<span class="font-semibold">{l.name}</span>" "
-									<span class="opacity-70" class=("italic", none)>{text.unwrap_or_else(|| "No description".into())}</span>
-								</p>
-							</li>
-						}
-					})
-					.collect_view();
-				let edit = edit_href.clone().map(|h| view! { <a class="link text-xs self-start" href=h>"Edit labels"</a> });
-				view! {
-					<Show when=move || open.get()>
-						<div class="flex flex-col gap-2 pt-1">
-							<ul class="flex flex-col gap-2">{rows.clone()}</ul>
-							{edit.clone()}
-						</div>
 					</Show>
-				}
-			})}
+					{(!described.is_empty())
+						.then(|| {
+							let label = move || {
+								if open.get() {
+									"Hide label descriptions"
+								} else {
+									"Show label descriptions"
+								}
+							};
+							view! {
+								<button
+									class="btn btn-xs btn-ghost btn-circle shrink-0"
+									title=label
+									aria-label=label
+									aria-expanded=move || open.get().to_string()
+									on:click=move |_| open.update(|o| *o = !*o)
+								>
+									{move || {
+										view! {
+											<Icon
+												icon=if open.get() { CARET_UP } else { CARET_DOWN }
+												size="14px"
+											/>
+										}
+									}}
+								</button>
+							}
+						})}
+				</div>
+				{(!described.is_empty())
+					.then(|| {
+						let rows = described
+							.into_iter()
+							.map(|l| {
+								let color = label_color(l.color.as_deref());
+								let text = l.description.clone().filter(|d| !d.is_empty());
+								let none = text.is_none();
+								view! {
+									<li class="flex gap-2 items-start">
+										<span
+											class="w-2 h-2 rounded-full shrink-0 mt-1.5"
+											style=format!("background:{color}")
+										/>
+										<p class="flex-1 min-w-0 text-sm whitespace-pre-line break-words">
+											<span class="font-semibold">{l.name}</span>
+											" "
+											<span class="opacity-70" class=("italic", none)>
+												{text.unwrap_or_else(|| "No description".into())}
+											</span>
+										</p>
+									</li>
+								}
+							})
+							.collect_view();
+						let edit = edit_href
+							.clone()
+							.map(|h| {
+								view! {
+									<a class="link text-xs self-start" href=h>
+										"Edit labels"
+									</a>
+								}
+							});
+						view! {
+							<Show when=move || open.get()>
+								<div class="flex flex-col gap-2 pt-1">
+									<ul class="flex flex-col gap-2">{rows.clone()}</ul>
+									{edit.clone()}
+								</div>
+							</Show>
+						}
+					})}
 			</div>
 		}
 	})
@@ -1212,7 +1452,9 @@ pub fn LabelPicker(
 			}
 			let same = |n: &str| n.trim().to_lowercase() == name.to_lowercase();
 			// A label the page has already: pick it.
-			if let Some(id) = known.with_value(|k| k.iter().find(|l| same(&l.name)).map(|l| l.id.clone())) {
+			if let Some(id) =
+				known.with_value(|k| k.iter().find(|l| same(&l.name)).map(|l| l.id.clone()))
+			{
 				selected.update(|s| {
 					if !s.contains(&id) {
 						s.push(id);
@@ -1240,49 +1482,71 @@ pub fn LabelPicker(
 									disabled=move || full() && !selected.with(|s| s.contains(&id3))
 									on:change=move |ev| {
 										let on = event_target_checked(&ev);
-										selected.update(|s| {
-											s.retain(|x| *x != id2);
-											if on {
-												s.push(id2.clone());
-											}
-										});
+										selected
+											.update(|s| {
+												s.retain(|x| *x != id2);
+												if on {
+													s.push(id2.clone());
+												}
+											});
 									}
 								/>
-								<span class="w-2 h-2 rounded-full inline-block" style=format!("background:{}", label_color(l.color.as_deref()))></span>
+								<span
+									class="w-2 h-2 rounded-full inline-block"
+									style=format!("background:{}", label_color(l.color.as_deref()))
+								/>
 								{l.name}
 							</label>
 						}
 					})
 					.collect_view()}
-				{drafts.map(|d| view! {
-					<For each=move || d.get() key=|n| n.clone() let:n>
-						{
-							let n2 = n.clone();
-							view! {
-								<span class="badge badge-sm badge-outline gap-1" title="New label">
-									{format!("+ {n}")}
-									<button class="opacity-60 hover:opacity-100" title="Remove" on:click=move |_| d.update(|d| d.retain(|x| *x != n2))>"✕"</button>
-								</span>
-							}
-						}
-					</For>
-					<span class="inline-flex gap-1">
-						<input
-							class="input input-xs input-bordered w-32"
-							placeholder="New label"
-							maxlength="64"
-							prop:value=move || new_name.get()
-							on:input=move |ev| new_name.set(event_target_value(&ev))
-							on:keydown=move |ev| {
-								if ev.key() == "Enter" {
-									ev.prevent_default();
-									add_draft();
+				{drafts
+					.map(|d| {
+						view! {
+							<For each=move || d.get() key=|n| n.clone() let:n>
+								{
+									let n2 = n.clone();
+									view! {
+										<span
+											class="badge badge-sm badge-outline gap-1"
+											title="New label"
+										>
+											{format!("+ {n}")}
+											<button
+												class="opacity-60 hover:opacity-100"
+												title="Remove"
+												on:click=move |_| d.update(|d| d.retain(|x| *x != n2))
+											>
+												"✕"
+											</button>
+										</span>
+									}
 								}
-							}
-						/>
-						<button class="btn btn-xs" disabled=full on:click=move |_| add_draft()>"Add label"</button>
-					</span>
-				})}
+							</For>
+							<span class="inline-flex gap-1">
+								<input
+									class="input input-xs input-bordered w-32"
+									placeholder="New label"
+									maxlength="64"
+									prop:value=move || new_name.get()
+									on:input=move |ev| new_name.set(event_target_value(&ev))
+									on:keydown=move |ev| {
+										if ev.key() == "Enter" {
+											ev.prevent_default();
+											add_draft();
+										}
+									}
+								/>
+								<button
+									class="btn btn-xs"
+									disabled=full
+									on:click=move |_| add_draft()
+								>
+									"Add label"
+								</button>
+							</span>
+						}
+					})}
 			</div>
 		}
 	})
@@ -1441,112 +1705,245 @@ fn EntryCard(
 				Some(s) => view! { <SubjectBody s=s /> }.into_any(),
 				None => view! { <p class="text-sm opacity-60">"Loading…"</p> }.into_any(),
 			}}
-			{entry.note.clone().map(|n| view! { <p class="text-sm whitespace-pre-line border-l-2 border-base-300 pl-2">{n}</p> })}
-			{(!labels.is_empty()).then(|| view! {
-				<div class="flex flex-wrap gap-1">
-					{labels.into_iter().map(|l| view! {
-						<span class="badge badge-sm text-white" style=format!("background:{}", label_color(l.color.as_deref()))>{l.name}</span>
-					}).collect_view()}
-				</div>
-			})}
-			// no opacity here: it would trap the menu's z-index under the next card
-			<footer class="flex flex-wrap items-center gap-2 text-xs">
-				<span class="opacity-80">"collected by "<a class="link" href=collector_href>{collector_name}</a>" · "{when}</span>
-				<span class="flex-1"></span>
-				{can_move.then(|| view! {
-					<button class="btn btn-xs btn-ghost" title="Move to top" disabled=move || first || ctx.busy.get() on:click=move |_| move_top(-index)>"⤒"</button>
-					<button class="btn btn-xs btn-ghost" title="Move up" disabled=move || first || ctx.busy.get() on:click=move |_| move_up(-1)><Icon icon=CARET_UP size="14px" /></button>
-					<button class="btn btn-xs btn-ghost" title="Move down" disabled=move || last || ctx.busy.get() on:click=move |_| move_by(1)><Icon icon=CARET_DOWN size="14px" /></button>
-					<button class="btn btn-xs btn-ghost" title="Move to bottom" disabled=move || last || ctx.busy.get() on:click=move |_| move_bottom(count - 1 - index)>"⤓"</button>
+			{entry
+				.note
+				.clone()
+				.map(|n| {
+					view! {
+						<p class="text-sm whitespace-pre-line border-l-2 border-base-300 pl-2">
+							{n}
+						</p>
+					}
 				})}
-				{can_label.then(|| view! { <button class="btn btn-xs btn-ghost" on:click=move |_| relabeling.update(|x| *x = !*x)>"Labels"</button> })}
-				{(own || can_hide).then(|| view! {
-					// A focus dropdown: it closes when focus leaves it; items blur to close it.
-					<div class="dropdown dropdown-end">
-						<div tabindex="0" role="button" class="btn btn-xs btn-ghost px-1" title="More" aria-label="More">"⋯"</div>
-						<ul tabindex="-1" class="dropdown-content menu menu-sm bg-base-100 rounded-box shadow border border-base-300 z-50 w-32 p-1 mt-1">
-							{can_hide.then(|| view! {
-								<li>
-									<button
-										class="text-error"
-										disabled=move || ctx.busy.get()
-										on:click=move |_| {
-											blur_active();
-											if window().confirm_with_message("Hide this entry from the page?").unwrap_or(false) {
-												review_hide("hide", None, None);
-											}
-										}
-									>
-										"Hide"
-									</button>
-								</li>
-							})}
-							{own.then(|| view! {
-							<li>
-								<button on:click=move |_| {
-									blur_active();
-									editing.update(|x| *x = !*x);
-								}>
-									{move || if editing.get() { "Close editor" } else { "Edit" }}
-								</button>
-							</li>
-							<li>
-								<button
-									class="text-error"
-									disabled=move || ctx.busy.get()
-									on:click=move |_| {
-										blur_active();
-										if window().confirm_with_message("Delete your entry?").unwrap_or(false) {
-											let uri = delete_uri.clone();
-											ctx.act(async move { delete_item(&current_session(), &uri).await.map_err(|e| e.to_string()) });
-										}
+			{(!labels.is_empty())
+				.then(|| {
+					view! {
+						<div class="flex flex-wrap gap-1">
+							{labels
+								.into_iter()
+								.map(|l| {
+									view! {
+										<span
+											class="badge badge-sm text-white"
+											style=format!(
+												"background:{}",
+												label_color(l.color.as_deref()),
+											)
+										>
+											{l.name}
+										</span>
 									}
+								})
+								.collect_view()}
+						</div>
+					}
+				})} // no opacity here: it would trap the menu's z-index under the next card
+			<footer class="flex flex-wrap items-center gap-2 text-xs">
+				<span class="opacity-80">
+					"collected by "<a class="link" href=collector_href>
+						{collector_name}
+					</a>" · "{when}
+				</span>
+				<span class="flex-1" />
+				{can_move
+					.then(|| {
+						view! {
+							<button
+								class="btn btn-xs btn-ghost"
+								title="Move to top"
+								disabled=move || first || ctx.busy.get()
+								on:click=move |_| move_top(-index)
+							>
+								"⤒"
+							</button>
+							<button
+								class="btn btn-xs btn-ghost"
+								title="Move up"
+								disabled=move || first || ctx.busy.get()
+								on:click=move |_| move_up(-1)
+							>
+								<Icon icon=CARET_UP size="14px" />
+							</button>
+							<button
+								class="btn btn-xs btn-ghost"
+								title="Move down"
+								disabled=move || last || ctx.busy.get()
+								on:click=move |_| move_by(1)
+							>
+								<Icon icon=CARET_DOWN size="14px" />
+							</button>
+							<button
+								class="btn btn-xs btn-ghost"
+								title="Move to bottom"
+								disabled=move || last || ctx.busy.get()
+								on:click=move |_| move_bottom(count - 1 - index)
+							>
+								"⤓"
+							</button>
+						}
+					})}
+				{can_label
+					.then(|| {
+						view! {
+							<button
+								class="btn btn-xs btn-ghost"
+								on:click=move |_| relabeling.update(|x| *x = !*x)
+							>
+								"Labels"
+							</button>
+						}
+					})}
+				{(own || can_hide)
+					.then(|| {
+						view! {
+							// A focus dropdown: it closes when focus leaves it; items blur to close it.
+							<div class="dropdown dropdown-end">
+								<div
+									tabindex="0"
+									role="button"
+									class="btn btn-xs btn-ghost px-1"
+									title="More"
+									aria-label="More"
 								>
-									"Delete"
-								</button>
-							</li>
-							})}
-						</ul>
-					</div>
-				})}
+									"⋯"
+								</div>
+								<ul
+									tabindex="-1"
+									class="dropdown-content menu menu-sm bg-base-100 rounded-box shadow border border-base-300 z-50 w-32 p-1 mt-1"
+								>
+									{can_hide
+										.then(|| {
+											view! {
+												<li>
+													<button
+														class="text-error"
+														disabled=move || ctx.busy.get()
+														on:click=move |_| {
+															blur_active();
+															if window()
+																.confirm_with_message("Hide this entry from the page?")
+																.unwrap_or(false)
+															{
+																review_hide("hide", None, None);
+															}
+														}
+													>
+														"Hide"
+													</button>
+												</li>
+											}
+										})}
+									{own
+										.then(|| {
+											view! {
+												<li>
+													<button on:click=move |_| {
+														blur_active();
+														editing.update(|x| *x = !*x);
+													}>
+														{move || {
+															if editing.get() { "Close editor" } else { "Edit" }
+														}}
+													</button>
+												</li>
+												<li>
+													<button
+														class="text-error"
+														disabled=move || ctx.busy.get()
+														on:click=move |_| {
+															blur_active();
+															if window()
+																.confirm_with_message("Delete your entry?")
+																.unwrap_or(false)
+															{
+																let uri = delete_uri.clone();
+																ctx.act(async move {
+																	delete_item(&current_session(), &uri)
+																		.await
+																		.map_err(|e| e.to_string())
+																});
+															}
+														}
+													>
+														"Delete"
+													</button>
+												</li>
+											}
+										})}
+								</ul>
+							</div>
+						}
+					})}
 			</footer>
-			<Show when=move || relabeling.get()>
+			<Show when=move || {
+				relabeling.get()
+			}>
 				{
 					let selected = RwSignal::new(entry_labels.clone());
 					let drafts = RwSignal::new(Vec::<String>::new());
-					let (page_uri, item, reviews) = (relabel_page.clone(), relabel_item.clone(), relabel_reviews.clone());
+					let (page_uri, item, reviews) = (
+						relabel_page.clone(),
+						relabel_item.clone(),
+						relabel_reviews.clone(),
+					);
 					let save = move |_| {
 						let (sel, dr) = (selected.get_untracked(), drafts.get_untracked());
-						let (page_uri, item, reviews) = (page_uri.clone(), item.clone(), reviews.clone());
+						let (page_uri, item, reviews) = (
+							page_uri.clone(),
+							item.clone(),
+							reviews.clone(),
+						);
 						ctx.act(async move {
 							let labels = picked_labels(&page_uri, sel, dr).await?;
-							let input = ReviewInput { page: page_uri, item, decision: "none".into(), labels: Some(labels), position: None };
-							write_reviews(&current_session(), &[input], &reviews).await.map_err(|e| e.to_string())
+							let input = ReviewInput {
+								page: page_uri,
+								item,
+								decision: "none".into(),
+								labels: Some(labels),
+								position: None,
+							};
+							write_reviews(&current_session(), &[input], &reviews)
+								.await
+								.map_err(|e| e.to_string())
 						});
 					};
 					view! {
 						<div class="flex flex-col gap-2 border-t border-base-300 pt-2">
-							<LabelPicker labels=all_labels.clone() selected=selected drafts=is_owner.then_some(drafts) />
-							<button class="btn btn-xs btn-primary self-start" disabled=move || ctx.busy.get() on:click=save>
+							<LabelPicker
+								labels=all_labels.clone()
+								selected=selected
+								drafts=is_owner.then_some(drafts)
+							/>
+							<button
+								class="btn btn-xs btn-primary self-start"
+								disabled=move || ctx.busy.get()
+								on:click=save
+							>
 								"Save labels"
 							</button>
 						</div>
 					}
 				}
 			</Show>
-			<Show when=move || editing.get()>
-				{current_item.clone().map(|cur| view! {
-					<EditEntry
-						ctx=ctx
-						current=cur
-						labels=all_labels2.clone()
-						editing=editing
-						owner=is_owner
-						reviewer=curator
-						position=entry_position.clone()
-						reviews=edit_reviews.clone()
-					/>
-				})}
+			<Show when=move || {
+				editing.get()
+			}>
+				{current_item
+					.clone()
+					.map(|cur| {
+						view! {
+							<EditEntry
+								ctx=ctx
+								current=cur
+								labels=all_labels2.clone()
+								editing=editing
+								owner=is_owner
+								reviewer=curator
+								position=entry_position.clone()
+								reviews=edit_reviews.clone()
+							/>
+						}
+					})}
 			</Show>
 		</article>
 	}
@@ -1634,8 +2031,16 @@ fn EditEntry(
 			<EntryFields title=title note=note />
 			<LabelPicker labels=labels selected=selected drafts=owner.then_some(drafts) />
 			<div class="flex gap-2">
-				<button class="btn btn-xs btn-primary" disabled=move || ctx.busy.get() on:click=save>"Save entry"</button>
-				<button class="btn btn-xs btn-ghost" on:click=move |_| editing.set(false)>"Cancel"</button>
+				<button
+					class="btn btn-xs btn-primary"
+					disabled=move || ctx.busy.get()
+					on:click=save
+				>
+					"Save entry"
+				</button>
+				<button class="btn btn-xs btn-ghost" on:click=move |_| editing.set(false)>
+					"Cancel"
+				</button>
 			</div>
 		</div>
 	}
@@ -1657,7 +2062,7 @@ fn EntryFields(title: RwSignal<String>, note: RwSignal<String>) -> impl IntoView
 			maxlength="1000"
 			prop:value=move || note.get()
 			on:input=move |ev| note.set(event_target_value(&ev))
-		></textarea>
+		/>
 	}
 }
 
@@ -1715,7 +2120,13 @@ fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 			}
 			.into_any(),
 			Collect::Link(l) => view! {
-				<LinkView uri=l.uri title=l.title description=l.description site_name=l.site_name thumb=l.image />
+				<LinkView
+					uri=l.uri
+					title=l.title
+					description=l.description
+					site_name=l.site_name
+					thumb=l.image
+				/>
 			}
 			.into_any(),
 		})
@@ -1735,21 +2146,47 @@ fn AddEntry(ctx: Ctx, open: RwSignal<bool>) -> impl IntoView {
 							found.set(None);
 						}
 					/>
-					<button class="btn btn-sm" disabled=move || ctx.busy.get() on:click=look_up>"Look up"</button>
+					<button class="btn btn-sm" disabled=move || ctx.busy.get() on:click=look_up>
+						"Look up"
+					</button>
 				</div>
 				{preview}
 				<Show when=move || found.with(Option::is_some)>
 					<EntryFields title=title note=note />
 					{move || {
-						let owner = ctx.page.with(|p| p.as_ref().is_some_and(|p| p.owner() == current_session().did));
-						view! { <LabelPicker labels=labels() selected=selected drafts=owner.then_some(drafts) /> }
+						let owner = ctx
+							.page
+							.with(|p| {
+								p.as_ref().is_some_and(|p| p.owner() == current_session().did)
+							});
+						view! {
+							<LabelPicker
+								labels=labels()
+								selected=selected
+								drafts=owner.then_some(drafts)
+							/>
+						}
 					}}
 				</Show>
 				<div class="flex gap-2 items-center">
 					<Show when=move || found.with(Option::is_some)>
-						<button class="btn btn-sm btn-primary" disabled=move || ctx.busy.get() on:click=add>"Add"</button>
+						<button
+							class="btn btn-sm btn-primary"
+							disabled=move || ctx.busy.get()
+							on:click=add
+						>
+							"Add"
+						</button>
 					</Show>
-					<button class="btn btn-sm btn-ghost" on:click=move |_| { reset(); open.set(false); }>"Cancel"</button>
+					<button
+						class="btn btn-sm btn-ghost"
+						on:click=move |_| {
+							reset();
+							open.set(false);
+						}
+					>
+						"Cancel"
+					</button>
 				</div>
 			</div>
 		</Show>
@@ -1779,9 +2216,14 @@ fn HiddenList(ctx: Ctx, page: Arc<LoadedPage>) -> impl IntoView {
 			};
 			let reviews = page.gathered.reviews.clone();
 			// An editor's restore would change nothing where the owner decided.
-			let by_owner =
-				owner_decides(&page.uri, page.owner(), &reviews, &input.item, &current_session().did)
-					.decision;
+			let by_owner = owner_decides(
+				&page.uri,
+				page.owner(),
+				&reviews,
+				&input.item,
+				&current_session().did,
+			)
+			.decision;
 			if by_owner {
 				return view! {
 					<li class="flex items-center gap-2 text-sm">
@@ -1800,7 +2242,11 @@ fn HiddenList(ctx: Ctx, page: Arc<LoadedPage>) -> impl IntoView {
 						on:click=move |_| {
 							let input = input.clone();
 							let reviews = reviews.clone();
-							ctx.act(async move { write_reviews(&current_session(), &[input], &reviews).await.map_err(|e| e.to_string()) });
+							ctx.act(async move {
+								write_reviews(&current_session(), &[input], &reviews)
+									.await
+									.map_err(|e| e.to_string())
+							});
 						}
 					>
 						"Restore"
@@ -1812,7 +2258,9 @@ fn HiddenList(ctx: Ctx, page: Arc<LoadedPage>) -> impl IntoView {
 		.collect_view();
 	view! {
 		<details class="mt-4">
-			<summary class="cursor-pointer text-sm opacity-80">{format!("Hidden entries ({})", page.hidden.len())}</summary>
+			<summary class="cursor-pointer text-sm opacity-80">
+				{format!("Hidden entries ({})", page.hidden.len())}
+			</summary>
 			<ul class="flex flex-col gap-1 mt-2">{rows}</ul>
 		</details>
 	}

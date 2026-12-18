@@ -1,179 +1,273 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="One page on atproto"/>
-    <link 
-      data-trunk 
-      rel="rust" 
-      data-wasm-opt="z" 
-      data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int"
-    />
-    <link data-trunk rel="css" href="/asset/main.css" />
-    <link data-trunk rel="copy-file" href="/asset/favicon.svg" />
-    <link data-trunk rel="copy-file" href="/asset/Fonthlr.woff2" />
-    <link data-trunk rel="copy-dir" href="/lexicons" />
-    <link data-trunk rel="copy-file" href="/asset/bluesky.svg" />
-    <link data-trunk rel="copy-file" href="/asset/github.svg" />
-    <link data-trunk rel="icon" href="/asset/favicon.svg" />
-    <meta name="theme-color" content="#B7410E" />
-    <!-- First requests after start-up (handle -> DID -> PDS): open the
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content="One page on atproto" />
+		<link
+			data-trunk
+			rel="rust"
+			data-wasm-opt="z"
+			data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int"
+		/>
+		<link data-trunk rel="css" href="/asset/main.css" />
+		<link data-trunk rel="copy-file" href="/asset/favicon.svg" />
+		<link data-trunk rel="copy-file" href="/asset/Fonthlr.woff2" />
+		<link data-trunk rel="copy-dir" href="/lexicons" />
+		<link data-trunk rel="copy-file" href="/asset/bluesky.svg" />
+		<link data-trunk rel="copy-file" href="/asset/github.svg" />
+		<link data-trunk rel="icon" href="/asset/favicon.svg" />
+		<meta name="theme-color" content="#B7410E" />
+		<!-- First requests after start-up (handle -> DID -> PDS): open the
          connections while the wasm downloads. -->
-    <link rel="preconnect" href="https://public.api.bsky.app" crossorigin />
-    <link rel="preconnect" href="https://plc.directory" crossorigin />
-    <!-- Users' pages (`/:handle`, last segment a handle or DID) run the
+		<link rel="preconnect" href="https://public.api.bsky.app" crossorigin />
+		<link rel="preconnect" href="https://plc.directory" crossorigin />
+		<!-- Users' pages (`/:handle`, last segment a handle or DID) run the
          `light` theme (see `keep_light_theme`): set it before the first
          paint, and show the page skeleton instead of the logo. -->
-    <script>
-      (function () {
-        var s = location.pathname.split("/").filter(Boolean).pop() || "";
-        try { s = decodeURIComponent(s); } catch (e) { return; }
-        if (!(s.indexOf(".") > 0 || s.indexOf("did:") === 0)) return;
-        document.documentElement.setAttribute("data-theme", "light");
-        document.documentElement.classList.add("boot-page");
+		<script>
+			(function () {
+				var s = location.pathname.split("/").filter(Boolean).pop() || "";
+				try {
+					s = decodeURIComponent(s);
+				} catch (e) {
+					return;
+				}
+				if (!(s.indexOf(".") > 0 || s.indexOf("did:") === 0)) return;
+				document.documentElement.setAttribute("data-theme", "light");
+				document.documentElement.classList.add("boot-page");
 
-        /* Fetch the page while the wasm downloads: profile, then DID
+				/* Fetch the page while the wasm downloads: profile, then DID
            document, then the page record. `helper::prefetch` takes the
            answers (raw status + text). Mirrors `get_profile`, `identity`
            (did_doc_url, pds_of, the localStorage cache) and `fetch_atpage`:
            change them together. */
-        var enc = encodeURIComponent;
-        function get(url) {
-          return fetch(url).then(function (r) {
-            return r.text().then(function (text) { return { status: r.status, text: text }; });
-          });
-        }
-        function cachedPds(did) {
-          try {
-            var c = JSON.parse(localStorage.getItem("atpage.identity.dids") || "{}")[did];
-            return c && Date.now() - c.at_ms < 864e5 ? c.pds : null;
-          } catch (e) { return null; }
-        }
-        function docUrl(did) {
-          if (did.indexOf("did:plc:") === 0) return "https://plc.directory/" + did;
-          var host = did.indexOf("did:web:") === 0 ? did.slice(8) : "";
-          if (!host || host.indexOf(":") >= 0) return null;
-          return "https://" + host.replace(/%3a/gi, ":") + "/.well-known/did.json";
-        }
-        function pdsOf(doc) {
-          var s = (doc.service || []).filter(function (s) {
-            return /#atproto_pds$/.test(s.id || "") || s.type === "AtprotoPersonalDataServer";
-          })[0];
-          var e = s && s.serviceEndpoint;
-          return typeof e === "string" && /^https:\/\/[^\/]/.test(e) ? e.replace(/\/+$/, "") : null;
-        }
-        var profile = get("https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=" + enc(s));
-        var page = profile.then(function (p) {
-          if (p.status !== 200) throw p;
-          var did = JSON.parse(p.text).did;
-          var pds = cachedPds(did);
-          var url = pds ? null : docUrl(did);
-          if (!pds && !url) throw did;
-          return (url ? get(url) : Promise.resolve(null)).then(function (doc) {
-            var doc_ok = doc && doc.status === 200 ? doc.text : null;
-            pds = pds || (doc_ok && pdsOf(JSON.parse(doc_ok)));
-            if (!pds) throw did;
-            return get(pds + "/xrpc/com.atproto.repo.getRecord?repo=" + enc(did) +
-              "&collection=one.atpage.page&rkey=self").then(function (record) {
-              return { did: did, doc: doc_ok, status: record.status, text: record.text };
-            });
-          });
-        });
-        // Failures are left to the app, which then asks again itself.
-        profile.catch(function () {});
-        page.catch(function () {});
-        window.__atpagePrefetch = { actor: s, profile: profile, page: page };
-      })();
-    </script>
-    <style>
-      #boot {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        pointer-events: none;
-      }
-      #boot svg {
-        width: 56px;
-        height: 56px;
-        opacity: 0;
-        animation: boot-in 0.3s ease-out 0.15s forwards, boot-pulse 1.4s ease-in-out 0.45s infinite;
-      }
-      @keyframes boot-in { to { opacity: 1; } }
-      @keyframes boot-pulse { 50% { opacity: 0.45; } }
-      @media (prefers-reduced-motion: reduce) {
-        #boot svg { animation: boot-in 0.3s ease-out 0.15s forwards; }
-      }
-      html:not(.boot-page) #boot .pg-sk,
-      html.boot-page #boot svg { display: none; }
-      html.boot-page #boot { display: block; overflow: hidden; }
+				var enc = encodeURIComponent;
+				function get(url) {
+					return fetch(url).then(function (r) {
+						return r.text().then(function (text) {
+							return { status: r.status, text: text };
+						});
+					});
+				}
+				function cachedPds(did) {
+					try {
+						var c = JSON.parse(localStorage.getItem("atpage.identity.dids") || "{}")[did];
+						return c && Date.now() - c.at_ms < 864e5 ? c.pds : null;
+					} catch (e) {
+						return null;
+					}
+				}
+				function docUrl(did) {
+					if (did.indexOf("did:plc:") === 0) return "https://plc.directory/" + did;
+					var host = did.indexOf("did:web:") === 0 ? did.slice(8) : "";
+					if (!host || host.indexOf(":") >= 0) return null;
+					return "https://" + host.replace(/%3a/gi, ":") + "/.well-known/did.json";
+				}
+				function pdsOf(doc) {
+					var s = (doc.service || []).filter(function (s) {
+						return /#atproto_pds$/.test(s.id || "") || s.type === "AtprotoPersonalDataServer";
+					})[0];
+					var e = s && s.serviceEndpoint;
+					return typeof e === "string" && /^https:\/\/[^\/]/.test(e) ? e.replace(/\/+$/, "") : null;
+				}
+				var profile = get(
+					"https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=" + enc(s),
+				);
+				var page = profile.then(function (p) {
+					if (p.status !== 200) throw p;
+					var did = JSON.parse(p.text).did;
+					var pds = cachedPds(did);
+					var url = pds ? null : docUrl(did);
+					if (!pds && !url) throw did;
+					return (url ? get(url) : Promise.resolve(null)).then(function (doc) {
+						var doc_ok = doc && doc.status === 200 ? doc.text : null;
+						pds = pds || (doc_ok && pdsOf(JSON.parse(doc_ok)));
+						if (!pds) throw did;
+						return get(
+							pds +
+								"/xrpc/com.atproto.repo.getRecord?repo=" +
+								enc(did) +
+								"&collection=one.atpage.page&rkey=self",
+						).then(function (record) {
+							return { did: did, doc: doc_ok, status: record.status, text: record.text };
+						});
+					});
+				});
+				// Failures are left to the app, which then asks again itself.
+				profile.catch(function () {});
+				page.catch(function () {});
+				window.__atpagePrefetch = { actor: s, profile: profile, page: page };
+			})();
+		</script>
+		<style>
+			#boot {
+				position: fixed;
+				inset: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				pointer-events: none;
+			}
+			#boot svg {
+				width: 56px;
+				height: 56px;
+				opacity: 0;
+				animation:
+					boot-in 0.3s ease-out 0.15s forwards,
+					boot-pulse 1.4s ease-in-out 0.45s infinite;
+			}
+			@keyframes boot-in {
+				to {
+					opacity: 1;
+				}
+			}
+			@keyframes boot-pulse {
+				50% {
+					opacity: 0.45;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				#boot svg {
+					animation: boot-in 0.3s ease-out 0.15s forwards;
+				}
+			}
+			html:not(.boot-page) #boot .pg-sk,
+			html.boot-page #boot svg {
+				display: none;
+			}
+			html.boot-page #boot {
+				display: block;
+				overflow: hidden;
+			}
 
-      /* The skeleton of a user's page (`/:handle`) in the default style
+			/* The skeleton of a user's page (`/:handle`) in the default style
          (Paper & Rust, `paper_css!` in src/pages/home.rs). The same markup
          is the app's loading view: `page_skeleton` in src/pages/atpage.rs;
          change both together. */
-      .pg-sk {
-        --sk-paper: #f6f1e8;
-        --sk-glow: rgb(183 65 14 / 0.16);
-        --sk-block: rgb(31 45 51 / 0.08);
-        --sk-card: #fff;
-        min-height: 100vh;
-        background: radial-gradient(ellipse 90% 260px at 50% -80px, var(--sk-glow), transparent 70%), var(--sk-paper);
-      }
-      @media (prefers-color-scheme: dark) {
-        .pg-sk {
-          --sk-paper: #11232b;
-          --sk-glow: rgb(183 65 14 / 0.28);
-          --sk-block: rgb(237 231 221 / 0.08);
-          --sk-card: #1a323c;
-        }
-      }
-      .pg-sk-in {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 14px;
-        max-width: 560px;
-        margin: 0 auto;
-        padding: 28px 16px 24px;
-      }
-      .sk {
-        display: block;
-        background: var(--sk-block);
-        border-radius: 8px;
-        animation: sk-pulse 1.4s ease-in-out infinite;
-      }
-      .sk-avatar { width: 72px; height: 72px; border-radius: 999px; margin-bottom: 4px; }
-      .sk-name { width: 180px; height: 28px; }
-      .sk-line { width: min(100%, 30rem); height: 12px; }
-      .sk-short { width: min(70%, 20rem); }
-      .sk-row { display: flex; gap: 8px; margin-top: 4px; }
-      .sk-ico { width: 40px; height: 40px; border-radius: 999px; }
-      .sk-card { width: 100%; height: 96px; border-radius: 16px; background: var(--sk-card); }
-      @keyframes sk-pulse { 50% { opacity: 0.55; } }
-      @media (prefers-reduced-motion: reduce) {
-        .sk { animation: none; }
-      }
-    </style>
-    <title>ATPage</title>
-  </head>
-  <body>
-    <!-- Shown until the app mounts; `main` removes it. -->
-    <div id="boot" role="status" aria-label="Loading">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="224" fill="#B7410E"/><g transform="translate(-26.988 -26.988) scale(1.053)" fill="#FFFFFF"><path d="M512 500C480 476 422.4 437.6 432 380 438.4 336.8 489.6 328.8 512 368.8 534.4 328.8 585.6 336.8 592 380 601.6 437.6 544 476 512 500Z"/><path d="M524 512C548 480 586.4 422.4 644 432 687.2 438.4 695.2 489.6 655.2 512 695.2 534.4 687.2 585.6 644 592 586.4 601.6 548 544 524 512Z"/><path d="M512 524C544 548 601.6 586.4 592 644 585.6 687.2 534.4 695.2 512 655.2 489.6 695.2 438.4 687.2 432 644 422.4 586.4 480 548 512 524Z"/><path d="M500 512C476 544 437.6 601.6 380 592 336.8 585.6 328.8 534.4 368.8 512 328.8 489.6 336.8 438.4 380 432 437.6 422.4 476 480 500 512Z"/><path d="M512 512C582 582 682 637 757 592C792 570 802 542 802 512A290 290 0 1 0 648.1 768.1" fill="none" stroke="#FFFFFF" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
-      <div class="pg-sk"><div class="pg-sk-in">
-        <span class="sk sk-avatar"></span>
-        <span class="sk sk-name"></span>
-        <span class="sk sk-line"></span>
-        <span class="sk sk-line sk-short"></span>
-        <div class="sk-row"><span class="sk sk-ico"></span><span class="sk sk-ico"></span><span class="sk sk-ico"></span><span class="sk sk-ico"></span></div>
-        <span class="sk sk-card"></span>
-        <span class="sk sk-card"></span>
-        <span class="sk sk-card"></span>
-      </div></div>
-    </div>
-    <noscript>ATPage needs JavaScript and WebAssembly to run.</noscript>
-  </body>
+			.pg-sk {
+				--sk-paper: #f6f1e8;
+				--sk-glow: rgb(183 65 14 / 0.16);
+				--sk-block: rgb(31 45 51 / 0.08);
+				--sk-card: #fff;
+				min-height: 100vh;
+				background:
+					radial-gradient(ellipse 90% 260px at 50% -80px, var(--sk-glow), transparent 70%),
+					var(--sk-paper);
+			}
+			@media (prefers-color-scheme: dark) {
+				.pg-sk {
+					--sk-paper: #11232b;
+					--sk-glow: rgb(183 65 14 / 0.28);
+					--sk-block: rgb(237 231 221 / 0.08);
+					--sk-card: #1a323c;
+				}
+			}
+			.pg-sk-in {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 14px;
+				max-width: 560px;
+				margin: 0 auto;
+				padding: 28px 16px 24px;
+			}
+			.sk {
+				display: block;
+				background: var(--sk-block);
+				border-radius: 8px;
+				animation: sk-pulse 1.4s ease-in-out infinite;
+			}
+			.sk-avatar {
+				width: 72px;
+				height: 72px;
+				border-radius: 999px;
+				margin-bottom: 4px;
+			}
+			.sk-name {
+				width: 180px;
+				height: 28px;
+			}
+			.sk-line {
+				width: min(100%, 30rem);
+				height: 12px;
+			}
+			.sk-short {
+				width: min(70%, 20rem);
+			}
+			.sk-row {
+				display: flex;
+				gap: 8px;
+				margin-top: 4px;
+			}
+			.sk-ico {
+				width: 40px;
+				height: 40px;
+				border-radius: 999px;
+			}
+			.sk-card {
+				width: 100%;
+				height: 96px;
+				border-radius: 16px;
+				background: var(--sk-card);
+			}
+			@keyframes sk-pulse {
+				50% {
+					opacity: 0.55;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.sk {
+					animation: none;
+				}
+			}
+		</style>
+		<title>ATPage</title>
+	</head>
+	<body>
+		<!-- Shown until the app mounts; `main` removes it. -->
+		<div id="boot" role="status" aria-label="Loading">
+			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" aria-hidden="true">
+				<rect width="1024" height="1024" rx="224" fill="#B7410E" />
+				<g transform="translate(-26.988 -26.988) scale(1.053)" fill="#FFFFFF">
+					<path
+						d="M512 500C480 476 422.4 437.6 432 380 438.4 336.8 489.6 328.8 512 368.8 534.4 328.8 585.6 336.8 592 380 601.6 437.6 544 476 512 500Z"
+					/>
+					<path
+						d="M524 512C548 480 586.4 422.4 644 432 687.2 438.4 695.2 489.6 655.2 512 695.2 534.4 687.2 585.6 644 592 586.4 601.6 548 544 524 512Z"
+					/>
+					<path
+						d="M512 524C544 548 601.6 586.4 592 644 585.6 687.2 534.4 695.2 512 655.2 489.6 695.2 438.4 687.2 432 644 422.4 586.4 480 548 512 524Z"
+					/>
+					<path
+						d="M500 512C476 544 437.6 601.6 380 592 336.8 585.6 328.8 534.4 368.8 512 328.8 489.6 336.8 438.4 380 432 437.6 422.4 476 480 500 512Z"
+					/>
+					<path
+						d="M512 512C582 582 682 637 757 592C792 570 802 542 802 512A290 290 0 1 0 648.1 768.1"
+						fill="none"
+						stroke="#FFFFFF"
+						stroke-width="62"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</g>
+			</svg>
+			<div class="pg-sk">
+				<div class="pg-sk-in">
+					<span class="sk sk-avatar"></span>
+					<span class="sk sk-name"></span>
+					<span class="sk sk-line"></span>
+					<span class="sk sk-line sk-short"></span>
+					<div class="sk-row">
+						<span class="sk sk-ico"></span><span class="sk sk-ico"></span
+						><span class="sk sk-ico"></span><span class="sk sk-ico"></span>
+					</div>
+					<span class="sk sk-card"></span>
+					<span class="sk sk-card"></span>
+					<span class="sk sk-card"></span>
+				</div>
+			</div>
+		</div>
+		<noscript>ATPage needs JavaScript and WebAssembly to run.</noscript>
+	</body>
 </html>

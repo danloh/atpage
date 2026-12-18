@@ -44,21 +44,34 @@ pub fn StepLogs(steps: Vec<StepLog>) -> impl IntoView {
 				.into_iter()
 				.map(|s| {
 					let failed = s.status == StepStatus::Failed;
-					let detail = s.detail.as_ref().map(|d| serde_json::to_string_pretty(d).unwrap_or_default());
+					let detail = s
+						.detail
+						.as_ref()
+						.map(|d| serde_json::to_string_pretty(d).unwrap_or_default());
 					view! {
-						<li class="border-l-2 pl-2" class:border-error=failed class:border-base-300=!failed>
+						<li
+							class="border-l-2 pl-2"
+							class:border-error=failed
+							class:border-base-300=!failed
+						>
 							<span class="font-mono">{s.id}</span>
 							" "
 							<span class="opacity-60">{s.type_}</span>
 							" · "
 							<span class:text-error=failed>{step_status_text(s.status)}</span>
-							{s.error.map(|e| view! { <div class="text-error break-words">{e}</div> })}
+							{s
+								.error
+								.map(|e| view! { <div class="text-error break-words">{e}</div> })}
 							{detail
 								.map(|d| {
 									view! {
 										<details>
-											<summary class="cursor-pointer opacity-60">"details"</summary>
-											<pre class="text-xs whitespace-pre-wrap break-all bg-base-200 p-1 rounded">{d}</pre>
+											<summary class="cursor-pointer opacity-60">
+												"details"
+											</summary>
+											<pre class="text-xs whitespace-pre-wrap break-all bg-base-200 p-1 rounded">
+												{d}
+											</pre>
 										</details>
 									}
 								})}
@@ -95,10 +108,23 @@ pub fn step_tree(steps: &[Step]) -> AnyView {
 					view! {
 						<li>
 							{step_text(s)}
-							{s.comment().map(|c| view! { <span class="opacity-60">" — " {c.to_string()}</span> })}
+							{s
+								.comment()
+								.map(|c| {
+									view! {
+										<span class="opacity-60">" — " {c.to_string()}</span>
+									}
+								})}
 							{branches
 								.into_iter()
-								.map(|(label, tree)| view! { <div class="mt-1"><span class="text-xs opacity-60">{label}</span>{tree}</div> })
+								.map(|(label, tree)| {
+									view! {
+										<div class="mt-1">
+											<span class="text-xs opacity-60">{label}</span>
+											{tree}
+										</div>
+									}
+								})
 								.collect_view()}
 						</li>
 					}

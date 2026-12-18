@@ -274,7 +274,8 @@ fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 			let input = if fl.kind == Kind::Text {
 				view! { <input class=INPUT prop:value=init on:input=on_input /> }.into_any()
 			} else {
-				view! { <textarea class=AREA rows="3" prop:value=init on:input=on_input></textarea> }.into_any()
+				view! { <textarea class=AREA rows="3" prop:value=init on:input=on_input /> }
+					.into_any()
 			};
 			view! { <label class="block">{label}{input}</label> }.into_any()
 		}
@@ -306,7 +307,9 @@ fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 						type="checkbox"
 						class="checkbox checkbox-sm"
 						prop:checked=init
-						on:change=move |ev| ed.set(&o, key, event_target_checked(&ev).then_some(json!(true)))
+						on:change=move |ev| {
+							ed.set(&o, key, event_target_checked(&ev).then_some(json!(true)))
+						}
 					/>
 					{fl.label}
 				</label>
@@ -326,10 +329,23 @@ fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 							ed.set(&o, key, if v.is_empty() { None } else { Some(json!(v)) });
 						}
 					>
-						{(!required).then(|| view! { <option value="" selected=init.is_empty()>"(default)"</option> })}
+						{(!required)
+							.then(|| {
+								view! {
+									<option value="" selected=init.is_empty()>
+										"(default)"
+									</option>
+								}
+							})}
 						{opts
 							.iter()
-							.map(|x| view! { <option value=*x selected=init == *x>{*x}</option> })
+							.map(|x| {
+								view! {
+									<option value=*x selected=init == *x>
+										{*x}
+									</option>
+								}
+							})
 							.collect_view()}
 					</select>
 				</label>
@@ -357,8 +373,7 @@ fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 								Err(_) => bad.set(true),
 							}
 						}
-					></textarea>
-					<Show when=move || bad.get()>
+					/> <Show when=move || bad.get()>
 						<span class="text-xs text-error">"Not valid JSON (not applied)."</span>
 					</Show>
 				</label>
@@ -440,18 +455,28 @@ fn rows_view(
 								class="input input-xs input-bordered flex-1 min-w-24"
 								placeholder=*label
 								prop:value=init
-								on:input=move |ev| ed.set(&r, key, Some(json!(event_target_value(&ev))))
+								on:input=move |ev| {
+									ed.set(&r, key, Some(json!(event_target_value(&ev))))
+								}
 							/>
 						}
 						.into_any(),
 						Some(opts) => view! {
 							<select
 								class="select select-xs select-bordered"
-								on:change=move |ev| ed.set(&r, key, Some(json!(event_target_value(&ev))))
+								on:change=move |ev| {
+									ed.set(&r, key, Some(json!(event_target_value(&ev))))
+								}
 							>
 								{opts
 									.iter()
-									.map(|x| view! { <option value=*x selected=init == *x>{*x}</option> })
+									.map(|x| {
+										view! {
+											<option value=*x selected=init == *x>
+												{*x}
+											</option>
+										}
+									})
 									.collect_view()}
 							</select>
 						}
@@ -468,7 +493,9 @@ fn rows_view(
 							type="checkbox"
 							class="checkbox checkbox-xs"
 							prop:checked=init
-							on:change=move |ev| ed.set(&r, fk, event_target_checked(&ev).then_some(json!(true)))
+							on:change=move |ev| {
+								ed.set(&r, fk, event_target_checked(&ev).then_some(json!(true)))
+							}
 						/>
 						"Aa"
 					</label>
@@ -477,13 +504,23 @@ fn rows_view(
 			let (o, key) = (obj.clone(), fl.key);
 			view! {
 				<div class="flex flex-wrap gap-1 items-center">
-					{cells}
-					{flag_view}
-					<button class="btn btn-xs btn-ghost" on:click=move |_| ed.edit_array(&o, key, |a| {
-						if i < a.len() {
-							a.remove(i);
+					{cells} {flag_view}
+					<button
+						class="btn btn-xs btn-ghost"
+						on:click=move |_| {
+							ed.edit_array(
+								&o,
+								key,
+								|a| {
+									if i < a.len() {
+										a.remove(i);
+									}
+								},
+							)
 						}
-					})>"✕"</button>
+					>
+						"✕"
+					</button>
 				</div>
 			}
 		})
@@ -498,7 +535,12 @@ fn rows_view(
 		<div class="space-y-1">
 			<span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span>
 			{rows}
-			<button class="btn btn-xs" on:click=move |_| ed.edit_array(&o, key, |a| a.push(blank.clone()))>"+ Add"</button>
+			<button
+				class="btn btn-xs"
+				on:click=move |_| ed.edit_array(&o, key, |a| a.push(blank.clone()))
+			>
+				"+ Add"
+			</button>
 		</div>
 	}
 	.into_any()
@@ -532,18 +574,45 @@ fn step_card(
 					prop:value=id
 					on:input=move |ev| ed.set(&id_ptr, "id", Some(json!(event_target_value(&ev))))
 				/>
-				<span class="flex-1"></span>
-				<button class="btn btn-xs btn-ghost" disabled=i == 0 on:click=move |_| ed.edit_array(&o1, list_key, |a| a.swap(i, i - 1))>
+				<span class="flex-1" />
+				<button
+					class="btn btn-xs btn-ghost"
+					disabled=i == 0
+					on:click=move |_| ed.edit_array(&o1, list_key, |a| a.swap(i, i - 1))
+				>
 					"↑"
 				</button>
-				<button class="btn btn-xs btn-ghost" disabled=last on:click=move |_| ed.edit_array(&o2, list_key, |a| a.swap(i, i + 1))>
+				<button
+					class="btn btn-xs btn-ghost"
+					disabled=last
+					on:click=move |_| ed.edit_array(&o2, list_key, |a| a.swap(i, i + 1))
+				>
 					"↓"
 				</button>
-				<button class="btn btn-xs btn-ghost" title="Remove" on:click=move |_| ed.edit_array(&o3, list_key, |a| {
-					a.remove(i);
-				})>"✕"</button>
+				<button
+					class="btn btn-xs btn-ghost"
+					title="Remove"
+					on:click=move |_| {
+						ed.edit_array(
+							&o3,
+							list_key,
+							|a| {
+								a.remove(i);
+							},
+						)
+					}
+				>
+					"✕"
+				</button>
 			</div>
-			{unsupported.then(|| view! { <p class="text-sm text-warning">"Hook steps are not supported in this app; edit as JSON."</p> })}
+			{unsupported
+				.then(|| {
+					view! {
+						<p class="text-sm text-warning">
+							"Hook steps are not supported in this app; edit as JSON."
+						</p>
+					}
+				})}
 			{fl.into_iter().map(|x| field_view(ed, ptr.clone(), x, depth)).collect_view()}
 			<input
 				class="input input-xs input-bordered w-full"
@@ -580,19 +649,23 @@ fn step_list(ed: Ed, obj: String, key: &'static str, depth: usize) -> AnyView {
 					if ty.is_empty() {
 						return;
 					}
-					// Back to "+ Add a step…": this picker is not re-rendered.
 					event_target::<web_sys::HtmlSelectElement>(&ev).set_value("");
 					let step = ed.draft.with_untracked(|d| new_step(&ty, d));
 					ed.edit_array(&o, key, |a| a.push(step));
 				}
 			>
-				<option value="" selected=true>{if depth > 1 { "+ Add a step here…" } else { "+ Add a step…" }}</option>
+				<option value="" selected=true>
+					{if depth > 1 { "+ Add a step here…" } else { "+ Add a step…" }}
+				</option>
 				{ADDABLE
 					.iter()
 					.map(|(group, types)| {
 						view! {
 							<optgroup label=*group>
-								{types.iter().map(|ty| view! { <option value=*ty>{short(ty)}</option> }).collect_view()}
+								{types
+									.iter()
+									.map(|ty| view! { <option value=*ty>{short(ty)}</option> })
+									.collect_view()}
 							</optgroup>
 						}
 					})
@@ -651,7 +724,16 @@ fn trigger_view(
 		];
 		let select = view! {
 			<select class="select select-sm select-bordered w-full" on:change=choose>
-				{options.iter().map(|(v, l)| view! { <option value=*v selected=ty == *v>{*l}</option> }).collect_view()}
+				{options
+					.iter()
+					.map(|(v, l)| {
+						view! {
+							<option value=*v selected=ty == *v>
+								{*l}
+							</option>
+						}
+					})
+					.collect_view()}
 			</select>
 		};
 		let form = match ty.as_str() {
@@ -667,18 +749,25 @@ fn trigger_view(
 								prop:checked=has(o)
 								on:change=move |ev| {
 									let on = event_target_checked(&ev);
-									ed.draft.update(|d| {
-										let mut list: Vec<String> = d["trigger"]["operations"]
-											.as_array()
-											.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
-											.unwrap_or_default();
-										list.retain(|x| x != o);
-										if on {
-											list.push(o.to_string());
-										}
-										list.sort_by_key(|x| ["create", "update", "delete"].iter().position(|y| y == x));
-										d["trigger"]["operations"] = json!(list);
-									});
+									ed.draft
+										.update(|d| {
+											let mut list: Vec<String> = d["trigger"]["operations"]
+												.as_array()
+												.map(|a| {
+													a.iter()
+														.filter_map(|x| x.as_str().map(str::to_string))
+														.collect()
+												})
+												.unwrap_or_default();
+											list.retain(|x| x != o);
+											if on {
+												list.push(o.to_string());
+											}
+											list.sort_by_key(|x| {
+												["create", "update", "delete"].iter().position(|y| y == x)
+											});
+											d["trigger"]["operations"] = json!(list);
+										});
 								}
 							/>
 							{o}
@@ -712,17 +801,25 @@ fn trigger_view(
 							class=INPUT
 							list="collections"
 							prop:value=ed.read_str("/trigger/collection")
-							on:input=move |ev| ed.set("/trigger", "collection", Some(json!(event_target_value(&ev))))
+							on:input=move |ev| {
+								ed.set(
+									"/trigger",
+									"collection",
+									Some(json!(event_target_value(&ev))),
+								)
+							}
 						/>
 						<datalist id="collections">
-							<option value="app.bsky.feed.post"></option>
-							<option value="app.bsky.feed.like"></option>
-							<option value="app.bsky.feed.repost"></option>
-							<option value="app.bsky.graph.follow"></option>
-							<option value="app.atpage.pageItem"></option>
+							<option value="app.bsky.feed.post" />
+							<option value="app.bsky.feed.like" />
+							<option value="app.bsky.feed.repost" />
+							<option value="app.bsky.graph.follow" />
+							<option value="app.atpage.pageItem" />
 						</datalist>
 					</label>
-					<div class="flex gap-3">{op_box("create")}{op_box("update")}{op_box("delete")}</div>
+					<div class="flex gap-3">
+						{op_box("create")}{op_box("update")}{op_box("delete")}
+					</div>
 					<label class="block">
 						<span class="text-xs opacity-70">"By"</span>
 						<select
@@ -736,8 +833,12 @@ fn trigger_view(
 								ed.reshape();
 							}
 						>
-							<option value="self" selected=actors != "dids">"Me"</option>
-							<option value="dids" selected=actors == "dids">"These accounts"</option>
+							<option value="self" selected=actors != "dids">
+								"Me"
+							</option>
+							<option value="dids" selected=actors == "dids">
+								"These accounts"
+							</option>
 						</select>
 					</label>
 					{(actors == "dids")
@@ -750,9 +851,11 @@ fn trigger_view(
 										rows="3"
 										placeholder="alice.bsky.social\n@bob.example.com\ndid:plc:…"
 										prop:value=dids
-										on:input=move |ev| did_text.set_value(event_target_value(&ev))
+										on:input=move |ev| {
+											did_text.set_value(event_target_value(&ev))
+										}
 										on:change=resolve
-									></textarea>
+									/>
 									<p class="text-xs opacity-60 mt-1">
 										"Handles (with or without @) or DIDs, one per line or separated by commas or spaces. When you leave the box, each is looked up and saved as its DID, so the list shows DIDs afterwards; a handle that can't be found is reported here."
 									</p>
@@ -770,7 +873,17 @@ fn trigger_view(
 							type="number"
 							class=INPUT
 							prop:value=ed.read_str("/trigger/everyMinutes")
-							on:input=move |ev| ed.set("/trigger", "everyMinutes", event_target_value(&ev).trim().parse::<i64>().ok().map(|n| json!(n)))
+							on:input=move |ev| {
+								ed.set(
+									"/trigger",
+									"everyMinutes",
+									event_target_value(&ev)
+										.trim()
+										.parse::<i64>()
+										.ok()
+										.map(|n| json!(n)),
+								)
+							}
 						/>
 					</label>
 					<label class="block">
@@ -814,7 +927,9 @@ fn trigger_view(
 							.iter()
 							.map(|r| {
 								let r: &'static str = r;
-								let on = reasons.as_array().is_some_and(|a| a.iter().any(|x| x == r));
+								let on = reasons
+									.as_array()
+									.is_some_and(|a| a.iter().any(|x| x == r));
 								view! {
 									<label class="flex items-center gap-1 text-sm">
 										<input
@@ -823,17 +938,22 @@ fn trigger_view(
 											prop:checked=on
 											on:change=move |ev| {
 												let on = event_target_checked(&ev);
-												ed.draft.update(|d| {
-													let mut list: Vec<String> = d["trigger"]["reasons"]
-														.as_array()
-														.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
-														.unwrap_or_default();
-													list.retain(|x| x != r);
-													if on {
-														list.push(r.to_string());
-													}
-													d["trigger"]["reasons"] = json!(list);
-												});
+												ed.draft
+													.update(|d| {
+														let mut list: Vec<String> = d["trigger"]["reasons"]
+															.as_array()
+															.map(|a| {
+																a.iter()
+																	.filter_map(|x| x.as_str().map(str::to_string))
+																	.collect()
+															})
+															.unwrap_or_default();
+														list.retain(|x| x != r);
+														if on {
+															list.push(r.to_string());
+														}
+														d["trigger"]["reasons"] = json!(list);
+													});
 											}
 										/>
 										{r}
@@ -843,7 +963,9 @@ fn trigger_view(
 							.collect_view()}
 					</div>
 					<label class="block">
-						<span class="text-xs opacity-70">"Other reasons (comma separated, for kinds Bluesky adds later)"</span>
+						<span class="text-xs opacity-70">
+							"Other reasons (comma separated, for kinds Bluesky adds later)"
+						</span>
 						<input
 							class=INPUT
 							placeholder="e.g. like-via-repost"
@@ -854,29 +976,41 @@ fn trigger_view(
 									.map(|r| r.trim().to_lowercase())
 									.filter(|r| !r.is_empty())
 									.collect();
-								ed.draft.update(|d| {
-									let mut list: Vec<String> = d["trigger"]["reasons"]
-										.as_array()
-										.map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
-										.unwrap_or_default();
-									list.retain(|x| KNOWN_NOTIFICATION_REASONS.contains(&x.as_str()));
-									for r in typed {
-										if !list.contains(&r) {
-											list.push(r);
+								ed.draft
+									.update(|d| {
+										let mut list: Vec<String> = d["trigger"]["reasons"]
+											.as_array()
+											.map(|a| {
+												a.iter()
+													.filter_map(|x| x.as_str().map(str::to_string))
+													.collect()
+											})
+											.unwrap_or_default();
+										list.retain(|x| {
+											KNOWN_NOTIFICATION_REASONS.contains(&x.as_str())
+										});
+										for r in typed {
+											if !list.contains(&r) {
+												list.push(r);
+											}
 										}
-									}
-									d["trigger"]["reasons"] = json!(list);
-								});
+										d["trigger"]["reasons"] = json!(list);
+									});
 							}
 						/>
 					</label>
-					<p class="text-xs opacity-60">"Checked every minute while atpage is open; your own posts are skipped."</p>
+					<p class="text-xs opacity-60">
+						"Checked every minute while atpage is open; your own posts are skipped."
+					</p>
 				}
 				.into_any()
 			}
 			_ => view! { <p class="text-sm opacity-70">"Run it from the Automations screen with Run now."</p> }.into_any(),
 		};
-		view! { {select}{form} }
+		view! {
+			{select}
+			{form}
+		}
 	}
 }
 
@@ -1091,23 +1225,33 @@ pub fn AutomationEditPage() -> impl IntoView {
 					<div class="flex flex-wrap items-center gap-2">
 						<span class="font-mono text-sm">{name.clone()}</span>
 						{if set {
-							view! { <span class="badge badge-sm badge-success">"set on this device"</span> }.into_any()
+							view! {
+								<span class="badge badge-sm badge-success">
+									"set on this device"
+								</span>
+							}
+								.into_any()
 						} else {
-							view! { <span class="badge badge-sm badge-warning">"not set"</span> }.into_any()
+							view! { <span class="badge badge-sm badge-warning">"not set"</span> }
+								.into_any()
 						}}
 						<input
 							type="password"
 							class="input input-xs input-bordered flex-1"
 							placeholder="Value"
-							prop:value=secret_inputs.with_untracked(|m| m.get(&name).cloned().unwrap_or_default())
+							prop:value=secret_inputs
+								.with_untracked(|m| m.get(&name).cloned().unwrap_or_default())
 							on:input=move |ev| {
 								let v = event_target_value(&ev);
-								secret_inputs.update(|m| {
-									m.insert(n1.clone(), v);
-								});
+								secret_inputs
+									.update(|m| {
+										m.insert(n1.clone(), v);
+									});
 							}
 						/>
-						<button class="btn btn-xs" on:click=save_one>"Save"</button>
+						<button class="btn btn-xs" on:click=save_one>
+							"Save"
+						</button>
 					</div>
 				}
 			})
@@ -1146,7 +1290,10 @@ pub fn AutomationEditPage() -> impl IntoView {
 		view! {
 			<label class="block">
 				<span class="text-xs opacity-70">"Name *"</span>
-				<input class=INPUT prop:value=ed.read_str("/name") on:input=move |ev| ed.set("", "name", Some(json!(event_target_value(&ev))))
+				<input
+					class=INPUT
+					prop:value=ed.read_str("/name")
+					on:input=move |ev| ed.set("", "name", Some(json!(event_target_value(&ev))))
 				/>
 			</label>
 			<label class="block">
@@ -1159,7 +1306,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 						let v = event_target_value(&ev);
 						ed.set("", "description", (!v.is_empty()).then(|| json!(v)));
 					}
-				></textarea>
+				/>
 			</label>
 			<div class="flex flex-wrap gap-4">
 				{bool_box("enabled", "On", true)}
@@ -1178,10 +1325,14 @@ pub fn AutomationEditPage() -> impl IntoView {
 						rows="24"
 						prop:value=move || json_text.get()
 						on:input=move |ev| json_text.set(event_target_value(&ev))
-					></textarea>
+					/>
 					<div class="flex gap-2">
-						<button class="btn btn-sm btn-primary" on:click=apply_json>"Apply"</button>
-						<button class="btn btn-sm btn-ghost" on:click=move |_| json_mode.set(false)>"Cancel"</button>
+						<button class="btn btn-sm btn-primary" on:click=apply_json>
+							"Apply"
+						</button>
+						<button class="btn btn-sm btn-ghost" on:click=move |_| json_mode.set(false)>
+							"Cancel"
+						</button>
 					</div>
 				</section>
 			}
@@ -1196,11 +1347,18 @@ pub fn AutomationEditPage() -> impl IntoView {
 			<section class="space-y-2">
 				<h2 class="font-semibold">"Steps"</h2>
 				<details class="text-xs bg-base-200 rounded p-2">
-					<summary class="cursor-pointer opacity-80">"Placeholders you can use in fields"</summary>
+					<summary class="cursor-pointer opacity-80">
+						"Placeholders you can use in fields"
+					</summary>
 					<dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 mt-2">
 						{PLACEHOLDER_HELP
 							.iter()
-							.map(|(p, what)| view! { <dt class="font-mono">{*p}</dt><dd class="opacity-70">{*what}</dd> })
+							.map(|(p, what)| {
+								view! {
+									<dt class="font-mono">{*p}</dt>
+									<dd class="opacity-70">{*what}</dd>
+								}
+							})
 							.collect_view()}
 					</dl>
 					<p class="opacity-60 mt-2">
@@ -1213,17 +1371,17 @@ pub fn AutomationEditPage() -> impl IntoView {
 		.into_any()
 	};
 
-	let issues = move || {
-		match checked.get() {
+	let issues = move || match checked.get() {
 		Ok(a) => view! { <div class="alert alert-success text-sm">{summary(&a)}</div> }.into_any(),
 		Err(list) => view! {
 			<div class="alert alert-warning text-sm block">
 				<b>"To fix:"</b>
-				<ul class="list-disc ml-5">{list.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}</ul>
+				<ul class="list-disc ml-5">
+					{list.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}
+				</ul>
 			</div>
 		}
 		.into_any(),
-	}
 	};
 
 	let leaks_view = move || {
@@ -1231,14 +1389,26 @@ pub fn AutomationEditPage() -> impl IntoView {
 		(!list.is_empty()).then(|| {
 			view! {
 				<div class="alert alert-error text-sm block">
-					<b>"Possible plaintext secrets: automations are public records, anyone can read them."</b>
+					<b>
+						"Possible plaintext secrets: automations are public records, anyone can read them."
+					</b>
 					<ul class="list-disc ml-5">
 						{list
 							.into_iter()
-							.map(|w| view! { <li><span class="font-semibold">{w.place}</span>": "{w.reason}</li> })
+							.map(|w| {
+								view! {
+									<li>
+										<span class="font-semibold">{w.place}</span>
+										": "
+										{w.reason}
+									</li>
+								}
+							})
 							.collect_view()}
 					</ul>
-					<p class="text-xs mt-1">"Save the value as a secret on this device and write {{secret:NAME}} in its place."</p>
+					<p class="text-xs mt-1">
+						"Save the value as a secret on this device and write {{secret:NAME}} in its place."
+					</p>
 				</div>
 			}
 		})
@@ -1267,14 +1437,25 @@ pub fn AutomationEditPage() -> impl IntoView {
 		<Nav active="/automations" />
 		<main class="w-full max-w-2xl mx-auto p-3 space-y-3">
 			<div class="flex items-center gap-2">
-				<h1 class="text-xl font-bold flex-1">{if editing { "Edit automation" } else { "New automation" }}</h1>
+				<h1 class="text-xl font-bold flex-1">
+					{if editing { "Edit automation" } else { "New automation" }}
+				</h1>
 				<Show when=move || !json_mode.get()>
-					<button class="btn btn-sm btn-ghost" on:click=open_json>"Edit as JSON"</button>
+					<button class="btn btn-sm btn-ghost" on:click=open_json>
+						"Edit as JSON"
+					</button>
 				</Show>
 			</div>
 			{move || fill.get().map(|f| view! { <div class="alert alert-info text-sm">{f}</div> })}
-			{move || error.get().map(|e| view! { <div class="alert alert-error text-sm break-words">{e}</div> })}
-			<Show when=move || loaded.get() fallback=|| view! { <span class="loading loading-dots"></span> }>
+			{move || {
+				error
+					.get()
+					.map(|e| view! { <div class="alert alert-error text-sm break-words">{e}</div> })
+			}}
+			<Show
+				when=move || loaded.get()
+				fallback=|| view! { <span class="loading loading-dots" /> }
+			>
 				{form}
 				{issues}
 				{leaks_view}
@@ -1282,14 +1463,18 @@ pub fn AutomationEditPage() -> impl IntoView {
 				<div class="action-bar">
 					<button
 						class="btn btn-sm"
-						disabled=move || busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+						disabled=move || {
+							busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+						}
 						on:click=test
 					>
 						"Test in dry run"
 					</button>
 					<button
 						class="btn btn-sm btn-primary"
-						disabled=move || busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+						disabled=move || {
+							busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+						}
 						on:click=save
 					>
 						"Save"

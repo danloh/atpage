@@ -65,8 +65,8 @@ mod tests {
 	use std::cell::Cell;
 	use std::rc::Rc;
 
-	use futures::channel::oneshot;
 	use futures::FutureExt;
+	use futures::channel::oneshot;
 	use futures::executor::block_on;
 
 	use super::*;

@@ -218,7 +218,9 @@ pub fn AutomationPage() -> impl IntoView {
 										<span class="opacity-60">{e.trigger}</span>
 										<span class="opacity-60 ml-auto">{format_ms(e.at)}</span>
 									</summary>
-									{e.error.map(|x| view! { <p class="text-error text-sm">{x}</p> })}
+									{e
+										.error
+										.map(|x| view! { <p class="text-error text-sm">{x}</p> })}
 									<StepLogs steps=e.steps />
 								</details>
 							}
@@ -263,7 +265,10 @@ pub fn AutomationPage() -> impl IntoView {
 								when=move || confirm_copy.get()
 								fallback=move || {
 									view! {
-										<button class="btn btn-sm btn-primary w-fit" on:click=move |_| confirm_copy.set(true)>
+										<button
+											class="btn btn-sm btn-primary w-fit"
+											on:click=move |_| confirm_copy.set(true)
+										>
 											"Use this automation"
 										</button>
 									}
@@ -275,10 +280,19 @@ pub fn AutomationPage() -> impl IntoView {
 									"The copy is saved to your account turned off and in dry run, so you can check and test it first."
 								</p>
 								<div class="flex gap-2">
-									<button class="btn btn-sm btn-primary" disabled=move || busy.get() on:click=copy>
+									<button
+										class="btn btn-sm btn-primary"
+										disabled=move || busy.get()
+										on:click=copy
+									>
 										"Copy to my automations"
 									</button>
-									<button class="btn btn-sm btn-ghost" on:click=move |_| confirm_copy.set(false)>"Cancel"</button>
+									<button
+										class="btn btn-sm btn-ghost"
+										on:click=move |_| confirm_copy.set(false)
+									>
+										"Cancel"
+									</button>
 								</div>
 							</Show>
 						</section>
@@ -301,17 +315,32 @@ pub fn AutomationPage() -> impl IntoView {
 			{main}
 			<Show when=is_owner>
 				<div class="flex gap-2">
-					<a class="btn btn-sm btn-primary" href=edit_href.clone()>"Edit"</a>
-					<button class="btn btn-sm" disabled=move || busy.get() on:click=run_now>"Run now"</button>
-					<button class="btn btn-sm btn-error btn-outline" disabled=move || busy.get() on:click=remove>"Delete"</button>
+					<a class="btn btn-sm btn-primary" href=edit_href.clone()>
+						"Edit"
+					</a>
+					<button class="btn btn-sm" disabled=move || busy.get() on:click=run_now>
+						"Run now"
+					</button>
+					<button
+						class="btn btn-sm btn-error btn-outline"
+						disabled=move || busy.get()
+						on:click=remove
+					>
+						"Delete"
+					</button>
 				</div>
 			</Show>
 			<section>
-				<button class="btn btn-xs btn-ghost" on:click=move |_| show_json.update(|v| *v = !*v)>
+				<button
+					class="btn btn-xs btn-ghost"
+					on:click=move |_| show_json.update(|v| *v = !*v)
+				>
 					{move || if show_json.get() { "Hide JSON" } else { "Show JSON" }}
 				</button>
 				<Show when=move || show_json.get()>
-					<pre class="text-xs whitespace-pre-wrap break-all bg-base-200 p-2 rounded">{json.clone()}</pre>
+					<pre class="text-xs whitespace-pre-wrap break-all bg-base-200 p-2 rounded">
+						{json.clone()}
+					</pre>
 				</Show>
 			</section>
 		})
@@ -320,12 +349,19 @@ pub fn AutomationPage() -> impl IntoView {
 	view! {
 		<Nav active="/automations" />
 		<main class="w-full max-w-2xl mx-auto p-3 space-y-3">
-			<a class="link link-hover text-sm opacity-70 hover:opacity-100" href=crate::helper::base::href("/automations")>"← Automations"</a>
+			<a
+				class="link link-hover text-sm opacity-70 hover:opacity-100"
+				href=crate::helper::base::href("/automations")
+			>
+				"← Automations"
+			</a>
 			{move || error.get().map(|e| view! { <div class="alert alert-error">{e}</div> })}
-			{move || message.get().map(|m| view! { <div class="alert text-sm break-words">{m}</div> })}
+			{move || {
+				message.get().map(|m| view! { <div class="alert text-sm break-words">{m}</div> })
+			}}
 			{move || {
 				if record.with(|r| r.is_none()) && error.with(|e| e.is_none()) {
-					Some(view! { <span class="loading loading-dots"></span> })
+					Some(view! { <span class="loading loading-dots" /> })
 				} else {
 					None
 				}

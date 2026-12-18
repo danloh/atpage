@@ -57,19 +57,19 @@ fn page_skeleton() -> impl IntoView {
 	view! {
 		<div class="pg-sk" role="status" aria-label="Loading">
 			<div class="pg-sk-in">
-				<span class="sk sk-avatar"></span>
-				<span class="sk sk-name"></span>
-				<span class="sk sk-line"></span>
-				<span class="sk sk-line sk-short"></span>
+				<span class="sk sk-avatar" />
+				<span class="sk sk-name" />
+				<span class="sk sk-line" />
+				<span class="sk sk-line sk-short" />
 				<div class="sk-row">
-					<span class="sk sk-ico"></span>
-					<span class="sk sk-ico"></span>
-					<span class="sk sk-ico"></span>
-					<span class="sk sk-ico"></span>
+					<span class="sk sk-ico" />
+					<span class="sk sk-ico" />
+					<span class="sk sk-ico" />
+					<span class="sk sk-ico" />
 				</div>
-				<span class="sk sk-card"></span>
-				<span class="sk sk-card"></span>
-				<span class="sk sk-card"></span>
+				<span class="sk sk-card" />
+				<span class="sk sk-card" />
+				<span class="sk sk-card" />
 			</div>
 		</div>
 	}
@@ -102,7 +102,7 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 							Some(s) if !s.trim().is_empty() => {
 								(s.starts_with("https://") && s.ends_with(".css"), s)
 							}
-							_ => (false, DEFAULT_STYLE.to_string())
+							_ => (false, DEFAULT_STYLE.to_string()),
 						};
 						view! {
 							{if is_src {
@@ -121,11 +121,17 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 											{
 												let LinkGroups { icons, cards } = group_links(res.links);
 												view! {
-													{(!icons.is_empty()).then(|| view! {
-														<div class="w-full flex flex-wrap items-center justify-center gap-2 at-links-icons">
-															{icons.into_iter().map(|link| view! { <LinkCard link /> }).collect_view()}
-														</div>
-													})}
+													{(!icons.is_empty())
+														.then(|| {
+															view! {
+																<div class="w-full flex flex-wrap items-center justify-center gap-2 at-links-icons">
+																	{icons
+																		.into_iter()
+																		.map(|link| view! { <LinkCard link /> })
+																		.collect_view()}
+																</div>
+															}
+														})}
 													{cards
 														.into_iter()
 														.map(|(category, links)| {
@@ -133,16 +139,19 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 															view! {
 																<div class="w-full flex flex-wrap items-center justify-center gap-2 at-links-cards">
 																	<Show when=move || { is_category }>
-																		<span class=format!("at-cat at-cat-{}", category.replace(" ", ""))>
-																			{category.clone()}
-																		</span>
+																		<span class=format!(
+																			"at-cat at-cat-{}",
+																			category.replace(" ", ""),
+																		)>{category.clone()}</span>
 																	</Show>
-																	{links.into_iter().map(|link| view! { <LinkCard link /> }).collect_view()}
+																	{links
+																		.into_iter()
+																		.map(|link| view! { <LinkCard link /> })
+																		.collect_view()}
 																</div>
 															}
 														})
-														.collect_view()
-													}
+														.collect_view()}
 												}
 											}
 										</div>
@@ -150,20 +159,31 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 										<PublicFeed profile=p_signal.get() only=filter.clone() />
 									</div>
 									<div class="w-full flex flex-wrap items-center justify-center my-4 at-btm">
-										<a href=crate::helper::base::href("/setup") class="link link-hover at-join">
+										<a
+											href=crate::helper::base::href("/setup")
+											class="link link-hover at-join"
+										>
 											{format!(
 												"Join {} on ATPage",
-												p_signal.get().displayName.clone().map(|n| {
-													if n.trim().is_empty() { p_signal.get().handle.clone() } else { n }
-												})
-												.unwrap_or_else(|| p_signal.get().handle.clone()))
-											}
+												p_signal
+													.get()
+													.displayName
+													.clone()
+													.map(|n| {
+														if n.trim().is_empty() {
+															p_signal.get().handle.clone()
+														} else {
+															n
+														}
+													})
+													.unwrap_or_else(|| p_signal.get().handle.clone()),
+											)}
 										</a>
 									</div>
 								</div>
 							</div>
 						}
-						.into_any()
+							.into_any()
 					} else {
 						// No page record: the default style, as the skeleton before it.
 						view! {
@@ -171,14 +191,19 @@ pub fn AtView(profile: ProfileRes, filter: String) -> impl IntoView {
 							<div class="min-h-screen w-full overflow-x-clip at-screen">
 								<div class="flex flex-col items-center justify-center p-2 mx-auto max-w-2xl at-page">
 									<ProfileView profile=p_signal.get() />
-									<a class="mt-4 at-join" href=crate::helper::base::href("/setup")>"Setup my ATPage"</a>
+									<a
+										class="mt-4 at-join"
+										href=crate::helper::base::href("/setup")
+									>
+										"Setup my ATPage"
+									</a>
 								</div>
 							</div>
 						}
-						.into_any()
-				  }
+							.into_any()
+					}
 				}
-				None => "error".into_any()
+				None => "error".into_any(),
 			}}
 		</Suspense>
 	}
@@ -206,25 +231,14 @@ pub fn LinkCard(link: LinkEntry) -> impl IntoView {
 	if styled {
 		view! {
 			<div class={link_card_class} style={link_style}>
-				<a
-					class={link_class}
-					href={url.clone()}
-					title={name.clone()}
-					target="_blank"
-				>
-					<img
-						class={img_class}
-						src={link_icon}
-						alt={name.clone()}
-						loading="lazy"
-					/>
+				<a class={link_class} href={url.clone()} title={name.clone()} target="_blank">
+					<img class={img_class} src={link_icon} alt={name.clone()} loading="lazy" />
 					<div class={format!("flex gap-2 at-desc at-desc-{}", cname)}>
-						<span class={format!("at-name at-name-{}", cname)}>
-							{name.clone()}
-						</span>
-						<span class={format!("at-des at-des-{}", cname)}>
-							{link.description.unwrap_or_default()}
-						</span>
+						<span class={format!("at-name at-name-{}", cname)}>{name.clone()}</span>
+						<span class={format!(
+							"at-des at-des-{}",
+							cname,
+						)}>{link.description.unwrap_or_default()}</span>
 					</div>
 				</a>
 				<ShareBtn text={url} />
@@ -239,12 +253,7 @@ pub fn LinkCard(link: LinkEntry) -> impl IntoView {
 				title={name.clone()}
 				target="_blank"
 			>
-				<img
-					class={img_class}
-					src={link_icon}
-					alt={name.clone()}
-					loading="lazy"
-				/>
+				<img class={img_class} src={link_icon} alt={name.clone()} loading="lazy" />
 			</a>
 		}
 		.into_any()
@@ -260,7 +269,9 @@ fn Linkified(text: String) -> impl IntoView {
 			if is_url {
 				let href = part.clone();
 				view! {
-					<a class="link" href=href target="_blank" rel="noopener noreferrer">{part}</a>
+					<a class="link" href=href target="_blank" rel="noopener noreferrer">
+						{part}
+					</a>
 				}
 				.into_any()
 			} else {
@@ -290,12 +301,11 @@ pub fn ProfileView(profile: ProfileRes) -> impl IntoView {
 					_ = window().open_with_url_and_target(&page_url, "_self");
 				}
 			>
-				{
-					profile.displayName.clone().map(|n| {
-						if n.trim().is_empty() { handle.clone() } else { n }
-					})
-					.unwrap_or_else(|| handle.clone())
-				}
+				{profile
+					.displayName
+					.clone()
+					.map(|n| { if n.trim().is_empty() { handle.clone() } else { n } })
+					.unwrap_or_else(|| handle.clone())}
 			</a>
 			<ShareBtn text={format!("https://atpage.one/{}", handle)} />
 		</div>
@@ -323,16 +333,20 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 	});
 	on_cleanup(move || outside.remove());
 
-	let enc = move || js_sys::encode_uri_component(&txt.get_value()).as_string().unwrap_or_default();
+	let enc =
+		move || js_sys::encode_uri_component(&txt.get_value()).as_string().unwrap_or_default();
 	let go = move |url: String| {
 		_ = window().open_with_url_and_target(&url, "_blank");
 		open.set(false);
 	};
-	let item = move |icon: &'static phosphor_leptos::IconWeightData, label: &'static str, url: fn(&str) -> String| {
+	let item = move |icon: &'static phosphor_leptos::IconWeightData,
+	                 label: &'static str,
+	                 url: fn(&str) -> String| {
 		view! {
 			<li>
 				<button type="button" on:click=move |_| go(url(&enc()))>
-					<Icon icon=icon size="16px" />{label}
+					<Icon icon=icon size="16px" />
+					{label}
 				</button>
 			</li>
 		}
@@ -344,7 +358,11 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 			class="dropdown dropdown-end at-share"
 			prop:open=move || open.get()
 			on:toggle=move |_| open.set(root.get_untracked().is_some_and(|d| d.open()))
-			on:keydown=move |ev| if ev.key() == "Escape" { open.set(false) }
+			on:keydown=move |ev| {
+				if ev.key() == "Escape" {
+					open.set(false)
+				}
+			}
 		>
 			<summary class="btn btn-xs btn-ghost btn-square" title="Share" aria-label="Share">
 				<Icon icon=SHARE_NETWORK size="18" />
@@ -358,14 +376,35 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 							open.set(false);
 						}
 					>
-						<Icon icon=COPY size="16px" />"Copy link"
+						<Icon icon=COPY size="16px" />
+						"Copy link"
 					</button>
 				</li>
-				{item(BUTTERFLY, "Bluesky", |t| format!("https://bsky.app/intent/compose?text={t}"))}
-				{item(THREADS_LOGO, "Threads", |t| format!("https://www.threads.net/intent/post?text={t}"))}
-				{item(TWITTER_LOGO, "X / Twitter", |t| format!("https://x.com/intent/tweet?text={t}"))}
-				{item(LINKEDIN_LOGO, "LinkedIn", |t| format!("https://www.linkedin.com/sharing/share-offsite/?url={t}"))}
-				{item(FACEBOOK_LOGO, "Facebook", |t| format!("https://www.facebook.com/sharer.php?u={t}"))}
+				{item(
+					BUTTERFLY,
+					"Bluesky",
+					|t| format!("https://bsky.app/intent/compose?text={t}"),
+				)}
+				{item(
+					THREADS_LOGO,
+					"Threads",
+					|t| format!("https://www.threads.net/intent/post?text={t}"),
+				)}
+				{item(
+					TWITTER_LOGO,
+					"X / Twitter",
+					|t| format!("https://x.com/intent/tweet?text={t}"),
+				)}
+				{item(
+					LINKEDIN_LOGO,
+					"LinkedIn",
+					|t| format!("https://www.linkedin.com/sharing/share-offsite/?url={t}"),
+				)}
+				{item(
+					FACEBOOK_LOGO,
+					"Facebook",
+					|t| format!("https://www.facebook.com/sharer.php?u={t}"),
+				)}
 			</ul>
 		</details>
 	}
