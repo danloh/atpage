@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 
-use crate::automations::describe::step_text;
+use crate::automations::describe::{Permissions, step_text};
 use crate::automations::engine::run::{RunStatus, StepLog, StepStatus};
 use crate::automations::engine::types::Step;
 
@@ -133,4 +133,38 @@ pub fn step_tree(steps: &[Step]) -> AnyView {
 		</ol>
 	}
 	.into_any()
+}
+
+/// What an automation may do, shown before using a copy of it ("Use this
+/// automation", "Import an automation").
+pub fn permissions_view(p: Permissions) -> impl IntoView {
+	let mut lines: Vec<String> = vec![format!("Trigger: {}", p.trigger)];
+	if !p.writes.is_empty() {
+		for (what, fixed) in &p.writes {
+			let note =
+				if *fixed { " (always the same target, whatever starts the run)" } else { "" };
+			lines.push(format!("Writes to your account: {what}{note}"));
+		}
+	}
+	if p.posts {
+		lines.push("Posts to Bluesky as you".into());
+	}
+	if p.notifies {
+		lines.push("Shows notifications on this device".into());
+	}
+	for h in &p.hosts {
+		lines.push(format!("Sends requests to {h}"));
+	}
+	if p.any_host {
+		lines.push("Sends requests to addresses taken from the run".into());
+	}
+	for (name, hosts) in &p.secrets {
+		let to = hosts.iter().cloned().collect::<Vec<_>>().join(", ");
+		lines.push(format!("Uses your secret {name} (sent to {to})"));
+	}
+	view! {
+		<ul class="list-disc ml-5 text-sm space-y-1">
+			{lines.into_iter().map(|l| view! { <li>{l}</li> }).collect_view()}
+		</ul>
+	}
 }

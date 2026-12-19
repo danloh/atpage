@@ -1,6 +1,8 @@
 //! `/automation-edit` (`?uri=` to edit, `?template=` to start from a
 //! template): the trigger form, the steps editor (add, reorder, nest), Edit as
-//! JSON, live validation, secrets on this device, and Test in dry run.
+//! JSON, live validation, secrets on this device, and Test in dry run. A new
+//! automation can start from someone's published one ("Import an
+//! automation", `automations::import`).
 //!
 //! The draft is the record JSON itself; the form edits it in place. Inputs
 //! read the draft once when drawn and are redrawn only when its shape changes
@@ -15,20 +17,31 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
 use serde_json::{Map, Value, json};
 
-use crate::automations::describe::{plaintext_secrets, secret_hosts, summary};
+use crate::automations::describe::{
+	permissions, plaintext_secrets, secret_hosts, summary, trigger_text,
+};
 use crate::automations::engine::conditions::OPERATORS;
 use crate::automations::engine::run::RunResult;
 use crate::automations::engine::time::device_time_zone;
 use crate::automations::engine::types::{KNOWN_NOTIFICATION_REASONS, short, t};
 use crate::automations::engine::validate::{ValidateOptions, validate_automation};
+use crate::automations::import::{ImportCandidate, automations_from_input, import_draft};
 use crate::automations::records::{create_automation, get_automation, prepare, update_automation};
 use crate::automations::state::store;
 use crate::automations::templates::template;
 use crate::automations::{automation_path, runner, test_run};
-use crate::pages::automation_ui::{StepLogs, status_badge};
+use crate::pages::automation_ui::{StepLogs, permissions_view, status_badge};
 use crate::pages::nav::Nav;
 use crate::resources::auth::{current_session, use_auth};
 use crate::xrpc::{identity, repo, split_at_uri};
+
+/// The red `*` after a required field's label.
+fn required_mark() -> impl IntoView {
+	view! {
+		" "
+		<span class="text-error">"*"</span>
+	}
+}
 
 #[derive(Clone, Copy)]
 struct Ed {
@@ -260,8 +273,12 @@ const AREA: &str = "textarea textarea-bordered textarea-sm w-full font-mono";
 
 fn field_view(ed: Ed, obj: String, fl: F, depth: usize) -> AnyView {
 	let ptr = format!("{obj}/{}", fl.key);
-	let label =
-		view! { <span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span> };
+	let label = view! {
+		<span class="text-xs">
+			<span class="opacity-70">{fl.label}</span>
+			{fl.required.then(required_mark)}
+		</span>
+	};
 	let required = fl.required;
 	match fl.kind {
 		Kind::Text | Kind::Area => {
@@ -533,7 +550,10 @@ fn rows_view(
 	);
 	view! {
 		<div class="space-y-1">
-			<span class="text-xs opacity-70">{fl.label}{fl.required.then_some(" *")}</span>
+			<span class="text-xs">
+				<span class="opacity-70">{fl.label}</span>
+				{fl.required.then(required_mark)}
+			</span>
 			{rows}
 			<button
 				class="btn btn-xs"
@@ -796,7 +816,39 @@ fn trigger_view(
 				};
 				view! {
 					<label class="block">
-						<span class="text-xs opacity-70">"Collection *"</span>
+						<span class="flex items-center gap-2 text-xs">
+							<span>
+								<span class="opacity-70">"Collection"</span>
+								{required_mark()}
+							</span>
+							{move || {
+								let n = ed
+									.draft
+									.with(|d| {
+										d.pointer("/trigger/collection")
+											.and_then(Value::as_str)
+											.map(|c| c.trim().to_string())
+									})
+									.filter(|c| !c.is_empty())?;
+								let href = format!(
+									"https://lexicon.garden/search?q={}",
+									js_sys::encode_uri_component(&n).as_string().unwrap_or_default(),
+								);
+								Some(
+									view! {
+										<a
+											class="link opacity-70 hover:opacity-100 ml-auto"
+											href=href
+											target="_blank"
+											rel="noopener noreferrer"
+											title=format!("Schema of {n} on lexicon.garden")
+										>
+											"View schema ↗"
+										</a>
+									},
+								)
+							}}
+						</span>
 						<input
 							class=INPUT
 							list="collections"
@@ -868,7 +920,10 @@ fn trigger_view(
 			t::SCHEDULE_TRIGGER => view! {
 				<div class="grid grid-cols-3 gap-2">
 					<label class="block">
-						<span class="text-xs opacity-70">"Every (minutes) *"</span>
+						<span class="text-xs">
+							<span class="opacity-70">"Every (minutes)"</span>
+							{required_mark()}
+						</span>
 						<input
 							type="number"
 							class=INPUT
@@ -1065,6 +1120,10 @@ pub fn AutomationEditPage() -> impl IntoView {
 	let tested = RwSignal::new(None::<Result<(String, RunResult), String>>);
 	let secret_inputs = RwSignal::new(std::collections::BTreeMap::<String, String>::new());
 	let secrets_rev = RwSignal::new(0u32);
+	let import_input = RwSignal::new(String::new());
+	let importable = RwSignal::new(None::<Vec<ImportCandidate>>);
+	// The automation whose permissions are being reviewed before importing.
+	let picked = RwSignal::new(None::<ImportCandidate>);
 
 	if let Some(id) = template_id.as_deref().and_then(template) {
 		let mut v = id.automation.clone();
@@ -1072,6 +1131,8 @@ pub fn AutomationEditPage() -> impl IntoView {
 		ed.draft.set(v);
 		fill.set(id.fill);
 	}
+	// What the form opened with: an import asks before replacing anything else.
+	let initial = StoredValue::new(ed.draft.get_untracked());
 	if let Some(uri) = uri.clone() {
 		spawn_local(async move {
 			let owner = split_at_uri(&uri).map(|(d, _, _)| d.to_string()).unwrap_or_default();
@@ -1175,6 +1236,169 @@ pub fn AutomationEditPage() -> impl IntoView {
 		});
 	};
 
+	// The automations the import box names, minus what moderation hides from
+	// this viewer (as on their pages).
+	let find_importable = move || {
+		let input = import_input.get_untracked();
+		if input.trim().is_empty() {
+			return;
+		}
+		busy.set(true);
+		error.set(None);
+		importable.set(None);
+		picked.set(None);
+		spawn_local(async move {
+			match automations_from_input(&input).await {
+				Ok(found) => {
+					let me = current_session().did;
+					let others: Vec<String> =
+						found.iter().filter(|c| c.owner != me).map(|c| c.uri.clone()).collect();
+					let hidden = crate::feed::moderation::hidden_records(&others).await;
+					let shown = found.into_iter().filter(|c| !hidden.contains(&c.uri)).collect();
+					let _ = importable.try_set(Some(shown));
+				}
+				Err(e) => {
+					let _ = error.try_set(Some(e.to_string()));
+				}
+			}
+			let _ = busy.try_set(false);
+		});
+	};
+	// After the permission review: the copy replaces the draft, asking first
+	// when that loses edits (to what the screen opened with, or JSON being edited).
+	let apply_import = move |_| {
+		let Some(c) = picked.get_untracked() else { return };
+		let edited = ed.draft.with_untracked(|d| initial.with_value(|i| d != i))
+			|| (json_mode.get_untracked()
+				&& json_text.get_untracked()
+					!= ed
+						.draft
+						.with_untracked(|d| serde_json::to_string_pretty(d).unwrap_or_default()));
+		if edited
+			&& !window()
+				.confirm_with_message(&format!(
+					"Importing \u{201c}{}\u{201d} replaces everything in the form. Your changes will be lost.",
+					c.automation.name
+				))
+				.unwrap_or(false)
+		{
+			return;
+		}
+		ed.draft.set(import_draft(&c, &current_session().did, &crate::pagekit::now_iso()));
+		initial.set_value(ed.draft.get_untracked());
+		ed.reshape();
+		json_mode.set(false);
+		tested.set(None);
+		error.set(None);
+		// A template's "to finish" note no longer applies.
+		fill.set(None);
+		importable.set(None);
+		picked.set(None);
+	};
+
+	let import_view = move || {
+		if editing {
+			return None;
+		}
+		let list = move || {
+			importable.get().map(|list| {
+				if list.is_empty() {
+					return view! { <p class="text-xs opacity-70">"No automations this version can run were found there."</p> }
+					.into_any();
+				}
+				view! {
+					<ul class="flex flex-col gap-2">
+						{list
+							.into_iter()
+							.map(|c| {
+								let name = c.automation.name.clone();
+								let about = c
+									.automation
+									.description
+									.clone()
+									.filter(|d| !d.trim().is_empty())
+									.unwrap_or_else(|| trigger_text(&c.automation.trigger));
+								let uri = c.uri.clone();
+								view! {
+									<li class="flex items-center gap-2 bg-base-200 rounded p-2">
+										<div class="flex-1 min-w-0">
+											<div class="font-semibold text-sm">{name}</div>
+											<div class="text-xs opacity-70 line-clamp-2">{about}</div>
+											<div class="text-xs opacity-50 break-all">{uri}</div>
+										</div>
+										<button
+											class="btn btn-xs btn-primary"
+											disabled=move || busy.get()
+											on:click=move |_| picked.set(Some(c.clone()))
+										>
+											"Use"
+										</button>
+									</li>
+								}
+							})
+							.collect_view()}
+					</ul>
+				}
+				.into_any()
+			})
+		};
+		let review = move || {
+			picked.get().map(|c| {
+				view! {
+					<div class="card card-border p-3 space-y-2">
+						<h3 class="font-semibold">
+							"\u{201c}"{c.automation.name.clone()}"\u{201d} may"
+						</h3>
+						{permissions_view(permissions(&c.automation))}
+						<p class="text-xs opacity-70">
+							"Its copy fills in the form turned off and in dry run, so you can check and test it. Nothing is saved until you save it."
+						</p>
+						<div class="flex gap-2">
+							<button class="btn btn-sm btn-primary" on:click=apply_import>
+								"Start from this automation"
+							</button>
+							<button class="btn btn-sm btn-ghost" on:click=move |_| picked.set(None)>
+								"Cancel"
+							</button>
+						</div>
+					</div>
+				}
+			})
+		};
+		Some(view! {
+			<section class="card card-border p-3 space-y-2">
+				<h2 class="font-semibold">"Import an automation (optional)"</h2>
+				<p class="text-xs opacity-70">
+					"A handle or DID (the automations that account lists publicly), or a link to one automation."
+				</p>
+				<div class="flex gap-2">
+					<input
+						class="input input-sm input-bordered flex-1"
+						placeholder="Handle, DID or automation link"
+						autocapitalize="none"
+						prop:value=move || import_input.get()
+						on:input=move |ev| import_input.set(event_target_value(&ev))
+						on:keydown=move |ev| {
+							if ev.key() == "Enter" {
+								find_importable();
+							}
+						}
+					/>
+					<button
+						class="btn btn-sm"
+						disabled=move || busy.get() || import_input.with(|v| v.trim().is_empty())
+						on:click=move |_| find_importable()
+					>
+						"Import"
+					</button>
+				</div>
+				{list}
+				{review}
+			</section>
+			<div class="divider text-xs opacity-70">"or fill in the form yourself"</div>
+		})
+	};
+
 	let test = move |_| {
 		let Ok(a) = checked.get_untracked() else { return };
 		busy.set(true);
@@ -1269,6 +1493,37 @@ pub fn AutomationEditPage() -> impl IntoView {
 
 	let top = move || {
 		ed.shape.track();
+		view! {
+			<label class="block">
+				<span class="text-xs">
+					<span class="opacity-70">"Name"</span>
+					{required_mark()}
+				</span>
+				<input
+					class=INPUT
+					prop:value=ed.read_str("/name")
+					on:input=move |ev| ed.set("", "name", Some(json!(event_target_value(&ev))))
+				/>
+			</label>
+			<label class="block">
+				<span class="text-xs opacity-70">"Description"</span>
+				<textarea
+					class="textarea textarea-bordered textarea-sm w-full"
+					rows="2"
+					placeholder="Optional: what it does, in your own words."
+					prop:value=ed.read_str("/description")
+					on:input=move |ev| {
+						let v = event_target_value(&ev);
+						ed.set("", "description", (!v.is_empty()).then(|| json!(v)));
+					}
+				/>
+			</label>
+		}
+	};
+
+	// After the steps, as in the atpage app.
+	let options = move || {
+		ed.shape.track();
 		let bool_box = move |key: &'static str, label: &'static str, default: bool| {
 			let on =
 				ed.draft.with_untracked(|d| d.get(key).and_then(Value::as_bool)).unwrap_or(default);
@@ -1288,31 +1543,17 @@ pub fn AutomationEditPage() -> impl IntoView {
 			}
 		};
 		view! {
-			<label class="block">
-				<span class="text-xs opacity-70">"Name *"</span>
-				<input
-					class=INPUT
-					prop:value=ed.read_str("/name")
-					on:input=move |ev| ed.set("", "name", Some(json!(event_target_value(&ev))))
-				/>
-			</label>
-			<label class="block">
-				<span class="text-xs opacity-70">"Description"</span>
-				<textarea
-					class="textarea textarea-bordered textarea-sm w-full"
-					rows="2"
-					prop:value=ed.read_str("/description")
-					on:input=move |ev| {
-						let v = event_target_value(&ev);
-						ed.set("", "description", (!v.is_empty()).then(|| json!(v)));
-					}
-				/>
-			</label>
-			<div class="flex flex-wrap gap-4">
+			<section class="card bg-base-200 p-3 space-y-2">
+				<h2 class="font-semibold">"Options"</h2>
 				{bool_box("enabled", "On", true)}
-				{bool_box("dryRun", "Dry run (write nothing, log what it would do)", false)}
-				{bool_box("dedupeBySource", "Run once per record", true)}
-			</div>
+				{bool_box("dryRun", "Dry run (log what would happen, change nothing)", false)}
+				{bool_box("dedupeBySource", "Run at most once per record", true)}
+				{bool_box(
+					"discoverable",
+					"List publicly (others can find and import it from your handle; Discover in atpage.app)",
+					true,
+				)}
+			</section>
 		}
 	};
 
@@ -1341,11 +1582,17 @@ pub fn AutomationEditPage() -> impl IntoView {
 		view! {
 			<section class="space-y-2">{top}</section>
 			<section class="card bg-base-200 p-3 space-y-2">
-				<h2 class="font-semibold">"When"</h2>
+				<h2 class="font-semibold">"Trigger: the event that starts the run"</h2>
+				<p class="text-xs opacity-70">
+					"When the automation runs: when a record is created (e.g. you like a post), when you get a notification (e.g. a reply), on a schedule, or only when you start it."
+				</p>
 				{trigger_view(ed, did_text, error)}
 			</section>
 			<section class="space-y-2">
 				<h2 class="font-semibold">"Steps"</h2>
+				<p class="text-xs opacity-70">
+					"What it does, from top to bottom; a step can use what the steps above it found."
+				</p>
 				<details class="text-xs bg-base-200 rounded p-2">
 					<summary class="cursor-pointer opacity-80">
 						"Placeholders you can use in fields"
@@ -1367,6 +1614,7 @@ pub fn AutomationEditPage() -> impl IntoView {
 				</details>
 				{step_list(ed, String::new(), "steps", 1)}
 			</section>
+			{options}
 		}
 		.into_any()
 	};
@@ -1414,14 +1662,45 @@ pub fn AutomationEditPage() -> impl IntoView {
 		})
 	};
 
+	// A copy of someone else's automation: where it sends data, before it is turned on.
+	let copied_risk = move || {
+		let me = crate::resources::auth::session_did().get();
+		let a = checked.get().ok()?;
+		let from =
+			a.fork_of.as_ref().and_then(|f| split_at_uri(&f.uri).map(|(d, _, _)| d.to_string()))?;
+		if me.is_empty() || from == me {
+			return None;
+		}
+		let p = permissions(&a);
+		let mut hosts: Vec<String> = p.hosts.into_iter().collect();
+		if p.any_host {
+			hosts.push("addresses taken from the run".into());
+		}
+		let secrets: Vec<String> = p.secrets.into_keys().collect();
+		if hosts.is_empty() && secrets.is_empty() {
+			return None;
+		}
+		Some(view! {
+			<div class="alert alert-warning text-sm block">
+				<b>"Review before turning on"</b>
+				{(!hosts.is_empty())
+					.then(|| view! { <p>"Sends requests to: "{hosts.join(", ")}</p> })}
+				{(!secrets.is_empty())
+					.then(|| {
+						view! { <p>"References device secrets: "{secrets.join(", ")}</p> }
+					})}
+				<p class="text-xs opacity-80">
+					"This automation was copied from another account. Make sure you trust every destination and secret use before enabling it."
+				</p>
+			</div>
+		})
+	};
+
 	let test_result = move || {
 		tested.get().map(|r| match r {
 			Ok((line, res)) => view! {
 				<section class="card bg-base-200 p-3 space-y-2">
-					<div class="flex items-center gap-2">
-						<h2 class="font-semibold">"Dry run"</h2>
-						{status_badge(res.status, false)}
-					</div>
+					<div>{status_badge(res.status, true)}</div>
 					<p class="text-xs opacity-70 break-all">{line}</p>
 					{res.error.map(|e| view! { <p class="text-error text-sm">{e}</p> })}
 					<StepLogs steps=res.steps />
@@ -1446,7 +1725,9 @@ pub fn AutomationEditPage() -> impl IntoView {
 					</button>
 				</Show>
 			</div>
-			{move || fill.get().map(|f| view! { <div class="alert alert-info text-sm">{f}</div> })}
+			<p class="text-sm opacity-70">
+				"An automation does something for you when something happens, for example saving a link whenever you like a post. It runs only while atpage is open in one of your browser tabs, and it is saved publicly in your account, so anyone can read it (never type passwords or tokens into it; use Secrets). New automations start in dry run: they only write down what they would do. Check that log on the automation\u{2019}s page, then turn dry run off."
+			</p>
 			{move || {
 				error
 					.get()
@@ -1456,31 +1737,49 @@ pub fn AutomationEditPage() -> impl IntoView {
 				when=move || loaded.get()
 				fallback=|| view! { <span class="loading loading-dots" /> }
 			>
+				{import_view}
+				<p class="text-xs">
+					<span class="opacity-70">"Fields marked "</span>
+					<span class="text-error">"*"</span>
+					<span class="opacity-70">" are required."</span>
+				</p>
+				{move || {
+					fill.get().map(|f| view! { <div class="alert alert-info text-sm">{f}</div> })
+				}}
+				{copied_risk}
 				{form}
-				{issues}
-				{leaks_view}
 				{secrets_view}
-				<div class="action-bar">
+				{issues}
+				<section class="space-y-2">
+					<h2 class="font-semibold">"Test"</h2>
+					<p class="text-xs opacity-70">
+						"Runs the steps in dry run on the newest matching record (records and profiles are read; nothing is written, posted, sent or fetched from other sites)."
+					</p>
 					<button
 						class="btn btn-sm"
 						disabled=move || {
-							busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+							busy.get() || json_mode.get() || checked.with(|c| c.is_err())
+								|| auth.get().is_null()
 						}
 						on:click=test
 					>
 						"Test in dry run"
 					</button>
+					{test_result}
+				</section>
+				{leaks_view}
+				<div class="action-bar">
 					<button
 						class="btn btn-sm btn-primary"
 						disabled=move || {
-							busy.get() || checked.with(|c| c.is_err()) || auth.get().is_null()
+							busy.get() || json_mode.get() || checked.with(|c| c.is_err())
+								|| auth.get().is_null()
 						}
 						on:click=save
 					>
-						"Save"
+						{if editing { "Save" } else { "Create automation" }}
 					</button>
 				</div>
-				{test_result}
 			</Show>
 		</main>
 	}

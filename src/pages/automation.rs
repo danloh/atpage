@@ -8,7 +8,7 @@ use leptos_meta::Title;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::{use_navigate, use_query_map};
 
-use crate::automations::describe::{Permissions, permissions, summary, trigger_text};
+use crate::automations::describe::{permissions, summary, trigger_text};
 use crate::automations::engine::matching::duplicate_automation;
 use crate::automations::engine::types::{Automation, StrongRef};
 use crate::automations::engine::validate::{ValidateOptions, validate_automation};
@@ -17,43 +17,11 @@ use crate::automations::records::{create_automation, delete_automation, get_auto
 use crate::automations::runner;
 use crate::feed::text::js_encode;
 use crate::pagekit::now_iso;
-use crate::pages::automation_ui::{StepLogs, status_badge, step_tree};
+use crate::pages::automation_ui::{StepLogs, permissions_view, status_badge, step_tree};
 use crate::pages::automations::format_ms;
 use crate::pages::nav::Nav;
 use crate::resources::auth::{current_session, session};
 use crate::xrpc::{repo, split_at_uri};
-
-fn permissions_view(p: Permissions) -> impl IntoView {
-	let mut lines: Vec<String> = vec![format!("Trigger: {}", p.trigger)];
-	if !p.writes.is_empty() {
-		for (what, fixed) in &p.writes {
-			let note =
-				if *fixed { " (always the same target, whatever starts the run)" } else { "" };
-			lines.push(format!("Writes to your account: {what}{note}"));
-		}
-	}
-	if p.posts {
-		lines.push("Posts to Bluesky as you".into());
-	}
-	if p.notifies {
-		lines.push("Shows notifications on this device".into());
-	}
-	for h in &p.hosts {
-		lines.push(format!("Sends requests to {h}"));
-	}
-	if p.any_host {
-		lines.push("Sends requests to addresses taken from the run".into());
-	}
-	for (name, hosts) in &p.secrets {
-		let to = hosts.iter().cloned().collect::<Vec<_>>().join(", ");
-		lines.push(format!("Uses your secret {name} (sent to {to})"));
-	}
-	view! {
-		<ul class="list-disc ml-5 text-sm space-y-1">
-			{lines.into_iter().map(|l| view! { <li>{l}</li> }).collect_view()}
-		</ul>
-	}
-}
 
 #[component]
 pub fn AutomationPage() -> impl IntoView {
