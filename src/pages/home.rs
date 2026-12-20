@@ -47,7 +47,7 @@ pub fn Home() -> impl IntoView {
 						<input
 							node_ref=handle_ref
 							class="flex-1 min-w-0 bg-transparent py-3 pl-0.5 outline-none"
-							placeholder="your.handle"
+							placeholder=":handle"
 							aria-label="Handle"
 							autocomplete="off"
 							spellcheck="false"
@@ -68,7 +68,7 @@ pub fn Home() -> impl IntoView {
 						class="home-cta whitespace-nowrap rounded-xl px-5 py-3 font-semibold cursor-pointer"
 						on:click=move |_| go("/setup")
 					>
-						"Set up your page"
+						"Set up my page"
 					</button>
 				</div>
 
@@ -136,7 +136,7 @@ pub fn Home() -> impl IntoView {
 				</div>
 
 				<a href=crate::helper::base::href("/apps") class="home-link mt-6 text-sm">
-					"Choose the apps you follow →"
+					"Choose the apps →"
 				</a>
 			</main>
 
