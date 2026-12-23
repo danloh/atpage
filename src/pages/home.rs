@@ -896,50 +896,93 @@ body {
 }
 
 /* page */
-.at-screen { background: transparent; }
-.at-page { max-width: 560px; padding: 28px 16px 24px; gap: 14px; }
-.at-page a { color: var(--accent); }
+.at-screen {
+  background: transparent;
+}
+.at-page {
+  max-width: 560px;
+  padding: 28px 16px 24px;
+  gap: 14px;
+}
+.at-page a {
+  color: var(--accent);
+}
 
 /* profile: avatar, name and share in a compact block */
-.at-profile { gap: 2px 4px; }
-.at-profile > a:first-child { flex-basis: 100%; display: flex; justify-content: center; margin-bottom: 4px; }
+.at-profile {
+  gap: 2px 4px;
+}
+.at-profile > a:first-child {
+  flex-basis: 100%;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 4px;
+}
 .at-avatar {
-  width: 72px; height: 72px;
+  width: 72px;
+  height: 72px;
   border: 3px solid var(--card);
   box-shadow: 0 6px 22px -10px var(--shadow);
 }
 .at-handle {
   font-family: ui-serif, Georgia, "Times New Roman", serif;
-  font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2;
-  color: var(--ink) !important; text-decoration: none !important;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--ink) !important;
+  text-decoration: none !important;
 }
-.at-share summary { color: var(--faint); }
-.at-share summary:hover { color: var(--ink); }
+.at-share summary {
+  color: var(--faint);
+}
+.at-share summary:hover {
+  color: var(--ink);
+}
 
 /* description */
-.at-view { gap: 12px; }
+.at-view {
+  gap: 12px;
+}
 .at-description {
-  max-width: 34rem; margin: 0 auto; padding: 0 8px;
-  font-size: 0.98rem; line-height: 1.55;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 0 8px;
+  font-size: 0.98rem;
+  line-height: 1.55;
   color: var(--muted);
 }
 
 /* icon links: round chips */
-.at-links { gap: 10px; }
-.at-links-icons { gap: 8px; }
+.at-links {
+  gap: 10px;
+}
+.at-links-icons {
+  gap: 8px;
+}
 .at-links-icons .at-link {
-  display: grid; place-items: center;
-  width: 40px; height: 40px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   background: var(--icon-chip);
   box-shadow: 0 2px 10px -4px var(--shadow);
   transition: transform .15s, box-shadow .15s;
 }
-.at-links-icons .at-link:hover { transform: translateY(-2px); box-shadow: 0 8px 18px -8px var(--shadow); }
-.at-ico { width: 20px; height: 20px; }
+.at-links-icons .at-link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -8px var(--shadow);
+}
+.at-ico {
+  width: 20px;
+  height: 20px;
+}
 
 /* link cards (links with their own style) */
-.at-links-cards { gap: 10px; }
+.at-links-cards {
+  gap: 10px;
+}
 .at-link-card {
   align-items: center;
   border-radius: 14px;
@@ -948,25 +991,50 @@ body {
   box-shadow: 0 2px 12px -6px var(--shadow);
   transition: box-shadow .15s;
 }
-.at-link-card:hover { box-shadow: 0 10px 24px -12px var(--shadow); }
-.at-link-card .at-link { color: inherit; text-decoration: none; align-items: center; }
-.at-name { font-weight: 600; }
-.at-des { opacity: 0.7; }
+.at-link-card:hover {
+  box-shadow: 0 10px 24px -12px var(--shadow);
+}
+.at-link-card .at-link {
+  color: inherit;
+  text-decoration: none;
+  align-items: center;
+}
+.at-name {
+  font-weight: 600;
+}
+.at-des {
+  opacity: 0.7;
+}
 
 /* a category's title */
 .at-cat {
-  width: 100%; margin-top: 6px;
-  text-align: center; text-transform: uppercase;
-  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.14em;
+  width: 100%;
+  margin-top: 6px;
+  text-align: center;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   color: var(--faint);
 }
 
 /* feed: app filter chips */
-.at-app-chip.btn-primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
-.at-app-chip:not(.btn-primary) { background: var(--card); border-color: var(--line); color: var(--muted); }
+.at-app-chip.btn-primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: #fff;
+}
+.at-app-chip:not(.btn-primary) {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--muted);
+}
 
 /* feed: cards */
-.at-feed { gap: 14px; margin-top: 6px; }
+.at-feed {
+  gap: 14px;
+  margin-top: 6px;
+}
 .at-card {
   padding: 16px;
   background: var(--card);
@@ -975,19 +1043,49 @@ body {
   box-shadow: 0 2px 14px -8px var(--shadow);
   word-break: break-word;
 }
-.at-author { color: var(--ink) !important; }
-.at-hdl { display: none; }
-.at-date { color: var(--faint); opacity: 1; }
-.at-kind { background: var(--accent-soft); border: none; color: var(--accent); font-weight: 600; }
-.at-title { font-size: 1.05rem; line-height: 1.35; }
-.at-info { color: var(--faint); opacity: 1; }
-.at-ctn { color: var(--muted); line-height: 1.55; }
-.at-image { border-radius: 10px; }
-.at-title-link { color: var(--accent) !important; }
-.at-cover { background: var(--accent-soft); color: var(--muted); }
+.at-author {
+  color: var(--ink) !important;
+}
+.at-hdl {
+  display: none;
+}
+.at-date {
+  color: var(--faint);
+  opacity: 1;
+}
+.at-kind {
+  background: var(--accent-soft);
+  border: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.at-title {
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+.at-info {
+  color: var(--faint);
+  opacity: 1;
+}
+.at-ctn {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.at-image {
+  border-radius: 10px;
+}
+.at-title-link {
+  color: var(--accent) !important;
+}
+.at-cover {
+  background: var(--accent-soft);
+  color: var(--muted);
+}
 
 /* footer */
-.at-btm { margin-top: 24px; }
+.at-btm {
+  margin-top: 24px;
+}
 .at-join {
   padding: 8px 16px;
   border-radius: 999px;
@@ -997,7 +1095,9 @@ body {
   color: var(--muted) !important;
   text-decoration: none !important;
 }
-.at-join:hover { background: var(--card); }
+.at-join:hover {
+  background: var(--card);
+}
 "#
 	};
 }
@@ -1021,7 +1121,11 @@ body {
   --shadow: rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
-.at-feed .btn:not(.at-app-chip) { background: var(--card); border-color: var(--line); color: var(--ink); }
+.at-feed .btn:not(.at-app-chip, .at-share > *) {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+}
 "#
 	};
 }

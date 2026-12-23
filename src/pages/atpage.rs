@@ -312,13 +312,30 @@ pub fn ProfileView(profile: ProfileRes) -> impl IntoView {
 	}
 }
 
+/// Room the open share menu needs (its six items, with some to spare).
+const SHARE_MENU_PX: f64 = 240.0;
+
 /// A share menu: copy the address or post it elsewhere. It closes on an
-/// outside click, on Escape and once an item is chosen.
+/// outside click, on Escape and once an item is chosen. It opens upward when
+/// it doesn't fit below: past the page's end it would stretch the page, beyond
+/// the background.
 #[component]
 pub fn ShareBtn(text: String) -> impl IntoView {
 	let txt = StoredValue::new(text);
 	let open = RwSignal::new(false);
+	let upward = RwSignal::new(false);
 	let root = NodeRef::<leptos::html::Details>::new();
+
+	// On the click, before the menu shows, so it never jumps.
+	let place = move |_| {
+		if open.get_untracked() {
+			return;
+		}
+		let Some(el) = root.get_untracked() else { return };
+		let rect = el.get_bounding_client_rect();
+		let height = window().inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(f64::MAX);
+		upward.set(height - rect.bottom() < SHARE_MENU_PX && rect.top() >= SHARE_MENU_PX);
+	};
 
 	let outside = window_event_listener(leptos::ev::pointerdown, move |ev| {
 		if !open.get_untracked() {
@@ -356,6 +373,7 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 		<details
 			node_ref=root
 			class="dropdown dropdown-end at-share"
+			class:dropdown-top=move || upward.get()
 			prop:open=move || open.get()
 			on:toggle=move |_| open.set(root.get_untracked().is_some_and(|d| d.open()))
 			on:keydown=move |ev| {
@@ -364,10 +382,15 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 				}
 			}
 		>
-			<summary class="btn btn-xs btn-ghost btn-square" title="Share" aria-label="Share">
+			<summary
+				class="btn btn-xs btn-ghost btn-square"
+				title="Share"
+				aria-label="Share"
+				on:click=place
+			>
 				<Icon icon=SHARE_NETWORK size="18" />
 			</summary>
-			<ul class="menu dropdown-content at-share-menu z-50 w-40 p-1.5 mt-1">
+			<ul class="menu dropdown-content at-share-menu z-50 w-40 p-1.5 my-1">
 				<li>
 					<button
 						type="button"

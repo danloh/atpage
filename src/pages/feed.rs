@@ -17,6 +17,7 @@ use crate::feed::gather::{FeedRequest, Scope, cards_for, feed_page};
 use crate::feed::index::channel;
 use crate::feed::live::{self, LiveCount};
 use crate::feed::{self as feedmod};
+use crate::pages::atpage::ShareBtn;
 use crate::pages::nav::Nav;
 use crate::resources::auth::{ProfileRes, use_auth};
 use crate::xrpc::{graph, identity, now_ms};
@@ -657,6 +658,9 @@ pub fn Card(
 	/// `(did, handle)` (signed-in Feed).
 	#[prop(optional)]
 	on_handle: Option<Callback<(String, String)>>,
+	/// A share menu for the card's link (public pages).
+	#[prop(optional)]
+	share: bool,
 ) -> impl IntoView {
 	let did = c.did.clone();
 	let did2 = did.clone();
@@ -751,7 +755,7 @@ pub fn Card(
 					{when}
 				</span> <span class="flex-1 min-w-0" /> {app_chip}
 			</header>
-			<CardBody c=c add=add />
+			<CardBody c=c add=add share=share />
 		</article>
 	}
 }
@@ -763,7 +767,17 @@ pub fn CardBody(
 	/// "Add to page", on the link's line.
 	#[prop(default = None)]
 	add: Option<Callback<CardView>>,
+	/// A share menu for the link, on its line.
+	#[prop(optional)]
+	share: bool,
 ) -> impl IntoView {
+	let share = c.link.clone().filter(|_| share).map(|href| {
+		view! {
+			<div class="shrink-0 ml-auto">
+				<ShareBtn text=href />
+			</div>
+		}
+	});
 	let link = c.link.clone().zip(c.link_label.clone()).map(|(href, label)| {
 		view! {
 			<a
@@ -789,7 +803,7 @@ pub fn CardBody(
 		}
 	});
 	let footer = (link.is_some() || add.is_some())
-		.then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}</div> });
+		.then(|| view! { <div class="flex items-center gap-2 min-w-0">{link}{add}{share}</div> });
 	// A labelled record (`porn`, `!warn`…) stays behind a cover until the
 	// viewer clicks it; its image isn't fetched until then.
 	let warning = (!c.labels.is_empty()).then(|| label_warning(&c.labels));

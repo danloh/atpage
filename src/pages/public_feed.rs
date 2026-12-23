@@ -159,7 +159,7 @@ pub fn PublicFeed(
 					error.get().map(|e| view! { <div class="alert alert-error text-sm">{e}</div> })
 				}}
 				<For each=visible key=|c| c.uri.clone() let:c>
-					<Card c=c profiles=profiles filter=filter />
+					<Card c=c profiles=profiles filter=filter share=true />
 				</For>
 				<div class="flex flex-col items-center gap-1 py-2 text-sm opacity-70">
 					<Show when=move || loading.get()>
