@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos_meta::*;
 use leptos_router::hooks::{use_params_map, use_query_map};
 use phosphor_leptos::{
-	BUTTERFLY, COPY, FACEBOOK_LOGO, Icon, LINKEDIN_LOGO, SHARE_NETWORK, THREADS_LOGO, TWITTER_LOGO,
+	COPY, FACEBOOK_LOGO, Icon, LINKEDIN_LOGO, SHARE_NETWORK, THREADS_LOGO, TWITTER_LOGO,
 };
 
 use crate::helper::utils::{get_ico, linkify, safe_http_url};
@@ -312,6 +312,23 @@ pub fn ProfileView(profile: ProfileRes) -> impl IntoView {
 	}
 }
 
+/// Bluesky's logo (`asset/bluesky.svg`) in the text's colour; Phosphor has none.
+#[component]
+fn BlueskyLogo() -> impl IntoView {
+	view! {
+		<svg
+			xmlns="http://www.w3.org/2000/svg"
+			width="16px"
+			height="16px"
+			viewBox="0 0 24 22"
+			fill="currentColor"
+			aria-hidden="true"
+		>
+			<path d="M5.202 1.857C7.954 3.922 10.913 8.11 12 10.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783.367 24-.787 24 2.883c0 .733-.42 6.157-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.154.327-.567 1.666-2.782 8.166-7.846 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 9.04 0 3.616 0 2.883 0-.787 3.217.366 5.202 1.857" />
+		</svg>
+	}
+}
+
 /// Room the open share menu needs (its six items, with some to spare).
 const SHARE_MENU_PX: f64 = 240.0;
 
@@ -356,13 +373,11 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 		_ = window().open_with_url_and_target(&url, "_blank");
 		open.set(false);
 	};
-	let item = move |icon: &'static phosphor_leptos::IconWeightData,
-	                 label: &'static str,
-	                 url: fn(&str) -> String| {
+	let item = move |icon: AnyView, label: &'static str, url: fn(&str) -> String| {
 		view! {
 			<li>
 				<button type="button" on:click=move |_| go(url(&enc()))>
-					<Icon icon=icon size="16px" />
+					{icon}
 					{label}
 				</button>
 			</li>
@@ -404,27 +419,27 @@ pub fn ShareBtn(text: String) -> impl IntoView {
 					</button>
 				</li>
 				{item(
-					BUTTERFLY,
+					view! { <BlueskyLogo /> }.into_any(),
 					"Bluesky",
 					|t| format!("https://bsky.app/intent/compose?text={t}"),
 				)}
 				{item(
-					THREADS_LOGO,
+					view! { <Icon icon=THREADS_LOGO size="16px" /> }.into_any(),
 					"Threads",
 					|t| format!("https://www.threads.net/intent/post?text={t}"),
 				)}
 				{item(
-					TWITTER_LOGO,
+					view! { <Icon icon=TWITTER_LOGO size="16px" /> }.into_any(),
 					"X / Twitter",
 					|t| format!("https://x.com/intent/tweet?text={t}"),
 				)}
 				{item(
-					LINKEDIN_LOGO,
+					view! { <Icon icon=LINKEDIN_LOGO size="16px" /> }.into_any(),
 					"LinkedIn",
 					|t| format!("https://www.linkedin.com/sharing/share-offsite/?url={t}"),
 				)}
 				{item(
-					FACEBOOK_LOGO,
+					view! { <Icon icon=FACEBOOK_LOGO size="16px" /> }.into_any(),
 					"Facebook",
 					|t| format!("https://www.facebook.com/sharer.php?u={t}"),
 				)}

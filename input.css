@@ -578,20 +578,19 @@ html:not([data-theme="light"]) {
 	color: var(--at-accent, #a63c0f);
 }
 
-/* The share button: daisyUI's ghost states paint the light theme's grey,
-   which hides a light icon on a dark page. Tint from the icon's own colour
-   instead, so it always shows. */
-.at-share > summary.btn {
+/* The share button: nothing painted at rest, so it matches what it sits on;
+   hovered or open, a tint of the icon's own colour, which shows on light and
+   dark alike. The doubled class outranks `.at-feed .btn:not(.at-app-chip)`,
+   which pages saved with an older copy of the dark style still carry. */
+.at-share.at-share > summary.btn.btn-ghost {
 	background: transparent;
 	border-color: transparent;
 	box-shadow: none;
 }
 
-.at-share > summary.btn:is(:hover, :focus-visible, :active),
-.at-share[open] > summary.btn {
+.at-share.at-share > summary.btn.btn-ghost:is(:hover, :focus-visible, :active),
+.at-share.at-share[open] > summary.btn.btn-ghost {
 	background: color-mix(in oklab, currentColor 12%, transparent);
-	border-color: transparent;
-	box-shadow: none;
 }
 
 .at-share > summary.btn:focus-visible {
