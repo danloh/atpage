@@ -13,7 +13,7 @@ use crate::core::lexicon::is_tid;
 
 /// Ids that once were in the catalog and are gone for good. Dropped when a
 /// settings record is rewritten, unlike unknown ids from newer clients.
-pub const RETIRED_APP_IDS: [&str; 3] = ["bluesky", "whitewind", "frontpage"];
+pub const RETIRED_APP_IDS: [&str; 5] = ["bluesky", "whitewind", "frontpage", "readup", "neodb"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Directory {

@@ -3,8 +3,6 @@
 
 use serde_json::Value;
 
-use super::refs::get_field;
-
 /// Default excerpt length (characters).
 pub const EXCERPT_MAX: usize = 280;
 /// Upper bound on raw Markdown scanned for an excerpt.
@@ -395,35 +393,6 @@ pub fn standard_doc_url(publication_url: Option<&Value>, path: Option<&Value>) -
 pub fn semble_card_url(value: &Value) -> Option<String> {
 	let url = safe_http_url(value.get("content").and_then(|c| c.get("url")))?;
 	Some(format!("https://semble.so/url?id={}", js_encode(&url)))
-}
-
-/// Link of a NeoDB mark or review: `fediverseUri`, else `subject.uri`; https only.
-pub fn neodb_url(value: &Value) -> Option<String> {
-	let https = |v: Option<&Value>| safe_http_url(v).filter(|u| u.starts_with("https://"));
-	https(value.get("fediverseUri"))
-		.or_else(|| https(value.get("subject").and_then(|s| s.get("uri"))))
-}
-
-/// Work title, category, status, rating (value, max).
-pub type NeodbMeta = (Option<String>, Option<String>, Option<String>, Option<(i64, i64)>);
-
-/// NeoDB display fields: work title, category, status and a well-formed rating.
-pub fn neodb_meta(value: &Value) -> NeodbMeta {
-	let subject = value.get("subject");
-	let ok = |n: Option<i64>| n.filter(|n| (1..=100).contains(n));
-	let rating = match (
-		ok(get_field(value, "rating.value").and_then(Value::as_i64)),
-		ok(get_field(value, "rating.max").and_then(Value::as_i64)),
-	) {
-		(Some(v), Some(m)) if v <= m => Some((v, m)),
-		_ => None,
-	};
-	(
-		text_of(subject.and_then(|s| s.get("title"))),
-		text_of(subject.and_then(|s| s.get("category"))),
-		text_of(value.get("status")),
-		rating,
-	)
 }
 
 /// `encodeURIComponent`.

@@ -815,7 +815,7 @@ mod tests {
 		assert!(is_link_template(
 			"https://popfeed.social/review/at://{did}/social.popfeed.feed.review/{rkey}"
 		));
-		assert!(is_link_template("https://readup.cc/share?id={rkey}&did={did}"));
+		assert!(is_link_template("https://books.example/share?id={rkey}&did={did}"));
 		assert!(!is_link_template("https://{did}.example/x"));
 		assert!(!is_link_template("https://example.com/{handle}"));
 		assert!(!is_link_template("http://example.com/{did}"));

@@ -1,7 +1,7 @@
 {
   "$comment": "AtFeed app directory. Edit, then run `pnpm apps:probe <id>` (live check) and `pnpm apps:build` (validates, bumps `revision`, regenerates src/catalog.gen.ts). Format: docs/app-directory.md.",
   "format": 1,
-  "revision": 10,
+  "revision": 11,
   "apps": [
     {
       "id": "leaflet",
@@ -111,26 +111,6 @@
       ]
     },
     {
-      "id": "readup",
-      "name": "Readup",
-      "homepage": "https://readup.cc",
-      "description": "Ebooks shared from Readup, to read in its reader.",
-      "descriptionI18n": {"zh-Hans-CN": "来自 Readup 分享的电子书，可在其阅读器中阅读。"},
-      "defaultEnabled": false,
-      "notes": "Feed and ebook reader. Each cc.readup.rbook record is one book in the user's library: metadata (bookmeta), cover (coverblob) and, when the file was uploaded, the book itself (docblob). Readup's own share link is https://readup.cc/share?id=<book hash>&did=<did> (the record key is the book hash), which opens /read/<hash>?did=<did> on the web or the readup:// deep link in its apps. cc.readup.rdata (reading data) is not shown. Checked 2026-11-17 on all 4 repos on the relay (23 books).",
-      "collections": [
-        {
-          "nsid": "cc.readup.rbook",
-          "notes": "Keys are 32-hex MD5 book hashes, not TIDs, hence unorderedKeys; time is the record's createdAt (bookmeta.createdAt/updatedAt are epoch-ms numbers). Records without an uploaded file (docblob; 9 of 23, metadata-only sync) cannot be opened in the reader and are hidden: every blob ref has $type \"blob\". The cover is a blob in the author's repo (most books have one).",
-          "time": {"field": "createdAt"},
-          "visibility": [{"field": "docblob.$type", "public": ["blob"], "default": ""}],
-          "unorderedKeys": true,
-          "card": {"title": "name", "text": "bookmeta.author", "image": "coverblob", "imageAlt": "name"},
-          "link": "https://readup.cc/share?id={rkey}&did={did}"
-        }
-      ]
-    },
-    {
       "id": "semble",
       "name": "Semble",
       "homepage": "https://semble.so",
@@ -154,31 +134,6 @@
           "tidKeys": true,
           "card": {"title": "name", "text": "description"},
           "link": "https://semble.so/profile/{did}/collections/{rkey}"
-        }
-      ]
-    },
-    {
-      "id": "neodb",
-      "name": "NeoDB",
-      "homepage": "https://neodb.net",
-      "description": "Books, movies, TV, music, games and podcasts marked and reviewed on NeoDB.",
-      "descriptionI18n": {"zh-Hans-CN": "在 NeoDB 上标记和评论的书籍、电影、剧集、音乐、游戏和播客。"},
-      "defaultEnabled": false,
-      "notes": "Federated catalog and shelf for books, movies, TV, music, games, podcasts and performances. NeoDB is software run by many instances (neodb.social, eggplant.place, neodb.mauve.haus, …) that federate over ActivityPub and also write net.neodb.* records to a linked atproto account (lexicons published by neodb.net; browse at https://eu.lexicon.garden/browse?prefix=net.neodb). net.neodb.profile (the signed link to the fediverse identity) is not shown. Each record points to its own instance, so no fixed-host link template fits: code supplies the link (neodbUrl, AtFeedCard) and cards say \"Open on {instance}\". Records have no visibility field. Checked on the relay 2026-11-28: 62 repos with marks, 3 with reviews, 171 with profiles; sampled 20 mark repos.",
-      "collections": [
-        {
-          "nsid": "net.neodb.mark",
-          "notes": "A shelf entry: status (wishlist / progress / complete / dropped) of a work (subject: uri, title, category, type, a remote cover URL that is never loaded), an optional rating {value 1-10, max}, a plain-text comment and tags. The custom renderer (NeodbBody) shows category, status and rating. Keys are base62 UUIDs (22 chars): neither TIDs nor time-ordered, hence unorderedKeys. Repos with more than 100 marks (1 of 20 sampled) therefore show only part of them. fediverseUri is the mark's post on its instance (HTTP 200 checked); subject.uri, the work's page, is the fallback.",
-          "time": {"field": "createdAt"},
-          "unorderedKeys": true,
-          "card": {"title": "subject.title", "text": "comment"}
-        },
-        {
-          "nsid": "net.neodb.review",
-          "notes": "A long-form Markdown review of a work, with the same subject and rating as marks. The record key is the review's id on its instance, and fediverseUri redirects to https://<instance>/review/<rkey> (HTTP 200 checked). Keys as for marks, hence unorderedKeys.",
-          "time": {"field": "createdAt"},
-          "unorderedKeys": true,
-          "card": {"title": "title", "text": "body", "textFormat": "markdown"}
         }
       ]
     }

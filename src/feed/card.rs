@@ -1,5 +1,5 @@
 //! What a Feed card shows (pure). The body is chosen in this order: a
-//! collection with code of its own (Leaflet, standard.site, NeoDB), the
+//! collection with code of its own (Leaflet, standard.site), the
 //! generic card from the directory's `card` paths, else a best-effort guess.
 
 use std::collections::HashMap;
@@ -11,8 +11,7 @@ use super::check::SampleRecord;
 use super::refs::{RefLookup, card_value, get_field, record_link};
 use super::text::{
 	blob_thumb_url, excerpt, guess_card, host_of, leaflet_image, leaflet_text, markdown_to_plain,
-	neodb_meta, neodb_url, safe_http_url, semble_card_url, standard_doc_url, standard_text,
-	text_of,
+	safe_http_url, semble_card_url, standard_doc_url, standard_text, text_of,
 };
 use crate::core::feed::{FeedItem, FetchedPage, PageInput, RawRecord, SourceInput, page};
 
@@ -32,7 +31,7 @@ pub struct CardView {
 	pub text: Option<String>,
 	pub image: Option<String>,
 	pub image_alt: Option<String>,
-	/// Small facts above the text (NeoDB category, status, rating).
+	/// Small facts above the text (e.g. a category, status or rating).
 	pub meta: Vec<String>,
 	pub link: Option<String>,
 	/// The app's name when the link goes to its own site, else the link's host.
@@ -199,18 +198,6 @@ pub fn card_view(
 				.and_then(|b| blob_thumb_url(did, b))
 				.or_else(|| leaflet_image(v).and_then(|b| blob_thumb_url(did, &b)));
 		}
-		"net.neodb.mark" | "net.neodb.review" => {
-			let (work, category, status, rating) = neodb_meta(v);
-			c.title = text_of(v.get("title")).or(work);
-			c.meta.extend(category);
-			c.meta.extend(status);
-			if let Some((value, max)) = rating {
-				c.meta.push(format!("{value}/{max}"));
-			}
-			let body = text_of(v.get("comment"))
-				.or_else(|| text_of(v.get("body")).map(|b| markdown_to_plain(&b)));
-			c.text = body.map(|t| excerpt(&t, TEXT_MAX));
-		}
 		_ => match spec {
 			Some(s) => {
 				let card = &s.card;
@@ -243,7 +230,6 @@ pub fn card_view(
 	// The link: the app's template, else code-derived, else the record's shared URL.
 	let code_link = match item.collection.as_str() {
 		"network.cosmik.card" => semble_card_url(v),
-		x if x.starts_with("net.neodb.") => neodb_url(v),
 		"site.standard.document" => standard_link(item, pubs),
 		_ => None,
 	};

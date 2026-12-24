@@ -40,7 +40,7 @@ atpage signs in with **atproto OAuth**, entirely in the browser (no backend): a 
 
 ## Apps supported
 
-The Feed and your page read the apps in the bundled app directory ([src/feed/catalog.json](src/feed/catalog.json)), such as Leaflet, Standard.site, PinkSea, Popfeed, Semble and NeoDB, plus any custom apps you add in `/apps`.
+The Feed and your page read the apps in the bundled app directory ([src/feed/catalog.json](src/feed/catalog.json)), such as Leaflet, Standard.site, PinkSea, Popfeed and Semble, plus any custom apps you add in `/apps`.
 
 Welcome to suggest apps for the directory via [new issue](https://github.com/danloh/atpage/issues/new?template=new_service.md).
 

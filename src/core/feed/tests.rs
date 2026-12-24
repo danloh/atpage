@@ -760,9 +760,9 @@ fn visibility_accepts_one_rule_a_list_or_null() {
 	}
 }
 
-/// Readup-style source: hash keys, `createdAt` times in no key order.
+/// Unordered source: hash keys, `createdAt` times in no key order.
 fn unordered_setup() -> (CollectionRule, CollectionRule, Vec<FetchedPage>, FetchedPage) {
-	let (u, o) = ("cc.readup.rbook", "x.ordered.post");
+	let (u, o) = ("x.unordered.book", "x.ordered.post");
 	let mut ur = rule(u, Some("createdAt"));
 	ur.unordered_keys = true;
 	let at = |s: i64| json!({"createdAt": format_datetime_ms(NOW - s)});
@@ -803,7 +803,7 @@ fn unordered_page(cursor: Option<String>, limit: u32, u_pages: &[FetchedPage]) -
 		sources: vec![
 			SourceInput {
 				did: "did:plc:u".into(),
-				collection: "cc.readup.rbook".into(),
+				collection: "x.unordered.book".into(),
 				pages: u_pages.to_vec(),
 			},
 			SourceInput {
@@ -831,7 +831,7 @@ fn unordered_keys_wait_until_read_through() {
 		out.needs,
 		vec![SourceNeed {
 			did: "did:plc:u".into(),
-			collection: "cc.readup.rbook".into(),
+			collection: "x.unordered.book".into(),
 			cursor: "c1".into(),
 		}]
 	);
@@ -851,7 +851,7 @@ fn unordered_keys_restart_on_the_next_page() {
 	let plan = page_plan(&PlanInput {
 		cursor: out.cursor.clone(),
 		sources: vec![
-			SourceRef { did: "did:plc:u".into(), collection: "cc.readup.rbook".into() },
+			SourceRef { did: "did:plc:u".into(), collection: "x.unordered.book".into() },
 			SourceRef { did: "did:plc:o".into(), collection: "x.ordered.post".into() },
 		],
 		collections: vec![ur, or],
